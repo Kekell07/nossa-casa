@@ -97,6 +97,11 @@ class MainActivity : FragmentActivity() {
                                     Toast.makeText(this@MainActivity, "Cadastre uma digital ou biometria nas configurações do aparelho primeiro.", Toast.LENGTH_LONG).show()
                                 }
                             },
+                            onDisableBiometric = {
+                                prefs.edit().putBoolean("biometric_enabled", false).apply()
+                                biometricUnlocked = true
+                                Toast.makeText(this@MainActivity, "Biometria desativada neste aparelho.", Toast.LENGTH_SHORT).show()
+                            },
                             onSignOut = {
                                 biometricUnlocked = false
                                 signOut()
@@ -118,7 +123,7 @@ internal fun nextTaskId(tasks: List<HouseTask>): Int = (tasks.maxOfOrNull { it.i
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Unit, onSignOut: () -> Unit) {
+internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Unit, onDisableBiometric: () -> Unit, onSignOut: () -> Unit) {
     var tab by remember { mutableStateOf(Tab.HOME) }
     val repository = remember { HouseholdRepository() }
     val tasks = remember { mutableStateListOf<HouseTask>() }
@@ -203,7 +208,9 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
         topBar = {
             TopAppBar(
                 actions = {
-                    TextButton(onClick = onEnableBiometric) { Text(if (biometricEnabled) "Biometria ativa" else "Ativar biometria") }
+                    TextButton(onClick = if (biometricEnabled) onDisableBiometric else onEnableBiometric) {
+                        Text(if (biometricEnabled) "Desativar biometria" else "Ativar biometria")
+                    }
                     TextButton(onClick = onSignOut) { Text("Sair") }
                 },
                 title = {
