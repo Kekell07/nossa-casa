@@ -168,7 +168,7 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
                     )
                 }
                 when (tab) {
-                    Tab.HOME -> HomeScreen(tasks) { tab = Tab.TASKS }
+                    Tab.HOME -> HomeScreen(tasks, { tab = Tab.TASKS }, { tab = Tab.SHOP }, { tab = Tab.AGENDA })
                     Tab.TASKS -> TasksScreen(tasks, repository)
                     Tab.SHOP -> ShoppingScreen(shopping, repository)
                     Tab.AGENDA -> AgendaScreen(events, repository)
@@ -179,7 +179,7 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
 }
 
 @Composable
-private fun HomeScreen(tasks: List<HouseTask>, openTasks: () -> Unit) {
+private fun HomeScreen(tasks: List<HouseTask>, openTasks: () -> Unit, openShopping: () -> Unit, openAgenda: () -> Unit) {
     val done = completedTaskCount(tasks)
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Bom ter você em casa! 👋", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -198,14 +198,14 @@ private fun HomeScreen(tasks: List<HouseTask>, openTasks: () -> Unit) {
             }
         }
         Text("Acesso rápido", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        QuickCard("🛒 Lista de compras", "Confira o que está faltando em casa.")
-        QuickCard("📅 Agenda", "Compromissos e lembretes em um só lugar.")
+        QuickCard("🛒 Lista de compras", "Confira o que está faltando em casa.", openShopping)
+        QuickCard("📅 Agenda", "Compromissos e lembretes em um só lugar.", openAgenda)
     }
 }
 
 @Composable
-private fun QuickCard(title: String, subtitle: String) {
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+private fun QuickCard(title: String, subtitle: String, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().clickable(onClick = onClick), colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Column(Modifier.padding(16.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold)
             Text(subtitle, color = Color.Gray, style = MaterialTheme.typography.bodySmall)
