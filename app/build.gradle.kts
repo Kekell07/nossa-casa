@@ -13,7 +13,14 @@ android {
         versionCode = 1
         versionName = "0.1.0"
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+    defaultConfig {
+        buildConfigField("String", "SUPABASE_URL", "\"\u0024{providers.gradleProperty("SUPABASE_URL").orElse(System.getenv("SUPABASE_URL") ?: "").get()}\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"\u0024{providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY").orElse(System.getenv("SUPABASE_PUBLISHABLE_KEY") ?: "").get()}\"")
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
