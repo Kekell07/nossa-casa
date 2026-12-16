@@ -37,10 +37,12 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, repository: HouseholdRepository) {
+internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableList<BudgetDto>, repository: HouseholdRepository) {
     var title by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("Casa") }
+    var budgetCategory by remember { mutableStateOf("Casa") }
+    var budgetLimit by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -55,6 +57,25 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, repository: Househ
                 Text("Total registrado", color = Color.White)
                 Text(formatMoney(total), color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Text("Em aberto: " + formatMoney(unpaid), color = Color.White)
+            }
+        }
+        Text("Orçamento mensal", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        OutlinedTextField(budgetCategory, { budgetCategory = it }, Modifier.fillMaxWidth(), label = { Text("Categoria do orçamento") }, singleLine = true)
+        OutlinedTextField(budgetLimit, { budgetLimit = it }, Modifier.fillMaxWidth(), label = { Text("Limite mensal (R$)") }, singleLine = true)
+        Button(onClick = {
+            val cents = budgetLimit.trim().replace(",", ".").toBigDecimalOrNull()?.let { runCatching { it.movePointRight(2).longValueExact() }.getOrNull() }
+            if (budgetCategory.isBlank() || cents == null || cents <= 0) message = "Informe categoria e limite válido."
+            else scope.launch {
+                try { budgets.add(repository.addBudget(budgetCategory.trim(), cents)); budgetLimit = ""; message = "Orçamento salvo." }
+                catch (error: Throwable) { message = error.message?.take(140) ?: "Não foi possível salvar o orçamento." }
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Salvar orçamento") }
+        budgets.forEach { budget ->
+            val spent = expenses.filter { it.category.equals(budget.category, ignoreCase = true) }.sumOf { it.amountMinor }
+            val fraction = (spent.toFloat() / budget.limitMinor.toFloat()).coerceIn(0f, 1f)
+            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Text(budget.category + ": " + formatMoney(spent) + " de " + formatMoney(budget.limitMinor))
+                androidx.compose.material3.LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
             }
         }
         Text("Adicionar despesa", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
