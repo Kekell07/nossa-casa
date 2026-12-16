@@ -4,7 +4,7 @@ import android.os.Bundle
 import android.content.Intent
 import io.github.jan.supabase.auth.handleDeeplinks
 import android.content.Context
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -33,7 +33,8 @@ import org.json.JSONObject
 private val Forest = Color(0xFF286653)
 private val Cream = Color(0xFFF7F7F2)
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+    private var biometricUnlocked by mutableStateOf(false)
     private var recoveryMode by mutableStateOf(false)
     private var authRefreshKey by mutableStateOf(0)
     override fun onNewIntent(intent: Intent) {
@@ -49,6 +50,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        getSharedPreferences("nossa_casa_auth", MODE_PRIVATE).edit().remove("recent_password_auth").apply()
         recoveryMode = intent?.data?.host == "auth-callback" && getSharedPreferences("nossa_casa_auth", MODE_PRIVATE).getBoolean("pending_recovery", false)
         SupabaseProvider.client.handleDeeplinks(intent, onSessionSuccess = {
             runOnUiThread {
@@ -58,7 +60,26 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Forest, background = Cream, surface = Color.White)) {
                 AuthGate(recoveryMode = recoveryMode, onRecoveryFinished = { recoveryMode = false }, sessionRefreshKey = authRefreshKey) { signOut ->
-                    NossaCasaApp(onSignOut = signOut)
+                    val prefs = getSharedPreferences("nossa_casa_auth", MODE_PRIVATE)
+                    val biometricEnabled = prefs.getBoolean("biometric_enabled", false)
+                    val recentPasswordAuth = prefs.getBoolean("recent_password_auth", false)
+                    if (biometricEnabled && !biometricUnlocked && !recentPasswordAuth) {
+                        BiometricLockScreen(
+                            onUnlocked = { biometricUnlocked = true },
+                            onUsePassword = {
+                                prefs.edit().remove("biometric_enabled").apply()
+                                biometricUnlocked = false
+                                signOut()
+                            }
+                        )
+                    } else {
+                        biometricUnlocked = true
+                        if (recentPasswordAuth) prefs.edit().remove("recent_password_auth").apply()
+                        NossaCasaApp(onSignOut = {
+                            biometricUnlocked = false
+                            signOut()
+                        })
+                    }
                 }
             }
         }
