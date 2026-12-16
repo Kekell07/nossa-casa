@@ -1,0 +1,204 @@
+package br.com.nossacasa
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+private val Forest = Color(0xFF286653)
+private val Cream = Color(0xFFF7F7F2)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            MaterialTheme(colorScheme = lightColorScheme(primary = Forest, background = Cream, surface = Color.White)) {
+                NossaCasaApp()
+            }
+        }
+    }
+}
+
+private enum class Tab(val label: String) { HOME("Início"), TASKS("Tarefas"), SHOP("Compras"), AGENDA("Agenda") }
+private data class HouseTask(val id: Int, val title: String, val done: Boolean = false)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NossaCasaApp() {
+    var tab by remember { mutableStateOf(Tab.HOME) }
+    val tasks = remember { mutableStateListOf(
+        HouseTask(1, "Organizar a cozinha"),
+        HouseTask(2, "Colocar roupa para lavar"),
+        HouseTask(3, "Tirar o lixo")
+    ) }
+    val shopping = remember { mutableStateListOf("Arroz", "Leite", "Frutas") }
+
+    Scaffold(
+        containerColor = Cream,
+        topBar = {
+            TopAppBar(title = {
+                Column {
+                    Text("Nossa Casa", fontWeight = FontWeight.Bold)
+                    Text("Pequenas tarefas, vida mais leve", style = MaterialTheme.typography.labelSmall)
+                }
+            })
+        },
+        bottomBar = {
+            NavigationBar {
+                Tab.entries.forEach { item ->
+                    NavigationBarItem(
+                        selected = tab == item,
+                        onClick = { tab = item },
+                        icon = {
+                            Icon(when (item) {
+                                Tab.HOME -> Icons.Default.Home
+                                Tab.TASKS -> Icons.Default.CheckCircle
+                                Tab.SHOP -> Icons.Default.ShoppingCart
+                                Tab.AGENDA -> Icons.Default.CalendarMonth
+                            }, contentDescription = item.label)
+                        },
+                        label = { Text(item.label) }
+                    )
+                }
+            }
+        }
+    ) { padding ->
+        Surface(Modifier.fillMaxSize().padding(padding), color = Cream) {
+            when (tab) {
+                Tab.HOME -> HomeScreen(tasks) { tab = Tab.TASKS }
+                Tab.TASKS -> TasksScreen(tasks)
+                Tab.SHOP -> ShoppingScreen(shopping)
+                Tab.AGENDA -> AgendaScreen()
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeScreen(tasks: List<HouseTask>, openTasks: () -> Unit) {
+    val done = tasks.count { it.done }
+    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("Bom ter você em casa! 👋", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("Veja o que está acontecendo por aqui.")
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = Forest)
+        ) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Tarefas da casa", color = Color.White)
+                Text("$done de ${tasks.size} concluídas", color = Color.White,
+                    style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("Cada pequena ação ajuda a casa a funcionar melhor.", color = Color.White)
+                Button(onClick = openTasks) { Text("Ver tarefas") }
+            }
+        }
+        Text("Acesso rápido", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        QuickCard("🛒 Lista de compras", "Confira o que está faltando em casa.")
+        QuickCard("📅 Agenda", "Compromissos e lembretes em um só lugar.")
+    }
+}
+
+@Composable
+private fun QuickCard(title: String, subtitle: String) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Column(Modifier.padding(16.dp)) {
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun TasksScreen(tasks: MutableList<HouseTask>) {
+    var draft by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().padding(20.dp)) {
+        Text("Tarefas", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("Organizem a rotina, uma tarefa por vez.")
+        Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), label = { Text("Nova tarefa") }, singleLine = true)
+            Button(onClick = {
+                val title = draft.trim()
+                if (title.isNotEmpty()) {
+                    tasks.add(HouseTask((tasks.maxOfOrNull { it.id } ?: 0) + 1, title))
+                    draft = ""
+                }
+            }, modifier = Modifier.padding(start = 8.dp)) { Text("Adicionar") }
+        }
+        Spacer(Modifier.height(12.dp))
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(tasks, key = { it.id }) { task ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(task.done, { checked ->
+                            val i = tasks.indexOfFirst { it.id == task.id }
+                            if (i >= 0) tasks[i] = task.copy(done = checked)
+                        })
+                        Text(task.title, color = if (task.done) Color.Gray else Color.DarkGray)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShoppingScreen(items: MutableList<String>) {
+    var draft by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().padding(20.dp)) {
+        Text("Lista de compras", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("O que está faltando em casa?")
+        Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), label = { Text("Adicionar item") }, singleLine = true)
+            Button(onClick = {
+                val value = draft.trim()
+                if (value.isNotEmpty()) { items.add(value); draft = "" }
+            }, modifier = Modifier.padding(start = 8.dp)) { Text("+") }
+        }
+        Spacer(Modifier.height(12.dp))
+        items.forEachIndexed { index, value ->
+            Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Row(
+                    Modifier.fillMaxWidth().clickable { items.removeAt(index) }.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.ListAlt, contentDescription = null, tint = Forest)
+                    Text(value, Modifier.padding(start = 12.dp))
+                    Spacer(Modifier.weight(1f))
+                    Text("Remover", color = Forest, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+        Text("Toque em um item para removê-lo.", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun AgendaScreen() {
+    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Agenda", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("Um espaço para os compromissos da casa.")
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Column(Modifier.padding(18.dp)) {
+                Text("Sua agenda começa aqui", fontWeight = FontWeight.SemiBold)
+                Text("A agenda e os lembretes serão implementados na próxima etapa.",
+                    color = Color.Gray, modifier = Modifier.padding(top = 6.dp))
+            }
+        }
+    }
+}
