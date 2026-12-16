@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,31 +59,39 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Tab(val label: String) { HOME("Início"), TASKS("Tarefas"), SHOP("Compras"), AGENDA("Agenda") }
-internal data class HouseTask(val id: Int, val title: String, val done: Boolean = false)
+internal data class HouseTask(val id: Int, val title: String, val done: Boolean = false, val remoteId: String? = null)
+internal data class CloudEntry(val id: String, val title: String)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NossaCasaApp(onSignOut: () -> Unit) {
-    val context = LocalContext.current
     var tab by remember { mutableStateOf(Tab.HOME) }
-    val tasks = remember {
-        mutableStateListOf<HouseTask>().apply {
-            addAll(loadTasks(context))
+    val repository = remember { HouseholdRepository() }
+    val tasks = remember { mutableStateListOf<HouseTask>() }
+    val shopping = remember { mutableStateListOf<CloudEntry>() }
+    val events = remember { mutableStateListOf<CloudEntry>() }
+    var loading by remember { mutableStateOf(true) }
+    var syncError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        try {
+            val remoteTasks = repository.loadTasks()
+            val remoteShopping = repository.loadShopping()
+            val remoteEvents = repository.loadEvents()
+            tasks.clear()
+            remoteTasks.forEachIndexed { index, item ->
+                tasks.add(HouseTask(index + 1, item.title, item.isDone, item.id))
+            }
+            shopping.clear()
+            remoteShopping.forEach { shopping.add(CloudEntry(it.id, it.title)) }
+            events.clear()
+            remoteEvents.forEach { events.add(CloudEntry(it.id, it.title)) }
+        } catch (error: Throwable) {
+            syncError = error.message?.take(180) ?: "Não foi possível sincronizar os dados."
+        } finally {
+            loading = false
         }
     }
-    val shopping = remember {
-        mutableStateListOf<String>().apply {
-            addAll(loadShopping(context))
-        }
-    }
-    val events = remember {
-        mutableStateListOf<String>().apply {
-            addAll(loadEvents(context))
-        }
-    }
-    LaunchedEffect(tasks.toList()) { saveTasks(context, tasks) }
-    LaunchedEffect(shopping.toList()) { saveShopping(context, shopping) }
-    LaunchedEffect(events.toList()) { saveEvents(context, events) }
 
     Scaffold(
         containerColor = Cream,
@@ -90,11 +99,12 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
             TopAppBar(
                 actions = { TextButton(onClick = onSignOut) { Text("Sair") } },
                 title = {
-                Column {
-                    Text("Nossa Casa", fontWeight = FontWeight.Bold)
-                    Text("Pequenas tarefas, vida mais leve", style = MaterialTheme.typography.labelSmall)
+                    Column {
+                        Text("Nossa Casa", fontWeight = FontWeight.Bold)
+                        Text("Pequenas tarefas, vida mais leve", style = MaterialTheme.typography.labelSmall)
+                    }
                 }
-            })
+            )
         },
         bottomBar = {
             NavigationBar {
@@ -117,11 +127,21 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
         }
     ) { padding ->
         Surface(Modifier.fillMaxSize().padding(padding), color = Cream) {
-            when (tab) {
-                Tab.HOME -> HomeScreen(tasks) { tab = Tab.TASKS }
-                Tab.TASKS -> TasksScreen(tasks)
-                Tab.SHOP -> ShoppingScreen(shopping)
-                Tab.AGENDA -> AgendaScreen(events)
+            Column {
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (syncError != null) {
+                    Text(
+                        "Falha na sincronização: $syncError",
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                }
+                when (tab) {
+                    Tab.HOME -> HomeScreen(tasks) { tab = Tab.TASKS }
+                    Tab.TASKS -> TasksScreen(tasks, repository)
+                    Tab.SHOP -> ShoppingScreen(shopping, repository)
+                    Tab.AGENDA -> AgendaScreen(events, repository)
+                }
             }
         }
     }
@@ -163,32 +183,65 @@ private fun QuickCard(title: String, subtitle: String) {
 }
 
 @Composable
-private fun TasksScreen(tasks: MutableList<HouseTask>) {
+private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepository) {
     var draft by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Text("Tarefas", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Organizem a rotina, uma tarefa por vez.")
         Spacer(Modifier.height(16.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), label = { Text("Nova tarefa") }, singleLine = true)
-            Button(onClick = {
+            Button(enabled = !busy, onClick = {
                 val title = draft.trim()
                 if (title.isNotEmpty()) {
-                    tasks.add(HouseTask(nextTaskId(tasks), title))
-                    draft = ""
+                    busy = true
+                    scope.launch {
+                        try {
+                            val saved = repository.addTask(title)
+                            tasks.add(HouseTask(nextTaskId(tasks), saved.title, saved.isDone, saved.id))
+                            draft = ""
+                            message = null
+                        } catch (error: Throwable) {
+                            message = error.message?.take(140) ?: "Não foi possível salvar."
+                        } finally { busy = false }
+                    }
                 }
             }, modifier = Modifier.padding(start = 8.dp)) { Text("Adicionar") }
         }
+        if (message != null) Text(message!!, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(12.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(tasks, key = { it.id }) { task ->
+            items(tasks, key = { it.remoteId ?: it.id.toString() }) { task ->
                 Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                     Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(task.done, { checked ->
-                            val i = tasks.indexOfFirst { it.id == task.id }
-                            if (i >= 0) tasks[i] = task.copy(done = checked)
+                            val remoteId = task.remoteId ?: return@Checkbox
+                            scope.launch {
+                                try {
+                                    repository.setTaskDone(remoteId, checked)
+                                    val i = tasks.indexOfFirst { it.remoteId == remoteId }
+                                    if (i >= 0) tasks[i] = task.copy(done = checked)
+                                    message = null
+                                } catch (error: Throwable) {
+                                    message = error.message?.take(140) ?: "Não foi possível atualizar."
+                                }
+                            }
                         })
-                        Text(task.title, color = if (task.done) Color.Gray else Color.DarkGray)
+                        Text(task.title, Modifier.weight(1f), color = if (task.done) Color.Gray else Color.DarkGray)
+                        IconButton(onClick = {
+                            val remoteId = task.remoteId ?: return@IconButton
+                            scope.launch {
+                                try {
+                                    repository.deleteTask(remoteId)
+                                    tasks.removeAll { it.remoteId == remoteId }
+                                } catch (error: Throwable) {
+                                    message = error.message?.take(140) ?: "Não foi possível remover."
+                                }
+                            }
+                        }) { Icon(Icons.Default.Delete, contentDescription = "Excluir tarefa", tint = Forest) }
                     }
                 }
             }
@@ -197,8 +250,10 @@ private fun TasksScreen(tasks: MutableList<HouseTask>) {
 }
 
 @Composable
-private fun ShoppingScreen(items: MutableList<String>) {
+private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: HouseholdRepository) {
     var draft by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Text("Lista de compras", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("O que está faltando em casa?")
@@ -207,135 +262,90 @@ private fun ShoppingScreen(items: MutableList<String>) {
             OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), label = { Text("Adicionar item") }, singleLine = true)
             Button(onClick = {
                 val value = draft.trim()
-                if (value.isNotEmpty()) { items.add(value); draft = "" }
+                if (value.isNotEmpty()) scope.launch {
+                    try {
+                        val saved = repository.addShoppingItem(value)
+                        items.add(CloudEntry(saved.id, saved.title))
+                        draft = ""
+                        message = null
+                    } catch (error: Throwable) {
+                        message = error.message?.take(140) ?: "Não foi possível salvar."
+                    }
+                }
             }, modifier = Modifier.padding(start = 8.dp)) { Text("+") }
         }
+        if (message != null) Text(message!!, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(12.dp))
-        items.forEachIndexed { index, value ->
+        items.forEach { item ->
             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                Row(
-                    Modifier.fillMaxWidth().clickable { items.removeAt(index) }.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.ListAlt, contentDescription = null, tint = Forest)
-                    Text(value, Modifier.padding(start = 12.dp))
-                    Spacer(Modifier.weight(1f))
-                    Text("Remover", color = Forest, style = MaterialTheme.typography.labelMedium)
+                    Text(item.title, Modifier.weight(1f).padding(start = 12.dp))
+                    IconButton(onClick = {
+                        scope.launch {
+                            try {
+                                repository.deleteShoppingItem(item.id)
+                                items.removeAll { it.id == item.id }
+                            } catch (error: Throwable) {
+                                message = error.message?.take(140) ?: "Não foi possível remover."
+                            }
+                        }
+                    }) { Icon(Icons.Default.Delete, contentDescription = "Remover item", tint = Forest) }
                 }
             }
         }
-        Text("Toque em um item para removê-lo.", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
     }
 }
 
 @Composable
-private fun AgendaScreen(events: MutableList<String>) {
+private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdRepository) {
     var draft by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Text("Agenda", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Registre compromissos e lembretes da casa.")
         Spacer(Modifier.height(16.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                modifier = Modifier.weight(1f),
-                label = { Text("Novo compromisso") },
-                singleLine = true
-            )
+            OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), label = { Text("Novo compromisso") }, singleLine = true)
             Button(onClick = {
                 val value = draft.trim()
-                if (value.isNotEmpty()) { events.add(value); draft = "" }
+                if (value.isNotEmpty()) scope.launch {
+                    try {
+                        val saved = repository.addEvent(value)
+                        events.add(CloudEntry(saved.id, saved.title))
+                        draft = ""
+                        message = null
+                    } catch (error: Throwable) {
+                        message = error.message?.take(140) ?: "Não foi possível salvar."
+                    }
+                }
             }, modifier = Modifier.padding(start = 8.dp)) { Text("Adicionar") }
         }
+        if (message != null) Text(message!!, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(12.dp))
         if (events.isEmpty()) {
             Text("Nenhum compromisso cadastrado.", color = Color.Gray)
         } else {
-            events.forEachIndexed { index, value ->
-                Card(
-                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White)
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().clickable { events.removeAt(index) }.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+            events.forEach { event ->
+                Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = Forest)
-                        Text(value, Modifier.weight(1f).padding(start = 12.dp))
-                        Text("Remover", color = Forest, style = MaterialTheme.typography.labelMedium)
+                        Text(event.title, Modifier.weight(1f).padding(start = 12.dp))
+                        IconButton(onClick = {
+                            scope.launch {
+                                try {
+                                    repository.deleteEvent(event.id)
+                                    events.removeAll { it.id == event.id }
+                                } catch (error: Throwable) {
+                                    message = error.message?.take(140) ?: "Não foi possível remover."
+                                }
+                            }
+                        }) { Icon(Icons.Default.Delete, contentDescription = "Remover compromisso", tint = Forest) }
                     }
                 }
             }
-            Text("Toque em um compromisso para removê-lo.", color = Color.Gray,
-                style = MaterialTheme.typography.labelSmall)
         }
     }
 }
 
-
-private fun preferences(context: Context) =
-    context.getSharedPreferences("nossa_casa_local", Context.MODE_PRIVATE)
-
-private fun loadTasks(context: Context): List<HouseTask> {
-    val raw = preferences(context).getString("tasks", null) ?: return listOf(
-        HouseTask(1, "Organizar a cozinha"),
-        HouseTask(2, "Colocar roupa para lavar"),
-        HouseTask(3, "Tirar o lixo")
-    )
-    return try {
-        val array = JSONArray(raw)
-        buildList {
-            for (i in 0 until array.length()) {
-                val item = array.getJSONObject(i)
-                add(HouseTask(item.getInt("id"), item.getString("title"), item.optBoolean("done")))
-            }
-        }
-    } catch (_: Exception) {
-        emptyList()
-    }
-}
-
-private fun saveTasks(context: Context, tasks: List<HouseTask>) {
-    val array = JSONArray()
-    tasks.forEach { task ->
-        array.put(JSONObject().put("id", task.id).put("title", task.title).put("done", task.done))
-    }
-    preferences(context).edit().putString("tasks", array.toString()).apply()
-}
-
-private fun loadShopping(context: Context): List<String> {
-    val raw = preferences(context).getString("shopping", null) ?: return listOf("Arroz", "Leite", "Frutas")
-    return try {
-        val array = JSONArray(raw)
-        buildList { for (i in 0 until array.length()) add(array.getString(i)) }
-    } catch (_: Exception) {
-        emptyList()
-    }
-}
-
-private fun saveShopping(context: Context, items: List<String>) {
-    val array = JSONArray()
-    items.forEach(array::put)
-    preferences(context).edit().putString("shopping", array.toString()).apply()
-}
-
-internal fun completedTaskCount(tasks: List<HouseTask>): Int = tasks.count { it.done }
-internal fun nextTaskId(tasks: List<HouseTask>): Int = (tasks.maxOfOrNull { it.id } ?: 0) + 1
-
-
-private fun loadEvents(context: Context): List<String> {
-    val raw = preferences(context).getString("events", null) ?: return emptyList()
-    return try {
-        val array = JSONArray(raw)
-        buildList { for (i in 0 until array.length()) add(array.getString(i)) }
-    } catch (_: Exception) {
-        emptyList()
-    }
-}
-
-private fun saveEvents(context: Context, events: List<String>) {
-    val array = JSONArray()
-    events.forEach(array::put)
-    preferences(context).edit().putString("events", array.toString()).apply()
-}
