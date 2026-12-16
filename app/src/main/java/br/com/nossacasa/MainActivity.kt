@@ -32,13 +32,13 @@ private val Forest = Color(0xFF286653)
 private val Cream = Color(0xFFF7F7F2)
 
 class MainActivity : ComponentActivity() {
-    private var recoveryMode by mutableStateOf(false)
+    private var recoveryMode by mutableStateOf(false)\n    private var authRefreshKey by mutableStateOf(0)
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         SupabaseProvider.client.handleDeeplinks(intent, onSessionSuccess = {
             runOnUiThread {
-                if (getSharedPreferences("nossa_casa_auth", MODE_PRIVATE).getBoolean("pending_recovery", false)) recoveryMode = true
+                authRefreshKey++\n                if (getSharedPreferences("nossa_casa_auth", MODE_PRIVATE).getBoolean("pending_recovery", false)) recoveryMode = true
             }
         })
     }
@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
         })
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Forest, background = Cream, surface = Color.White)) {
-                AuthGate(recoveryMode = recoveryMode, onRecoveryFinished = { recoveryMode = false }) { signOut ->
+                AuthGate(recoveryMode = recoveryMode, onRecoveryFinished = { recoveryMode = false }, sessionRefreshKey = authRefreshKey) { signOut ->
                     NossaCasaApp(onSignOut = signOut)
                 }
             }
