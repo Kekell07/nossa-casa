@@ -295,6 +295,7 @@ private fun PasswordUpdateScreen(onCompleted: () -> Unit) {
     val context = LocalContext.current
     var password by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
@@ -315,7 +316,8 @@ private fun PasswordUpdateScreen(onCompleted: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Nova senha") },
                 singleLine = true,
-                visualTransformation = PasswordVisualTransformation()
+                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = { TextButton(onClick = { passwordVisible = !passwordVisible }) { Text(if (passwordVisible) "Ocultar" else "Mostrar") } }
             )
             OutlinedTextField(
                 value = confirmation,
@@ -323,7 +325,8 @@ private fun PasswordUpdateScreen(onCompleted: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Repita a nova senha") },
                 singleLine = true,
-                visualTransformation = PasswordVisualTransformation()
+                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = { TextButton(onClick = { passwordVisible = !passwordVisible }) { Text(if (passwordVisible) "Ocultar" else "Mostrar") } }
             )
             if (message != null) Text(message!!, color = MaterialTheme.colorScheme.error)
             Button(
