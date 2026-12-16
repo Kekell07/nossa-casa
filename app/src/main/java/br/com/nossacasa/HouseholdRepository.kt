@@ -54,6 +54,14 @@ internal data class HabitDto(
     val active: Boolean
 )
 
+
+@Serializable
+internal data class HabitCompletionDto(
+    val id: String,
+    @SerialName("habit_id") val habitId: String,
+    @SerialName("completed_on") val completedOn: String
+)
+
 @Serializable
 internal data class HabitInsertDto(
     @SerialName("household_id") val householdId: String,
@@ -202,6 +210,15 @@ internal class HouseholdRepository {
         return client.postgrest["household_habits"].insert(
             HabitInsertDto(householdId, title, frequency, userId)
         ).decodeSingle()
+    }
+
+
+    suspend fun loadCompletedHabitsToday(): List<HabitCompletionDto> {
+        val (householdId, _) = householdContext()
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        return client.postgrest["household_habit_completions"].select {
+            filter { eq("household_id", householdId); eq("completed_on", today) }
+        }.decodeList()
     }
 
     suspend fun completeHabit(habitId: String) {
