@@ -62,6 +62,9 @@ private enum class Tab(val label: String) { HOME("Início"), TASKS("Tarefas"), S
 internal data class HouseTask(val id: Int, val title: String, val done: Boolean = false, val remoteId: String? = null)
 internal data class CloudEntry(val id: String, val title: String)
 
+internal fun completedTaskCount(tasks: List<HouseTask>): Int = tasks.count { it.done }
+internal fun nextTaskId(tasks: List<HouseTask>): Int = (tasks.maxOfOrNull { it.id } ?: 0) + 1
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NossaCasaApp(onSignOut: () -> Unit) {
