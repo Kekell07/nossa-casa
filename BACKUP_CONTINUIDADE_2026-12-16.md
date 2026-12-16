@@ -70,3 +70,13 @@ Aplicativo Android de organização doméstica: tarefas, listas, calendário/lem
 - O app Android ainda não foi ligado a essas tabelas. A tela continua usando armazenamento local até concluir e validar a camada PostgREST.
 - Nenhuma Edge Function de pagamento foi publicada. A credencial PagBank permanece necessária como secret do servidor; nunca solicitar ou inserir no código cliente.
 - Política de distribuição: antes de vender funcionalidades digitais dentro da Play Store, definir o trilho de cobrança permitido pela Google Play. PagBank pode ser usado no checkout web independente, sujeito às regras aplicáveis.
+
+
+## Atualização de integração cloud (16/12/2026)
+- Commits adicionais: 7a4a2613318a53b0b3bc1e4d78ed5b30e8af2432 (dependência PostgREST), 8c12264075051bb63c9d72d68a412b1d4c0ad4e4 (repositório de dados), e9b570612dee4dde53434d3366b2a39f8341c548 (plugin instalado), 3fd68669aeaba87605665461cf4b9dabd93d8df8 e 2ad2ea6f5ee3c643cf473b89e5ef3667c815b7f5 (UI ligada ao banco e helpers de teste).
+- O app passou a buscar tarefas, lista de compras e compromissos da residência autenticada no Supabase; novas inclusões, conclusão de tarefas e remoções são gravadas no banco.
+- O banco usa o RPC ensure_personal_household para recuperar/criar residência pessoal somente após confirmação do e-mail.
+- Realtime publication foi habilitada para as três tabelas de dados compartilhados. O cliente Android ainda precisa da assinatura Realtime para atualização instantânea enquanto a tela permanece aberta; atualmente carrega ao abrir o app.
+- Migration correspondente: supabase/migrations/20261216_enable_household_data_realtime.sql.
+- Build para o commit 2ad2ea6f5ee3c643cf473b89e5ef3667c815b7f5: GitHub Actions run 49870014815, ainda em execução no momento deste registro.
+- PagBank, convites por e-mail, plano premium e fluxo de publicação Play Store ainda não estão concluídos. Nenhuma credencial privada foi gravada no repositório ou no APK.
