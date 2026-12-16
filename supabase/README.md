@@ -3,7 +3,7 @@
 - `supabase/bootstrap.sql`: estrutura inicial de residências, membros, produtos, tentativas, transações, direitos de acesso e eventos idempotentes, com RLS.
 - `docs/PAGAMENTOS_E_SEGURANCA.md`: desenho dos fluxos Google Play, Apple, Pix/web, autenticação, reconciliação e testes.
 
-**Importante:** ainda não existe projeto Supabase conectado. O SQL é uma base revisável, não foi aplicado nem testado em banco remoto. Nenhuma cobrança ou liberação premium está ativa.
+**Estado atual:** o projeto Supabase `nossa-casa` está conectado e ativo. O schema inicial foi aplicado e validado. Nenhuma cobrança ou liberação premium está ativa.
 
 ## Supabase project
 - Project: `nossa-casa`
@@ -14,6 +14,13 @@
 - Initial commerce schema and signup provisioning migrations were applied successfully.
 - Eight public tables were verified with Row Level Security enabled.
 - A database trigger provisions a free individual household for a new Auth identity. It never grants paid access.
+
+## Integração Android em andamento
+- O SDK oficial supabase-kt 3.9.0 está sendo integrado ao Android.
+- Cadastro, login, pedido de recuperação e redefinição de senha foram adicionados ao app.
+- Deep link configurado: `nossacasa://auth-callback`.
+- O build exige os secrets `SUPABASE_URL` e `SUPABASE_PUBLISHABLE_KEY` no GitHub Actions; a URL do projeto tem valor padrão no Gradle, mas a chave pública deve ser fornecida como secret.
+- O fluxo precisa de teste real após configurar confirmação de e-mail, SMTP e Redirect URLs no Dashboard.
 
 ## Not yet activated
 - Email confirmation policy and production SMTP still need dashboard review/configuration.
