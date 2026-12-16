@@ -189,16 +189,14 @@ revoke all on public.payment_attempts, public.store_transactions,
 grant select on public.payment_attempts, public.store_transactions, public.entitlements to authenticated;
 
 
--- Signup provisioning: a verified or unverified Auth identity receives only
--- a free individual household. This trigger never creates paid entitlements.
-create or replace function public.handle_new_user()
+-- Signup provisioning: create only a profile before email verification.
+-- A household is created later by ensure_personal_household(), which checks auth.users.email_confirmed_at.
+create or replace function private.handle_new_user()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
-declare
-  new_household_id uuid;
 begin
   insert into public.profiles (user_id, display_name)
   values (
@@ -206,23 +204,50 @@ begin
     nullif(coalesce(new.raw_user_meta_data ->> 'full_name', new.raw_user_meta_data ->> 'name'), '')
   )
   on conflict (user_id) do nothing;
-
-  insert into public.households (owner_user_id, name, plan_code)
-  values (new.id, 'Minha casa', 'individual')
-  returning id into new_household_id;
-
-  insert into public.household_members (household_id, user_id, role, status, joined_at)
-  values (new_household_id, new.id, 'admin', 'active', now())
-  on conflict (household_id, user_id) do nothing;
-
   return new;
 end;
 $$;
-revoke all on function public.handle_new_user() from public, anon, authenticated;
+revoke all on function private.handle_new_user() from public, anon, authenticated;
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
-  for each row execute function public.handle_new_user();
+  for each row execute function private.handle_new_user();
+
+create or replace function public.ensure_personal_household()
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  current_user_id uuid := (select auth.uid());
+  confirmed_at timestamptz;
+  result_id uuid;
+begin
+  if current_user_id is null then
+    raise exception 'authentication_required' using errcode = '28000';
+  end if;
+  select u.email_confirmed_at into confirmed_at
+  from auth.users u where u.id = current_user_id;
+  if confirmed_at is null then
+    raise exception 'email_confirmation_required' using errcode = '42501';
+  end if;
+  select h.id into result_id
+  from public.households h
+  where h.owner_user_id = current_user_id
+  order by h.created_at limit 1;
+  if result_id is null then
+    insert into public.households(owner_user_id, name, plan_code)
+    values(current_user_id, 'Minha casa', 'individual')
+    returning id into result_id;
+    insert into public.household_members(household_id, user_id, role, status, joined_at)
+    values(result_id, current_user_id, 'admin', 'active', now());
+  end if;
+  return result_id;
+end;
+$$;
+revoke all on function public.ensure_personal_household() from public, anon;
+grant execute on function public.ensure_personal_household() to authenticated;
 
 -- Product catalog supports native store products and optional web checkout.
 alter table public.store_products
