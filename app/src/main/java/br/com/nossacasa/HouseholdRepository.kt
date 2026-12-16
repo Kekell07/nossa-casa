@@ -26,6 +26,25 @@ internal data class ExpenseInsertDto(
     @SerialName("created_by") val createdBy: String
 )
 
+
+@Serializable
+internal data class BudgetDto(
+    val id: String,
+    @SerialName("household_id") val householdId: String,
+    val category: String,
+    @SerialName("month_start") val monthStart: String,
+    @SerialName("limit_minor") val limitMinor: Long
+)
+
+@Serializable
+internal data class BudgetInsertDto(
+    @SerialName("household_id") val householdId: String,
+    val category: String,
+    @SerialName("month_start") val monthStart: String,
+    @SerialName("limit_minor") val limitMinor: Long,
+    @SerialName("created_by") val createdBy: String
+)
+
 @Serializable
 internal data class HabitDto(
     val id: String,
@@ -152,6 +171,23 @@ internal class HouseholdRepository {
 
     suspend fun deleteExpense(id: String) {
         client.postgrest["household_expenses"].delete { filter { eq("id", id) } }
+    }
+
+
+    suspend fun loadBudgets(): List<BudgetDto> {
+        val (householdId, _) = householdContext()
+        val monthStart = java.text.SimpleDateFormat("yyyy-MM-01", java.util.Locale.US).format(java.util.Date())
+        return client.postgrest["household_budgets"].select {
+            filter { eq("household_id", householdId); eq("month_start", monthStart) }
+        }.decodeList()
+    }
+
+    suspend fun addBudget(category: String, limitMinor: Long): BudgetDto {
+        val (householdId, userId) = householdContext()
+        val monthStart = java.text.SimpleDateFormat("yyyy-MM-01", java.util.Locale.US).format(java.util.Date())
+        return client.postgrest["household_budgets"].insert(
+            BudgetInsertDto(householdId, category, monthStart, limitMinor, userId)
+        ).decodeSingle()
     }
 
     suspend fun loadHabits(): List<HabitDto> {
