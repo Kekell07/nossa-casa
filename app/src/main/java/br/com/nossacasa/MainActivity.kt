@@ -111,6 +111,7 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
     val expenses = remember { mutableStateListOf<ExpenseDto>() }
     val budgets = remember { mutableStateListOf<BudgetDto>() }
     val habits = remember { mutableStateListOf<HabitDto>() }
+    val completedHabits = remember { mutableStateListOf<String>() }
     var loading by remember { mutableStateOf(true) }
     var syncError by remember { mutableStateOf<String?>(null) }
 
@@ -122,6 +123,7 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
             val remoteExpenses = repository.loadExpenses()
             val remoteBudgets = repository.loadBudgets()
             val remoteHabits = repository.loadHabits()
+            val remoteCompletedHabits = repository.loadCompletedHabitsToday()
             tasks.clear()
             remoteTasks.forEachIndexed { index, item ->
                 tasks.add(HouseTask(index + 1, item.title, item.isDone, item.id))
@@ -136,6 +138,8 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
             budgets.addAll(remoteBudgets)
             habits.clear()
             habits.addAll(remoteHabits)
+            completedHabits.clear()
+            completedHabits.addAll(remoteCompletedHabits.map { it.habitId })
         } catch (error: Throwable) {
             syncError = error.message?.take(180) ?: "Não foi possível sincronizar os dados."
         } finally {
@@ -154,6 +158,7 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
                 val remoteExpenses = repository.loadExpenses()
                 val remoteBudgets = repository.loadBudgets()
                 val remoteHabits = repository.loadHabits()
+                val remoteCompletedHabits = repository.loadCompletedHabitsToday()
                 tasks.clear()
                 remoteTasks.forEachIndexed { index, item ->
                     tasks.add(HouseTask(index + 1, item.title, item.isDone, item.id))
@@ -168,6 +173,8 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
                 budgets.addAll(remoteBudgets)
                 habits.clear()
                 habits.addAll(remoteHabits)
+                completedHabits.clear()
+                completedHabits.addAll(remoteCompletedHabits.map { it.habitId })
                 syncError = null
             } catch (error: Throwable) {
                 syncError = error.message?.take(180) ?: "A sincronização está temporariamente indisponível."
@@ -226,7 +233,7 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
                     Tab.SHOP -> ShoppingScreen(shopping, repository)
                     Tab.AGENDA -> AgendaScreen(events, repository)
                     Tab.FINANCE -> FinanceScreen(expenses, budgets, repository)
-                    Tab.HABITS -> HabitsScreen(habits, repository)
+                    Tab.HABITS -> HabitsScreen(habits, completedHabits, repository)
                 }
             }
         }
