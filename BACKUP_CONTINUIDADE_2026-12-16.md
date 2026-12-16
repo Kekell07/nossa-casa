@@ -58,3 +58,15 @@ Aplicativo Android de organização doméstica: tarefas, listas, calendário/lem
 - Nunca colocar segredo PagBank, service_role ou token privado no cliente Android, GitHub ou conversa.
 - Não confiar no redirect do checkout para conceder acesso.
 - Não declarar o app pronto até compilar, testar e validar os fluxos críticos.
+
+## Atualização adicional (16/12/2026, etapa de dados compartilhados)
+- Commit: 0eca46d9f532dadd90103f3d42e06bc51309cf1f.
+- Criada e aplicada migration `household_shared_data`.
+- Novas tabelas: `household_tasks`, `shopping_items`, `household_events`.
+- As três tabelas têm RLS habilitado, políticas limitadas a membros ativos da residência e grants apenas para authenticated.
+- Verificação Supabase confirmou as 3 tabelas e RLS ativo.
+- Security Advisor: único aviso é `provider_events` sem política de cliente, intencional para impedir acesso direto do app aos eventos do provedor de pagamento.
+- Build GitHub Actions acionado pelo commit: run 49869385175, ainda em andamento no momento deste backup.
+- O app Android ainda não foi ligado a essas tabelas. A tela continua usando armazenamento local até concluir e validar a camada PostgREST.
+- Nenhuma Edge Function de pagamento foi publicada. A credencial PagBank permanece necessária como secret do servidor; nunca solicitar ou inserir no código cliente.
+- Política de distribuição: antes de vender funcionalidades digitais dentro da Play Store, definir o trilho de cobrança permitido pela Google Play. PagBank pode ser usado no checkout web independente, sujeito às regras aplicáveis.
