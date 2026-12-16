@@ -31,6 +31,17 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
+    constraints {
+        implementation("androidx.browser:browser:1.8.0") {
+            version { strictly("1.8.0") }
+        }
+        implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7") {
+            version { strictly("2.8.7") }
+        }
+        implementation("co.touchlab:kermit:2.0.5") {
+            version { strictly("2.0.5") }
+        }
+    }
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
     implementation("androidx.activity:activity-compose:1.10.0")
