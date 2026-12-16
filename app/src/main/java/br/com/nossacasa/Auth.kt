@@ -18,6 +18,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.biometric.BiometricManager
+import androidx.compose.material3.Checkbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -132,6 +134,8 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
     var passwordVisible by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    val biometricAvailable = BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
+    var enableBiometric by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
@@ -203,6 +207,12 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                     }
                 }
             }
+            if (mode == AuthMode.SIGN_IN && biometricAvailable) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = enableBiometric, onCheckedChange = { enableBiometric = it })
+                    Text("Desbloquear com biometria neste aparelho", style = MaterialTheme.typography.bodySmall)
+                }
+            }
             if (message != null) {
                 Text(message!!, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
             }
@@ -229,6 +239,9 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                                         this.email = email
                                         this.password = password
                                     }
+                                    context.getSharedPreferences("nossa_casa_auth", android.content.Context.MODE_PRIVATE)
+                                        .edit().putBoolean("biometric_enabled", enableBiometric)
+                                        .putBoolean("recent_password_auth", true).apply()
                                     onAuthenticated()
                                 }
                                 AuthMode.SIGN_UP -> {
