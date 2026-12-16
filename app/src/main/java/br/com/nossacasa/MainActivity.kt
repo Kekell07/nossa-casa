@@ -109,6 +109,7 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
     val shopping = remember { mutableStateListOf<CloudEntry>() }
     val events = remember { mutableStateListOf<CloudEntry>() }
     val expenses = remember { mutableStateListOf<ExpenseDto>() }
+    val budgets = remember { mutableStateListOf<BudgetDto>() }
     val habits = remember { mutableStateListOf<HabitDto>() }
     var loading by remember { mutableStateOf(true) }
     var syncError by remember { mutableStateOf<String?>(null) }
@@ -119,6 +120,7 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
             val remoteShopping = repository.loadShopping()
             val remoteEvents = repository.loadEvents()
             val remoteExpenses = repository.loadExpenses()
+            val remoteBudgets = repository.loadBudgets()
             val remoteHabits = repository.loadHabits()
             tasks.clear()
             remoteTasks.forEachIndexed { index, item ->
@@ -130,6 +132,8 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
             remoteEvents.forEach { events.add(CloudEntry(it.id, it.title)) }
             expenses.clear()
             expenses.addAll(remoteExpenses)
+            budgets.clear()
+            budgets.addAll(remoteBudgets)
             habits.clear()
             habits.addAll(remoteHabits)
         } catch (error: Throwable) {
@@ -148,6 +152,7 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
                 val remoteShopping = repository.loadShopping()
                 val remoteEvents = repository.loadEvents()
                 val remoteExpenses = repository.loadExpenses()
+                val remoteBudgets = repository.loadBudgets()
                 val remoteHabits = repository.loadHabits()
                 tasks.clear()
                 remoteTasks.forEachIndexed { index, item ->
@@ -159,6 +164,8 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
                 remoteEvents.forEach { events.add(CloudEntry(it.id, it.title)) }
                 expenses.clear()
                 expenses.addAll(remoteExpenses)
+                budgets.clear()
+                budgets.addAll(remoteBudgets)
                 habits.clear()
                 habits.addAll(remoteHabits)
                 syncError = null
@@ -218,7 +225,7 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
                     Tab.TASKS -> TasksScreen(tasks, repository)
                     Tab.SHOP -> ShoppingScreen(shopping, repository)
                     Tab.AGENDA -> AgendaScreen(events, repository)
-                    Tab.FINANCE -> FinanceScreen(expenses, repository)
+                    Tab.FINANCE -> FinanceScreen(expenses, budgets, repository)
                     Tab.HABITS -> HabitsScreen(habits, repository)
                 }
             }
