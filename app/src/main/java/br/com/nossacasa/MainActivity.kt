@@ -1,6 +1,8 @@
 package br.com.nossacasa
 
 import android.os.Bundle
+import android.widget.Toast
+import androidx.biometric.BiometricManager
 import android.content.Intent
 import io.github.jan.supabase.auth.handleDeeplinks
 import android.content.Context
@@ -82,10 +84,24 @@ class MainActivity : FragmentActivity() {
                     } else {
                         biometricUnlocked = true
                         if (recentPasswordAuth) prefs.edit().remove("recent_password_auth").apply()
-                        NossaCasaApp(onSignOut = {
-                            biometricUnlocked = false
-                            signOut()
-                        })
+                        NossaCasaApp(
+                            biometricEnabled = biometricEnabled,
+                            onEnableBiometric = {
+                                val available = BiometricManager.from(this@MainActivity)
+                                    .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
+                                if (available) {
+                                    prefs.edit().putBoolean("biometric_enabled", true).apply()
+                                    biometricUnlocked = true
+                                    Toast.makeText(this@MainActivity, "Biometria ativada neste aparelho.", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(this@MainActivity, "Cadastre uma digital ou biometria nas configurações do aparelho primeiro.", Toast.LENGTH_LONG).show()
+                                }
+                            },
+                            onSignOut = {
+                                biometricUnlocked = false
+                                signOut()
+                            }
+                        )
                     }
                 }
             }
@@ -102,7 +118,7 @@ internal fun nextTaskId(tasks: List<HouseTask>): Int = (tasks.maxOfOrNull { it.i
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun NossaCasaApp(onSignOut: () -> Unit) {
+internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Unit, onSignOut: () -> Unit) {
     var tab by remember { mutableStateOf(Tab.HOME) }
     val repository = remember { HouseholdRepository() }
     val tasks = remember { mutableStateListOf<HouseTask>() }
@@ -186,7 +202,10 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
         containerColor = Cream,
         topBar = {
             TopAppBar(
-                actions = { TextButton(onClick = onSignOut) { Text("Sair") } },
+                actions = {
+                    TextButton(onClick = onEnableBiometric) { Text(if (biometricEnabled) "Biometria ativa" else "Ativar biometria") }
+                    TextButton(onClick = onSignOut) { Text("Sair") }
+                },
                 title = {
                     Column {
                         Text("Nossa Casa", fontWeight = FontWeight.Bold)
