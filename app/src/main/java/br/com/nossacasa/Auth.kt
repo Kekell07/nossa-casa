@@ -66,6 +66,10 @@ internal fun AuthGate(
     }
     var recovering by remember(recoveryMode) { mutableStateOf(recoveryMode) }
 
+    androidx.compose.runtime.LaunchedEffect(recoveryMode) {
+        if (recoveryMode) signedIn = SupabaseProvider.client.auth.currentSessionOrNull() != null
+    }
+
     when {
         !SupabaseProvider.isConfigured() -> ConfigurationRequiredScreen()
         recovering && signedIn -> PasswordUpdateScreen(
