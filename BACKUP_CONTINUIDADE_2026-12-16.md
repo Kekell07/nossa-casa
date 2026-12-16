@@ -80,3 +80,15 @@ Aplicativo Android de organização doméstica: tarefas, listas, calendário/lem
 - Migration correspondente: supabase/migrations/20261216_enable_household_data_realtime.sql.
 - Build para o commit 2ad2ea6f5ee3c643cf473b89e5ef3667c815b7f5: GitHub Actions run 49870014815, ainda em execução no momento deste registro.
 - PagBank, convites por e-mail, plano premium e fluxo de publicação Play Store ainda não estão concluídos. Nenhuma credencial privada foi gravada no repositório ou no APK.
+
+
+## Validação da sincronização (16/12/2026)
+- Commit Android mais recente: 99b58e9f51da7950ae6e3038d91715069f83bd0d.
+- GitHub Actions run 49870482872: etapas de testes unitários, build debug e upload de artefato concluídas com sucesso.
+- Artefato debug: `nossa-casa-debug-apk`, ID 17034460516, tamanho 20,686,542 bytes, SHA-256 `b7d67bef58de6e06735d77844c0814f49e2654a93ca5095d1fe701905430d99c`, expiração 2027-03-16.
+- A tela atual carrega tarefas, compras e agenda da residência Supabase; operações de criar, marcar conclusão e excluir usam PostgREST autenticado.
+- Enquanto o app permanece aberto, recarrega os dados da residência a cada 30 segundos.
+- Banco: três tabelas incluídas na publicação supabase_realtime; a aplicação Android usa polling de 30s no MVP, não subscription WebSocket.
+- Security/performance/health issues retornaram sem findings com severidade warning ou superior na última verificação.
+- PagBank ainda não integrado a fluxo de pagamento operacional. Exige implementação de Edge Functions, configuração de segredo privado no Supabase e homologação sandbox. Não há credenciais PagBank no repositório.
+- Não afirmar publicação pronta na Play Store. Este artefato é debug e ainda depende de testes em aparelho, política de cobrança da Play Store, assinatura de release e materiais de publicação.
