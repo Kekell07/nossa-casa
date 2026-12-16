@@ -20,8 +20,22 @@ internal data class TaskDto(
 )
 
 @Serializable
+internal data class TaskInsertDto(
+    @SerialName("household_id") val householdId: String,
+    val title: String,
+    @SerialName("created_by") val createdBy: String
+)
+
+@Serializable
 internal data class ShoppingItemDto(
     val id: String,
+    @SerialName("household_id") val householdId: String,
+    val title: String,
+    @SerialName("created_by") val createdBy: String
+)
+
+@Serializable
+internal data class ShoppingInsertDto(
     @SerialName("household_id") val householdId: String,
     val title: String,
     @SerialName("created_by") val createdBy: String
@@ -33,6 +47,13 @@ internal data class HouseholdEventDto(
     @SerialName("household_id") val householdId: String,
     val title: String,
     @SerialName("event_at") val eventAt: String? = null,
+    @SerialName("created_by") val createdBy: String
+)
+
+@Serializable
+internal data class EventInsertDto(
+    @SerialName("household_id") val householdId: String,
+    val title: String,
     @SerialName("created_by") val createdBy: String
 )
 
@@ -73,7 +94,7 @@ internal class HouseholdRepository {
     suspend fun addTask(title: String): TaskDto {
         val (householdId, userId) = householdContext()
         return client.postgrest["household_tasks"].insert(
-            TaskDto(id = "", householdId = householdId, title = title, isDone = false, createdBy = userId)
+            TaskInsertDto(householdId = householdId, title = title, createdBy = userId)
         ).decodeSingle()
     }
 
@@ -101,7 +122,7 @@ internal class HouseholdRepository {
     suspend fun addShoppingItem(title: String): ShoppingItemDto {
         val (householdId, userId) = householdContext()
         return client.postgrest["shopping_items"].insert(
-            ShoppingItemDto(id = "", householdId = householdId, title = title, createdBy = userId)
+            ShoppingInsertDto(householdId = householdId, title = title, createdBy = userId)
         ).decodeSingle()
     }
 
@@ -121,7 +142,7 @@ internal class HouseholdRepository {
     suspend fun addEvent(title: String): HouseholdEventDto {
         val (householdId, userId) = householdContext()
         return client.postgrest["household_events"].insert(
-            HouseholdEventDto(id = "", householdId = householdId, title = title, createdBy = userId)
+            EventInsertDto(householdId = householdId, title = title, createdBy = userId)
         ).decodeSingle()
     }
 
