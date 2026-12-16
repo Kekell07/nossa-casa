@@ -151,3 +151,13 @@ Aplicativo Android de organização doméstica: tarefas, listas, calendário/lem
 - O APK debug anteriormente baixado (run 49886523981, commit 79003e9) tem SHA-256 `5aef673a1b4414ff4363ad4e23599280a26f225cdd61310ded5e14168f92fc15`, mas não contém as melhorias de navegação, rolagem, visibilidade de senha, logo de e-mail e API36. Não usar como versão final.
 - Play alternative billing no Brasil: user-choice billing disponível para apps não-game em celular/tablet, condicionado a desenvolvedor registrado como empresa, inscrição formal no Play Console, integração das Alternative Billing APIs, suporte e reporte de transações autorizadas em até 24h. Fonte: https://support.google.com/googleplay/android-developer/answer/12570971?hl=en
 - Limitações externas ainda necessárias: teste real de cadastro/confirm email e sincronização em dois aparelhos; convites de membros não implementados; Edge Functions e checkout não publicados; ads não integrados; e-mail templates HTML no repositório ainda precisam ser copiados para Auth > Email Templates do Supabase; proteção contra senhas vazadas desativada no Auth; exclusão de conta e fluxo de suporte/privacidade; chave de assinatura e AAB de release. Não declarar app pronto para cobrança ou Play Store antes de concluir e testar.
+
+
+## Build Android 16 validado (16/12/2026, conclusão)
+- Run GitHub Actions `49887740464` concluído com SUCCESS no commit `1f917004e9aec1dc87ec603ae35b951177550674`.
+- Todos os passos passaram: setup JDK 17/Gradle, instalação/verificação Android SDK 36, testes unitários, assembleDebug e upload do APK.
+- Artifact: `nossa-casa-debug-apk`, ID `17041741181`, ZIP SHA-256 `04bcbbeb32e8e33d1624e6f475d45ad55a1d7127c3693798b33d60b6957cf1b9`.
+- APK extraído e verificado no ambiente: `app-debug.apk`, tamanho 21,143,371 bytes, SHA-256 `21098f7241a0cb055848d1c154688489871e97aa9ee3952f7df0936328815995`.
+- Esse APK inclui os ajustes de interface descritos acima e targetSdk/compileSdk 36. É um APK debug para instalação e teste, não AAB/release assinado.
+- Link do run: https://github.com/Kekell07/nossa-casa/actions/runs/49887740464
+- Próxima etapa obrigatória: instalar no Android real e testar cadastro, confirmação por e-mail com deep link `nossacasa://auth-callback`, login, criar tarefas/compras/eventos e confirmar atualização entre duas contas/dispositivos. Build verde não substitui teste de aparelho real.
