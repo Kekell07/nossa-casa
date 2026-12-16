@@ -5,7 +5,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
-val supabaseUrl = providers.gradleProperty("SUPABASE_URL").orElse(providers.environmentVariable("SUPABASE_URL")).orElse("https://fdzxdkhzcyeigqqunnji.supabase.co").get()
+val supabaseUrl = providers.gradleProperty("SUPABASE_URL").orElse(providers.environmentVariable("SUPABASE_URL")).orElse("").get().ifBlank { "https://fdzxdkhzcyeigqqunnji.supabase.co" }
 val supabasePublishableKey = providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY").orElse(providers.environmentVariable("SUPABASE_PUBLISHABLE_KEY")).orElse("").get().ifBlank { "sb_publishable_VCK1bl2xmpV67f1SG-TlSA_gpUXYk1T" }
 
 android {
