@@ -6,7 +6,7 @@ plugins {
 }
 
 val supabaseUrl = providers.gradleProperty("SUPABASE_URL").orElse(providers.environmentVariable("SUPABASE_URL")).orElse("https://fdzxdkhzcyeigqqunnji.supabase.co").get()
-val supabasePublishableKey = providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY").orElse(providers.environmentVariable("SUPABASE_PUBLISHABLE_KEY")).orElse("").get().ifBlank { "sb_publishable_VCK1bl2xmpV67f1SG-TlSA_gpUXYk1T" }.ifBlank { "https://fdzxdkhzcyeigqqunnji.supabase.co" }
+val supabasePublishableKey = providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY").orElse(providers.environmentVariable("SUPABASE_PUBLISHABLE_KEY")).orElse("").get().ifBlank { "sb_publishable_VCK1bl2xmpV67f1SG-TlSA_gpUXYk1T" }
 
 android {
     namespace = "br.com.nossacasa"
@@ -28,7 +28,11 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+}
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
 }
 dependencies {
     constraints {
