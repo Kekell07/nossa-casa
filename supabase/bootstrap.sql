@@ -187,3 +187,65 @@ for select to authenticated using (private.is_household_member(household_id));
 revoke all on public.payment_attempts, public.store_transactions,
   public.entitlements, public.provider_events from anon, authenticated;
 grant select on public.payment_attempts, public.store_transactions, public.entitlements to authenticated;
+
+
+-- Signup provisioning: a verified or unverified Auth identity receives only
+-- a free individual household. This trigger never creates paid entitlements.
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  new_household_id uuid;
+begin
+  insert into public.profiles (user_id, display_name)
+  values (
+    new.id,
+    nullif(coalesce(new.raw_user_meta_data ->> 'full_name', new.raw_user_meta_data ->> 'name'), '')
+  )
+  on conflict (user_id) do nothing;
+
+  insert into public.households (owner_user_id, name, plan_code)
+  values (new.id, 'Minha casa', 'individual')
+  returning id into new_household_id;
+
+  insert into public.household_members (household_id, user_id, role, status, joined_at)
+  values (new_household_id, new.id, 'admin', 'active', now())
+  on conflict (household_id, user_id) do nothing;
+
+  return new;
+end;
+$$;
+revoke all on function public.handle_new_user() from public, anon, authenticated;
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- Product catalog supports native store products and optional web checkout.
+alter table public.store_products
+  drop constraint if exists store_products_store_check,
+  drop constraint if exists store_products_seats_included_check,
+  drop constraint if exists store_products_plan_code_check;
+alter table public.store_products alter column plan_code drop not null;
+alter table public.store_products
+  add column if not exists product_kind text not null default 'plan'
+    check (product_kind in ('plan','seat_addon')),
+  add column if not exists amount_minor integer,
+  add column if not exists currency text;
+alter table public.store_products
+  add constraint store_products_store_check
+    check (store in ('google_play','app_store','web_pix')),
+  add constraint store_products_seats_included_check
+    check (seats_included >= 1),
+  add constraint store_products_plan_code_check
+    check (
+      (product_kind = 'plan' and plan_code in ('casal','familia'))
+      or (product_kind = 'seat_addon' and plan_code is null)
+    ),
+  add constraint store_products_amount_minor_check
+    check (amount_minor is null or amount_minor >= 0),
+  add constraint store_products_currency_check
+    check (currency is null or currency ~ '^[A-Z]{3}$');
