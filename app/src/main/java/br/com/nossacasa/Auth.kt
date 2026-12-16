@@ -39,6 +39,8 @@ import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.FlowType
+import io.github.jan.supabase.auth.status.SessionStatus
+import androidx.compose.runtime.collectAsState
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.postgrest.Postgrest
 
@@ -70,31 +72,29 @@ internal fun AuthGate(
     content: @Composable (onSignOut: () -> Unit) -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    var signedIn by remember {
-        mutableStateOf(SupabaseProvider.client.auth.currentSessionOrNull() != null)
-    }
+    val sessionStatus by SupabaseProvider.client.auth.sessionStatus.collectAsState(
+        initial = SessionStatus.Initializing
+    )
+    val signedIn = sessionStatus is SessionStatus.Authenticated
     var recovering by remember(recoveryMode) { mutableStateOf(recoveryMode) }
-
-    androidx.compose.runtime.LaunchedEffect(recoveryMode, sessionRefreshKey) {
-        signedIn = SupabaseProvider.client.auth.currentSessionOrNull() != null
-    }
 
     when {
         !SupabaseProvider.isConfigured() -> ConfigurationRequiredScreen()
+        sessionStatus is SessionStatus.Initializing || sessionStatus is SessionStatus.RefreshFailure -> {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) { CircularProgressIndicator(); Text("Restaurando seu acesso...") }
+        }
         recovering && signedIn -> PasswordUpdateScreen(
             onCompleted = {
                 recovering = false
-                signedIn = false
                 onRecoveryFinished()
             }
         )
-        signedIn -> content {
-            scope.launch {
-                SupabaseProvider.client.auth.signOut()
-                signedIn = false
-            }
-        }
-        else -> AuthScreen(onAuthenticated = { signedIn = true })
+        signedIn -> content { scope.launch { SupabaseProvider.client.auth.signOut() } }
+        else -> AuthScreen(onAuthenticated = {})
     }
 }
 
