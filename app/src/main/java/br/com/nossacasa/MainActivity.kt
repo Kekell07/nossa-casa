@@ -54,8 +54,14 @@ private fun NossaCasaApp() {
             addAll(loadShopping(context))
         }
     }
+    val events = remember {
+        mutableStateListOf<String>().apply {
+            addAll(loadEvents(context))
+        }
+    }
     LaunchedEffect(tasks.toList()) { saveTasks(context, tasks) }
     LaunchedEffect(shopping.toList()) { saveShopping(context, shopping) }
+    LaunchedEffect(events.toList()) { saveEvents(context, events) }
 
     Scaffold(
         containerColor = Cream,
@@ -92,7 +98,7 @@ private fun NossaCasaApp() {
                 Tab.HOME -> HomeScreen(tasks) { tab = Tab.TASKS }
                 Tab.TASKS -> TasksScreen(tasks)
                 Tab.SHOP -> ShoppingScreen(shopping)
-                Tab.AGENDA -> AgendaScreen()
+                Tab.AGENDA -> AgendaScreen(events)
             }
         }
     }
@@ -200,16 +206,46 @@ private fun ShoppingScreen(items: MutableList<String>) {
 }
 
 @Composable
-private fun AgendaScreen() {
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun AgendaScreen(events: MutableList<String>) {
+    var draft by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().padding(20.dp)) {
         Text("Agenda", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("Um espaço para os compromissos da casa.")
-        Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-            Column(Modifier.padding(18.dp)) {
-                Text("Sua agenda começa aqui", fontWeight = FontWeight.SemiBold)
-                Text("A agenda e os lembretes serão implementados na próxima etapa.",
-                    color = Color.Gray, modifier = Modifier.padding(top = 6.dp))
+        Text("Registre compromissos e lembretes da casa.")
+        Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                modifier = Modifier.weight(1f),
+                label = { Text("Novo compromisso") },
+                singleLine = true
+            )
+            Button(onClick = {
+                val value = draft.trim()
+                if (value.isNotEmpty()) { events.add(value); draft = "" }
+            }, modifier = Modifier.padding(start = 8.dp)) { Text("Adicionar") }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (events.isEmpty()) {
+            Text("Nenhum compromisso cadastrado.", color = Color.Gray)
+        } else {
+            events.forEachIndexed { index, value ->
+                Card(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { events.removeAt(index) }.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = Forest)
+                        Text(value, Modifier.weight(1f).padding(start = 12.dp))
+                        Text("Remover", color = Forest, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
             }
+            Text("Toque em um compromisso para removê-lo.", color = Color.Gray,
+                style = MaterialTheme.typography.labelSmall)
         }
     }
 }
@@ -263,3 +299,20 @@ private fun saveShopping(context: Context, items: List<String>) {
 
 internal fun completedTaskCount(tasks: List<HouseTask>): Int = tasks.count { it.done }
 internal fun nextTaskId(tasks: List<HouseTask>): Int = (tasks.maxOfOrNull { it.id } ?: 0) + 1
+
+
+private fun loadEvents(context: Context): List<String> {
+    val raw = preferences(context).getString("events", null) ?: return emptyList()
+    return try {
+        val array = JSONArray(raw)
+        buildList { for (i in 0 until array.length()) add(array.getString(i)) }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
+private fun saveEvents(context: Context, events: List<String>) {
+    val array = JSONArray()
+    events.forEach(array::put)
+    preferences(context).edit().putString("events", array.toString()).apply()
+}
