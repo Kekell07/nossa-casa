@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val supabaseUrl = providers.gradleProperty("SUPABASE_URL").orElse(providers.environmentVariable("SUPABASE_URL")).orElse("").get()
+val supabasePublishableKey = providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY").orElse(providers.environmentVariable("SUPABASE_PUBLISHABLE_KEY")).orElse("").get()
+
 android {
     namespace = "br.com.nossacasa"
     compileSdk = 35
@@ -12,14 +16,12 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
     }
     buildFeatures {
         compose = true
         buildConfig = true
-    }
-    defaultConfig {
-        buildConfigField("String", "SUPABASE_URL", "\"\u0024{providers.gradleProperty("SUPABASE_URL").orElse(System.getenv("SUPABASE_URL") ?: "").get()}\"")
-        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"\u0024{providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY").orElse(System.getenv("SUPABASE_PUBLISHABLE_KEY") ?: "").get()}\"")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
