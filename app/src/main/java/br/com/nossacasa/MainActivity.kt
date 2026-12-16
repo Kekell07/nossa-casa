@@ -7,6 +7,8 @@ import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.*
@@ -285,7 +287,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
     var draft by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
+    Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
         Text("Lista de compras", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("O que está faltando em casa?")
         Spacer(Modifier.height(16.dp))
@@ -333,7 +335,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
     var draft by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
+    Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
         Text("Agenda", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Registre compromissos e lembretes da casa.")
         Spacer(Modifier.height(16.dp))
