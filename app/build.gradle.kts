@@ -10,7 +10,7 @@ val supabasePublishableKey = providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY"
 
 android {
     namespace = "br.com.nossacasa"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "br.com.nossacasa"
         minSdk = 24
