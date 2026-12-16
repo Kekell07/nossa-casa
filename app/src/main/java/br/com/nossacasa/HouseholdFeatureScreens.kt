@@ -1,0 +1,178 @@
+package br.com.nossacasa
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+
+@Composable
+internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, repository: HouseholdRepository) {
+    var title by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("Casa") }
+    var message by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val total = expenses.sumOf { it.amountMinor }
+    val unpaid = expenses.filterNot { it.isPaid }.sumOf { it.amountMinor }
+
+    Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Finanças da casa", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("Acompanhe despesas e pagamentos da residência.")
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF286653))) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Total registrado", color = Color.White)
+                Text(formatMoney(total), color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("Em aberto: " + formatMoney(unpaid), color = Color.White)
+            }
+        }
+        Text("Adicionar despesa", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Descrição") }, singleLine = true)
+        OutlinedTextField(amount, { amount = it }, Modifier.fillMaxWidth(), label = { Text("Valor (R$)") }, singleLine = true)
+        OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("Categoria") }, singleLine = true)
+        Button(enabled = !busy, onClick = {
+            val cents = amount.trim().replace(",", ".").toBigDecimalOrNull()?.let {
+                runCatching { it.movePointRight(2).longValueExact() }.getOrNull()
+            }
+            if (title.isBlank() || cents == null || cents <= 0 || category.isBlank()) {
+                message = "Informe descrição, valor válido e categoria."
+            } else {
+                busy = true
+                scope.launch {
+                    try {
+                        expenses.add(0, repository.addExpense(title.trim(), cents, category.trim()))
+                        title = ""
+                        amount = ""
+                        message = "Despesa registrada."
+                    } catch (error: Throwable) {
+                        message = error.message?.take(140) ?: "Não foi possível salvar."
+                    } finally { busy = false }
+                }
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Salvando..." else "Adicionar despesa") }
+        if (message != null) Text(message!!, color = MaterialTheme.colorScheme.primary)
+        Text("Lançamentos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        if (expenses.isEmpty()) Text("Nenhuma despesa registrada.")
+        expenses.forEach { expense ->
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(expense.title, fontWeight = FontWeight.SemiBold)
+                        Text(expense.category + " • " + expense.expenseDate, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                        Text(formatMoney(expense.amountMinor), fontWeight = FontWeight.Bold)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Checkbox(checked = expense.isPaid, onCheckedChange = { checked ->
+                            scope.launch {
+                                try {
+                                    repository.setExpensePaid(expense.id, checked)
+                                    val index = expenses.indexOfFirst { it.id == expense.id }
+                                    if (index >= 0) expenses[index] = expense.copy(isPaid = checked)
+                                } catch (error: Throwable) { message = error.message?.take(120) }
+                            }
+                        })
+                        Text(if (expense.isPaid) "Pago" else "Pendente", style = MaterialTheme.typography.labelSmall)
+                    }
+                    IconButton(onClick = {
+                        scope.launch {
+                            try { repository.deleteExpense(expense.id); expenses.removeAll { it.id == expense.id } }
+                            catch (error: Throwable) { message = error.message?.take(120) }
+                        }
+                    }) { Icon(Icons.Default.Delete, contentDescription = "Excluir despesa") }
+                }
+            }
+        }
+    }
+}
+
+private fun formatMoney(amountMinor: Long): String =
+    java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(amountMinor / 100.0)
+
+@Composable
+internal fun HabitsScreen(habits: MutableList<HabitDto>, repository: HouseholdRepository) {
+    var title by remember { mutableStateOf("") }
+    var frequency by remember { mutableStateOf("daily") }
+    var message by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val completedToday = remember { mutableStateListOf<String>() }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Rotina da casa", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("Criem hábitos simples e acompanhem a consistência.")
+        OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Novo hábito") }, singleLine = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("daily" to "Diário", "weekly" to "Semanal", "monthly" to "Mensal").forEach { option ->
+                FilterChip(selected = frequency == option.first, onClick = { frequency = option.first }, label = { Text(option.second) })
+            }
+        }
+        Button(enabled = !busy, onClick = {
+            if (title.isBlank()) { message = "Digite o nome do hábito." }
+            else {
+                busy = true
+                scope.launch {
+                    try {
+                        habits.add(repository.addHabit(title.trim(), frequency))
+                        title = ""
+                        message = "Hábito criado."
+                    } catch (error: Throwable) { message = error.message?.take(140) ?: "Não foi possível salvar." }
+                    finally { busy = false }
+                }
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Criar hábito") }
+        if (message != null) Text(message!!, color = MaterialTheme.colorScheme.primary)
+        Text("Hábitos ativos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        if (habits.isEmpty()) Text("Nenhum hábito cadastrado.")
+        habits.forEach { habit ->
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(habit.title, fontWeight = FontWeight.SemiBold)
+                        Text(when (habit.frequency) { "weekly" -> "Semanal"; "monthly" -> "Mensal"; else -> "Diário" }, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                    }
+                    Button(enabled = habit.id !in completedToday, onClick = {
+                        scope.launch {
+                            try {
+                                repository.completeHabit(habit.id)
+                                completedToday.add(habit.id)
+                                message = "Hábito concluído hoje."
+                            } catch (error: Throwable) {
+                                message = if (error.message?.contains("duplicate", true) == true) "Este hábito já foi marcado hoje." else error.message?.take(120) ?: "Não foi possível marcar."
+                            }
+                        }
+                    }) { Text(if (habit.id in completedToday) "Feito" else "Concluir") }
+                }
+            }
+        }
+    }
+}
