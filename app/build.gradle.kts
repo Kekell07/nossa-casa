@@ -14,7 +14,7 @@ android {
     defaultConfig {
         applicationId = "br.com.nossacasa"
         minSdk = 24
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
