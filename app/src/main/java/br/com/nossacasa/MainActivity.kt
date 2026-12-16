@@ -2,8 +2,6 @@ package br.com.nossacasa
 
 import android.os.Bundle
 import android.content.Intent
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.launch
 import io.github.jan.supabase.auth.handleDeeplinks
 import android.content.Context
 import androidx.activity.ComponentActivity
