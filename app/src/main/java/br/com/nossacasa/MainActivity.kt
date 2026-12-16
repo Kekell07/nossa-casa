@@ -1,6 +1,10 @@
 package br.com.nossacasa
 
 import android.os.Bundle
+import android.content.Intent
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import io.github.jan.supabase.auth.handleDeeplinks
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -26,11 +30,30 @@ private val Forest = Color(0xFF286653)
 private val Cream = Color(0xFFF7F7F2)
 
 class MainActivity : ComponentActivity() {
+    private var recoveryMode by mutableStateOf(false)
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        SupabaseProvider.client.handleDeeplinks(intent, onSessionSuccess = {
+            runOnUiThread {
+                if (getSharedPreferences("nossa_casa_auth", MODE_PRIVATE).getBoolean("pending_recovery", false)) recoveryMode = true
+            }
+        })
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        recoveryMode = intent?.data?.host == "auth-callback" && getSharedPreferences("nossa_casa_auth", MODE_PRIVATE).getBoolean("pending_recovery", false)
+        SupabaseProvider.client.handleDeeplinks(intent, onSessionSuccess = {
+            runOnUiThread {
+                if (getSharedPreferences("nossa_casa_auth", MODE_PRIVATE).getBoolean("pending_recovery", false)) recoveryMode = true
+            }
+        })
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Forest, background = Cream, surface = Color.White)) {
-                NossaCasaApp()
+                AuthGate(recoveryMode = recoveryMode, onRecoveryFinished = { recoveryMode = false }) { signOut ->
+                    NossaCasaApp(onSignOut = signOut)
+                }
             }
         }
     }
@@ -41,7 +64,7 @@ internal data class HouseTask(val id: Int, val title: String, val done: Boolean 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NossaCasaApp() {
+internal fun NossaCasaApp(onSignOut: () -> Unit) {
     val context = LocalContext.current
     var tab by remember { mutableStateOf(Tab.HOME) }
     val tasks = remember {
@@ -66,7 +89,9 @@ private fun NossaCasaApp() {
     Scaffold(
         containerColor = Cream,
         topBar = {
-            TopAppBar(title = {
+            TopAppBar(
+                actions = { TextButton(onClick = onSignOut) { Text("Sair") } },
+                title = {
                 Column {
                     Text("Nossa Casa", fontWeight = FontWeight.Bold)
                     Text("Pequenas tarefas, vida mais leve", style = MaterialTheme.typography.labelSmall)
