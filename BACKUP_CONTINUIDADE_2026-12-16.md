@@ -134,3 +134,20 @@ Aplicativo Android de organização doméstica: tarefas, listas, calendário/lem
 - Catálogo no banco: casal R$19,90 e família R$34,90 (web_pix), assento adicional R$4,90. Os produtos estão ativos no catálogo, mas não existe checkout nem confirmação segura implantada. Não habilitar cobrança real.
 - Política Play atual consultada: no Brasil existe programa de User Choice Billing para apps não relacionados a jogos em celular/tablet; exige cadastro do desenvolvedor como empresa, inscrição no Play Console, APIs alternativas do Google Play, suporte/disputas e reporte de transações em até 24 horas, além de taxas aplicáveis. Sem inscrição, não mostrar checkout PagBank/PIX para desbloquear recursos digitais em app distribuído pela Play Store.
 - Pendências que impedem declarar “pronto para lançamento”: teste real de cadastro e confirmação de e-mail em aparelho; teste multi-conta/compartilhamento (convites ainda não implementados); implementação e sandbox de pagamento com provedor e política Play escolhida; ads ainda não integrados; assinatura de release/AAB e chave segura; ficha da Play Store, política de privacidade e testes em dispositivo real.
+
+
+## Checkpoint de compatibilidade Play Store e interface (16/12/2026)
+- Interface:
+  - Commit `462fca5b10c4f30c56a721d77ffad6de60b84859`: atalhos da Home navegam para Compras e Agenda.
+  - Commit `191543375c92800cfc76b9d170c9310a559cd99b`: Mostrar/Ocultar nos campos da redefinição de senha.
+  - Commit `6a5af93c55c5cb7207df1f7aadcc0b1fbab9acc4`: ícone vetorial nos templates HTML de confirmação e recuperação alinhado ao drawable do app.
+  - Commit `f03fe12e2efeb90544c058c519089b6a5d32bfe0`: telas de Compras e Agenda receberam rolagem vertical para listas longas/telas pequenas.
+- Compatibilidade de publicação:
+  - Google Play exige API 36 para novos apps e atualizações a partir de 31/08/2026. Fonte oficial consultada: https://support.google.com/googleplay/android-developer/answer/11926878?hl=pt-br
+  - Projeto atualizado para compileSdk 36 e targetSdk 36; AGP 8.11.1; Gradle 8.13; Android SDK platform 36 e build-tools 36.0.0.
+  - Commits: AGP `c7ed2ef75c3f43cac105c2efa73914c472aea63c`; compileSdk `684fa69540a6c28a73fd30cf40a6cf8ec9094226`; workflow SDK/Gradle `acbbc8e97c6328d613eed0a79c5a050fef155d9f`; targetSdk36 `1f917004e9aec1dc87ec603ae35b951177550674`.
+  - Builds de commits intermediários falharam porque ainda usavam workflow antigo com Gradle 8.9, incompatível com AGP 8.11.1 (requer 8.13). Workflow foi atualizado depois para 8.13 e SDK36.
+  - Build de validação do commit final `1f917004e9aec1dc87ec603ae35b951177550674`, run 49887740464, estava em execução no momento deste checkpoint. Aguardar conclusão dos testes, build APK e upload; não substituir pelo APK anterior.
+- O APK debug anteriormente baixado (run 49886523981, commit 79003e9) tem SHA-256 `5aef673a1b4414ff4363ad4e23599280a26f225cdd61310ded5e14168f92fc15`, mas não contém as melhorias de navegação, rolagem, visibilidade de senha, logo de e-mail e API36. Não usar como versão final.
+- Play alternative billing no Brasil: user-choice billing disponível para apps não-game em celular/tablet, condicionado a desenvolvedor registrado como empresa, inscrição formal no Play Console, integração das Alternative Billing APIs, suporte e reporte de transações autorizadas em até 24h. Fonte: https://support.google.com/googleplay/android-developer/answer/12570971?hl=en
+- Limitações externas ainda necessárias: teste real de cadastro/confirm email e sincronização em dois aparelhos; convites de membros não implementados; Edge Functions e checkout não publicados; ads não integrados; e-mail templates HTML no repositório ainda precisam ser copiados para Auth > Email Templates do Supabase; proteção contra senhas vazadas desativada no Auth; exclusão de conta e fluxo de suporte/privacidade; chave de assinatura e AAB de release. Não declarar app pronto para cobrança ou Play Store antes de concluir e testar.
