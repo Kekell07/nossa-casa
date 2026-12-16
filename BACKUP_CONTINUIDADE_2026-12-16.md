@@ -119,3 +119,18 @@ Aplicativo Android de organização doméstica: tarefas, listas, calendário/lem
 - O build após o commit 79003e9d921c5eb338f207191025d3a0f90b774c precisa ser verificado. O run 49886143874 não gerou APK (testes falharam antes do build e upload, artefatos vazios).
 - Próxima ação obrigatória: acompanhar GitHub Actions para commit 79003e9; corrigir qualquer erro de compilação; só então compartilhar o APK atualizado. Depois testar cadastro novo, e-mail de confirmação e retorno ao app em aparelho real.
 - Segurança: não armazenar senhas de usuário, tokens privados, service_role ou credenciais PagBank no repositório, APK ou backups.
+
+
+## Atualização adicional de continuidade (16/12/2026, sessão de finalização)
+- Build confirmado: GitHub Actions run 49886523981, commit 79003e9d921c5eb338f207191025d3a0f90b774c, conclusão SUCCESS. Testes unitários passaram, assembleDebug passou e artifact `nossa-casa-debug-apk` foi publicado (artifact ID 17041451487).
+- APK desse build foi baixado e conferido. SHA-256: `5aef673a1b4414ff4363ad4e23599280a26f225cdd61310ded5e14168f92fc15`. É debug/teste, não release assinada. Esse APK antecede os ajustes de navegação rápida e visibilidade na recuperação de senha descritos abaixo.
+- Melhorias posteriores no código:
+  - Commit `462fca5b10c4f30c56a721d77ffad6de60b84859`: cartões de acesso rápido da tela inicial agora navegam para Compras e Agenda, em vez de serem apenas decorativos.
+  - Commit `191543375c92800cfc76b9d170c9310a559cd99b`: controles Mostrar/Ocultar adicionados aos dois campos da tela de redefinição de senha.
+  - Commits `2274354331918fea2dcfbd4fb3b0bf7f2eb21095` e `6a5af93c55c5cb7207df1f7aadcc0b1fbab9acc4`: marca vetorial dos modelos de e-mail alinhada ao ícone vetorial do app.
+- Build de validação dos ajustes mais recentes está em execução/na fila: run 49887366733, commit 6a5af93c55c5cb7207df1f7aadcc0b1fbab9acc4. Não distribuir o APK antigo como se contivesse essas melhorias. Aguardar conclusão e artifact novo.
+- Auditoria Supabase em 16/12: projeto ACTIVE_HEALTHY; RLS ativado nas tabelas públicas. provider_events sem policy é intencional: escrita/consulta apenas pelo backend, nunca pelo cliente. Não existem Edge Functions publicadas.
+- Alertas Supabase: proteção contra senhas vazadas está desativada (ativar no painel Auth quando possível); índices ausentes nas FKs created_by de household_tasks, shopping_items e household_events são avisos de desempenho, não bloqueios de segurança.
+- Catálogo no banco: casal R$19,90 e família R$34,90 (web_pix), assento adicional R$4,90. Os produtos estão ativos no catálogo, mas não existe checkout nem confirmação segura implantada. Não habilitar cobrança real.
+- Política Play atual consultada: no Brasil existe programa de User Choice Billing para apps não relacionados a jogos em celular/tablet; exige cadastro do desenvolvedor como empresa, inscrição no Play Console, APIs alternativas do Google Play, suporte/disputas e reporte de transações em até 24 horas, além de taxas aplicáveis. Sem inscrição, não mostrar checkout PagBank/PIX para desbloquear recursos digitais em app distribuído pela Play Store.
+- Pendências que impedem declarar “pronto para lançamento”: teste real de cadastro e confirmação de e-mail em aparelho; teste multi-conta/compartilhamento (convites ainda não implementados); implementação e sandbox de pagamento com provedor e política Play escolhida; ads ainda não integrados; assinatura de release/AAB e chave segura; ficha da Play Store, política de privacidade e testes em dispositivo real.
