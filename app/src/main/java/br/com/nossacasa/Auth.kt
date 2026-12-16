@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -94,12 +97,22 @@ internal fun AuthGate(
 private enum class AuthMode { SIGN_IN, SIGN_UP, RESET }
 
 @Composable
+private fun BrandMark() {
+    Image(
+        painter = painterResource(R.drawable.ic_nossa_casa),
+        contentDescription = "Nossa Casa",
+        modifier = Modifier.size(88.dp)
+    )
+}
+
+@Composable
 private fun ConfigurationRequiredScreen() {
     Column(
         modifier = Modifier.fillMaxSize().padding(28.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        BrandMark()
         Text("Nossa Casa", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
         Text("A configuração segura do servidor ainda não foi concluída. O aplicativo não tentará entrar em modo de demonstração nem armazenar contas localmente.")
@@ -125,6 +138,7 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
             modifier = Modifier.fillMaxWidth().widthIn(max = 440.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            BrandMark()
             Text("Nossa Casa", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             Text(
                 when (mode) {
@@ -249,6 +263,7 @@ private fun PasswordUpdateScreen(onCompleted: () -> Unit) {
             modifier = Modifier.fillMaxWidth().widthIn(max = 440.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            BrandMark()
             Text("Criar nova senha", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             OutlinedTextField(
                 value = password,
