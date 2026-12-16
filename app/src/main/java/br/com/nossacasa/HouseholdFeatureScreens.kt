@@ -142,12 +142,11 @@ private fun formatMoney(amountMinor: Long): String =
     java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(amountMinor / 100.0)
 
 @Composable
-internal fun HabitsScreen(habits: MutableList<HabitDto>, repository: HouseholdRepository) {
+internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: MutableList<String>, repository: HouseholdRepository) {
     var title by remember { mutableStateOf("") }
     var frequency by remember { mutableStateOf("daily") }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    val completedToday = remember { mutableStateListOf<String>() }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Rotina da casa", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
