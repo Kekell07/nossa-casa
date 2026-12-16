@@ -70,8 +70,9 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 catch (error: Throwable) { message = error.message?.take(140) ?: "Não foi possível salvar o orçamento." }
             }
         }, modifier = Modifier.fillMaxWidth()) { Text("Salvar orçamento") }
+        val monthPrefix = java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US).format(java.util.Date())
         budgets.forEach { budget ->
-            val spent = expenses.filter { it.category.equals(budget.category, ignoreCase = true) }.sumOf { it.amountMinor }
+            val spent = expenses.filter { it.expenseDate.startsWith(monthPrefix) && it.category.equals(budget.category, ignoreCase = true) }.sumOf { it.amountMinor }
             val fraction = (spent.toFloat() / budget.limitMinor.toFloat()).coerceIn(0f, 1f)
             Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 Text(budget.category + ": " + formatMoney(spent) + " de " + formatMoney(budget.limitMinor))
