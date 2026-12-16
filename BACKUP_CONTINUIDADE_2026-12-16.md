@@ -104,3 +104,18 @@ Aplicativo Android de organização doméstica: tarefas, listas, calendário/lem
 - Projeto Supabase verificado como ACTIVE_HEALTHY.
 - Redirect URL foi adicionada pelo usuário no painel Supabase. A confirmação real por e-mail ainda precisa de teste com um cadastro novo e clique no link recebido; não afirmar que o fluxo de ponta a ponta foi validado.
 - Build APK desta alteração ainda precisa ser verificado no GitHub Actions. Não reutilizar APK anterior como se contivesse estas mudanças.
+
+
+## Checkpoint consolidado de continuidade (16/12/2026, atualização final desta sessão)
+- Projeto: Nossa Casa Android, repositório principal Kekell07/nossa-casa, branch main; backend Supabase project ref fdzxdkhzcyeigqqunnji, região sa-east-1, status ACTIVE_HEALTHY.
+- Estado do produto: app Android de organização doméstica; tarefas, compras e agenda conectadas ao Supabase via PostgREST, com recarga periódica de 30 segundos. Tabelas household_tasks, shopping_items e household_events com RLS e publicação Realtime habilitada. Ainda não há assinatura WebSocket no app.
+- Cadastro: valida formato de e-mail, mínimo de 8 caracteres e igualdade entre senha e confirmação. Ambos os campos têm Mostrar/Ocultar. Dicas visuais indicam uso de maiúsculas, minúsculas, números e símbolos. A mesma orientação e confirmação estão na redefinição de senha.
+- Auth: Supabase Auth com PKCE; redirect URI nossacasa://auth-callback. O usuário confirmou que adicionou essa URI em Auth > URL Configuration > Redirect URLs no painel. MainActivity singleTop e callback atualiza estado de sessão após deep link.
+- PagBank: ainda não há checkout/Edge Functions operacionais. Plano comercial definido: casal R$19,90 vitalício/2 lugares; família R$34,90 vitalício/4 lugares; assento adicional R$4,90 vitalício. Pix/cartão desejados. Token só como Supabase Secret, nunca no app/repo/chat. Webhook deverá validar x-payload-signature ECDSA SHA-256 no corpo bruto, idempotência e só conceder acesso após PAID.
+- Distribuição: APK debug para teste, não release. Antes da Play Store: resolver política de cobrança de bens digitais, assinatura release, materiais da loja e teste em dispositivos. Não afirmar pronto para publicação.
+- Marca: símbolo vetorial familiar/arquitetônico definido para app e e-mails; usuário pediu explicitamente que não sejam enviadas mais imagens no chat.
+- Histórico de commits auth: 7160275df19aee7a4fad8d6822654f748da57527; b8d66bbf0842a8d88b78d8cd71c0b60ba676deac; 60d6c4812c426366eafeb33710281887c00beb99; c84b558ba46bdce2029fdd2fff25b2b733c1d096; 12ccf9519dccf31d370fa6c2ab89bee595c00de6; dca57b1a866a7db30be11166cbc3a5eec5961471.
+- Ação de build run 49886143874 (commit dca57b1) falhou em compileDebugKotlin: duas quebras de linha foram gravadas literalmente como caracteres \\n em MainActivity.kt, linhas 35 e 41. Causa identificada nos logs. Correção enviada no commit 79003e9d921c5eb338f207191025d3a0f90b774c substituindo os caracteres literais por quebras de linha Kotlin reais.
+- O build após o commit 79003e9d921c5eb338f207191025d3a0f90b774c precisa ser verificado. O run 49886143874 não gerou APK (testes falharam antes do build e upload, artefatos vazios).
+- Próxima ação obrigatória: acompanhar GitHub Actions para commit 79003e9; corrigir qualquer erro de compilação; só então compartilhar o APK atualizado. Depois testar cadastro novo, e-mail de confirmação e retorno ao app em aparelho real.
+- Segurança: não armazenar senhas de usuário, tokens privados, service_role ou credenciais PagBank no repositório, APK ou backups.
