@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,6 +94,29 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
             syncError = error.message?.take(180) ?: "Não foi possível sincronizar os dados."
         } finally {
             loading = false
+        }
+    }
+
+    // Keep the shared household view fresh while the app is open.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            try {
+                val remoteTasks = repository.loadTasks()
+                val remoteShopping = repository.loadShopping()
+                val remoteEvents = repository.loadEvents()
+                tasks.clear()
+                remoteTasks.forEachIndexed { index, item ->
+                    tasks.add(HouseTask(index + 1, item.title, item.isDone, item.id))
+                }
+                shopping.clear()
+                remoteShopping.forEach { shopping.add(CloudEntry(it.id, it.title)) }
+                events.clear()
+                remoteEvents.forEach { events.add(CloudEntry(it.id, it.title)) }
+                syncError = null
+            } catch (error: Throwable) {
+                syncError = error.message?.take(180) ?: "A sincronização está temporariamente indisponível."
+            }
         }
     }
 
