@@ -1,0 +1,189 @@
+-- Nossa Casa: secure commerce and household entitlement foundation.
+-- Apply only after creating the Supabase project and reviewing this schema.
+create schema if not exists private;
+revoke all on schema private from public, anon, authenticated;
+grant usage on schema private to authenticated;
+
+create table if not exists public.profiles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  display_name text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.households (
+  id uuid primary key default gen_random_uuid(),
+  owner_user_id uuid not null references auth.users(id) on delete restrict,
+  name text not null default 'Minha casa',
+  plan_code text not null default 'individual'
+    check (plan_code in ('individual','casal','familia')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.household_members (
+  household_id uuid not null references public.households(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  role text not null check (role in ('admin','member')),
+  status text not null default 'active' check (status in ('invited','active','removed')),
+  joined_at timestamptz,
+  created_at timestamptz not null default now(),
+  primary key (household_id, user_id)
+);
+create index if not exists household_members_user_idx
+  on public.household_members(user_id, status);
+
+create table if not exists public.store_products (
+  id text primary key,
+  plan_code text not null check (plan_code in ('casal','familia')),
+  store text not null check (store in ('google_play','app_store')),
+  purchase_type text not null default 'non_consumable'
+    check (purchase_type in ('non_consumable','consumable')),
+  seats_included integer not null check (seats_included >= 2),
+  active boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.payment_attempts (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete restrict,
+  household_id uuid not null references public.households(id) on delete restrict,
+  store text not null check (store in ('google_play','app_store','web_pix')),
+  product_id text not null references public.store_products(id),
+  status text not null default 'pending'
+    check (status in ('pending','approved','rejected','cancelled','refunded','revoked','review_required')),
+  idempotency_key text not null unique,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.store_transactions (
+  id uuid primary key default gen_random_uuid(),
+  store text not null check (store in ('google_play','app_store','web_pix')),
+  product_id text not null references public.store_products(id),
+  user_id uuid not null references auth.users(id) on delete restrict,
+  household_id uuid not null references public.households(id) on delete restrict,
+  payment_attempt_id uuid references public.payment_attempts(id),
+  store_transaction_id text,
+  original_transaction_id text,
+  purchase_token text,
+  order_id text,
+  status text not null check (status in ('pending','verified','refunded','revoked','rejected','review_required')),
+  verified_at timestamptz,
+  refunded_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique(store, store_transaction_id),
+  unique(store, purchase_token)
+);
+create index if not exists store_transactions_household_idx
+  on public.store_transactions(household_id, created_at desc);
+
+create table if not exists public.entitlements (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references public.households(id) on delete cascade,
+  entitlement_code text not null check (entitlement_code in ('shared_household','premium_features','ad_free')),
+  quantity integer not null default 1 check (quantity >= 1),
+  source_transaction_id uuid not null references public.store_transactions(id) on delete restrict,
+  active boolean not null default true,
+  starts_at timestamptz not null default now(),
+  ends_at timestamptz,
+  revoked_at timestamptz,
+  created_at timestamptz not null default now(),
+  unique(household_id, entitlement_code, source_transaction_id)
+);
+create index if not exists entitlements_household_active_idx
+  on public.entitlements(household_id, entitlement_code) where active;
+
+-- Durable idempotency ledger. Provider events are never trusted merely because
+-- a client supplied an event ID; the Edge Function must verify provider authenticity.
+create table if not exists public.provider_events (
+  id uuid primary key default gen_random_uuid(),
+  store text not null check (store in ('google_play','app_store','web_pix')),
+  provider_event_id text not null,
+  event_type text not null,
+  processing_status text not null default 'received'
+    check (processing_status in ('received','processing','processed','retry','rejected')),
+  received_at timestamptz not null default now(),
+  processed_at timestamptz,
+  last_error_code text,
+  unique(store, provider_event_id)
+);
+
+create or replace function private.is_household_member(target_household uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.household_members hm
+    where hm.household_id = target_household
+      and hm.user_id = (select auth.uid())
+      and hm.status = 'active'
+  );
+$$;
+
+create or replace function private.is_household_admin(target_household uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.household_members hm
+    where hm.household_id = target_household
+      and hm.user_id = (select auth.uid())
+      and hm.role = 'admin'
+      and hm.status = 'active'
+  );
+$$;
+
+revoke all on function private.is_household_member(uuid) from public, anon;
+revoke all on function private.is_household_admin(uuid) from public, anon;
+grant execute on function private.is_household_member(uuid) to authenticated;
+grant execute on function private.is_household_admin(uuid) to authenticated;
+
+alter table public.profiles enable row level security;
+alter table public.households enable row level security;
+alter table public.household_members enable row level security;
+alter table public.store_products enable row level security;
+alter table public.payment_attempts enable row level security;
+alter table public.store_transactions enable row level security;
+alter table public.entitlements enable row level security;
+alter table public.provider_events enable row level security;
+
+grant select, insert, update on public.profiles to authenticated;
+grant select on public.households, public.household_members, public.store_products, public.entitlements to authenticated;
+grant select on public.payment_attempts, public.store_transactions to authenticated;
+
+create policy "profile owner reads own profile" on public.profiles
+for select to authenticated using (user_id = (select auth.uid()));
+create policy "profile owner inserts own profile" on public.profiles
+for insert to authenticated with check (user_id = (select auth.uid()));
+create policy "profile owner updates own profile" on public.profiles
+for update to authenticated using (user_id = (select auth.uid()))
+with check (user_id = (select auth.uid()));
+
+create policy "members read their households" on public.households
+for select to authenticated using (private.is_household_member(id));
+create policy "members read household membership" on public.household_members
+for select to authenticated using (private.is_household_member(household_id));
+
+create policy "authenticated read active store products" on public.store_products
+for select to authenticated using (active = true);
+
+create policy "buyer reads own payment attempts" on public.payment_attempts
+for select to authenticated using (user_id = (select auth.uid()));
+create policy "buyer reads own store transactions" on public.store_transactions
+for select to authenticated using (user_id = (select auth.uid()));
+create policy "household members read entitlements" on public.entitlements
+for select to authenticated using (private.is_household_member(household_id));
+
+-- No client INSERT/UPDATE/DELETE policies for payment_attempts, store_transactions,
+-- entitlements, or provider_events. Only trusted server-side code may write them.
+revoke all on public.payment_attempts, public.store_transactions,
+  public.entitlements, public.provider_events from anon, authenticated;
+grant select on public.payment_attempts, public.store_transactions, public.entitlements to authenticated;
