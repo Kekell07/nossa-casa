@@ -24,7 +24,7 @@ Os preços são hipóteses iniciais e deverão ser validados antes do lançament
 
 ## Estado do projeto
 
-Em desenvolvimento. Esta primeira etapa é uma base técnica para evoluir com persistência de dados, autenticação, sincronização entre integrantes, backend e pagamentos. Não representa ainda uma versão pronta para publicação ou cobrança.
+Em desenvolvimento. A primeira etapa funcional mantém tarefas, compras e agenda localmente. A autenticação Supabase está sendo integrada; sincronização compartilhada, convites, permissões e pagamentos continuam em desenvolvimento. O projeto ainda não está pronto para publicação ou cobrança.
 
 ## Privacidade e segurança
 
