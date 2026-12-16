@@ -32,13 +32,15 @@ private val Forest = Color(0xFF286653)
 private val Cream = Color(0xFFF7F7F2)
 
 class MainActivity : ComponentActivity() {
-    private var recoveryMode by mutableStateOf(false)\n    private var authRefreshKey by mutableStateOf(0)
+    private var recoveryMode by mutableStateOf(false)
+    private var authRefreshKey by mutableStateOf(0)
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         SupabaseProvider.client.handleDeeplinks(intent, onSessionSuccess = {
             runOnUiThread {
-                authRefreshKey++\n                if (getSharedPreferences("nossa_casa_auth", MODE_PRIVATE).getBoolean("pending_recovery", false)) recoveryMode = true
+                authRefreshKey++
+                if (getSharedPreferences("nossa_casa_auth", MODE_PRIVATE).getBoolean("pending_recovery", false)) recoveryMode = true
             }
         })
     }
