@@ -37,6 +37,13 @@ class MainActivity : FragmentActivity() {
     private var biometricUnlocked by mutableStateOf(false)
     private var recoveryMode by mutableStateOf(false)
     private var authRefreshKey by mutableStateOf(0)
+    override fun onStop() {
+        super.onStop()
+        if (getSharedPreferences("nossa_casa_auth", MODE_PRIVATE).getBoolean("biometric_enabled", false)) {
+            biometricUnlocked = false
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
