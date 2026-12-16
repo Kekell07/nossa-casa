@@ -1,6 +1,7 @@
 package br.com.nossacasa
 
 import android.os.Bundle
+import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
@@ -12,11 +13,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import org.json.JSONArray
+import org.json.JSONObject
 
 private val Forest = Color(0xFF286653)
 private val Cream = Color(0xFFF7F7F2)
@@ -33,18 +37,25 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Tab(val label: String) { HOME("Início"), TASKS("Tarefas"), SHOP("Compras"), AGENDA("Agenda") }
-private data class HouseTask(val id: Int, val title: String, val done: Boolean = false)
+internal data class HouseTask(val id: Int, val title: String, val done: Boolean = false)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NossaCasaApp() {
+    val context = LocalContext.current
     var tab by remember { mutableStateOf(Tab.HOME) }
-    val tasks = remember { mutableStateListOf(
-        HouseTask(1, "Organizar a cozinha"),
-        HouseTask(2, "Colocar roupa para lavar"),
-        HouseTask(3, "Tirar o lixo")
-    ) }
-    val shopping = remember { mutableStateListOf("Arroz", "Leite", "Frutas") }
+    val tasks = remember {
+        mutableStateListOf<HouseTask>().apply {
+            addAll(loadTasks(context))
+        }
+    }
+    val shopping = remember {
+        mutableStateListOf<String>().apply {
+            addAll(loadShopping(context))
+        }
+    }
+    LaunchedEffect(tasks.toList()) { saveTasks(context, tasks) }
+    LaunchedEffect(shopping.toList()) { saveShopping(context, shopping) }
 
     Scaffold(
         containerColor = Cream,
@@ -89,7 +100,7 @@ private fun NossaCasaApp() {
 
 @Composable
 private fun HomeScreen(tasks: List<HouseTask>, openTasks: () -> Unit) {
-    val done = tasks.count { it.done }
+    val done = completedTaskCount(tasks)
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Bom ter você em casa! 👋", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("Veja o que está acontecendo por aqui.")
@@ -134,7 +145,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>) {
             Button(onClick = {
                 val title = draft.trim()
                 if (title.isNotEmpty()) {
-                    tasks.add(HouseTask((tasks.maxOfOrNull { it.id } ?: 0) + 1, title))
+                    tasks.add(HouseTask(nextTaskId(tasks), title))
                     draft = ""
                 }
             }, modifier = Modifier.padding(start = 8.dp)) { Text("Adicionar") }
@@ -202,3 +213,53 @@ private fun AgendaScreen() {
         }
     }
 }
+
+
+private fun preferences(context: Context) =
+    context.getSharedPreferences("nossa_casa_local", Context.MODE_PRIVATE)
+
+private fun loadTasks(context: Context): List<HouseTask> {
+    val raw = preferences(context).getString("tasks", null) ?: return listOf(
+        HouseTask(1, "Organizar a cozinha"),
+        HouseTask(2, "Colocar roupa para lavar"),
+        HouseTask(3, "Tirar o lixo")
+    )
+    return try {
+        val array = JSONArray(raw)
+        buildList {
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                add(HouseTask(item.getInt("id"), item.getString("title"), item.optBoolean("done")))
+            }
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
+private fun saveTasks(context: Context, tasks: List<HouseTask>) {
+    val array = JSONArray()
+    tasks.forEach { task ->
+        array.put(JSONObject().put("id", task.id).put("title", task.title).put("done", task.done))
+    }
+    preferences(context).edit().putString("tasks", array.toString()).apply()
+}
+
+private fun loadShopping(context: Context): List<String> {
+    val raw = preferences(context).getString("shopping", null) ?: return listOf("Arroz", "Leite", "Frutas")
+    return try {
+        val array = JSONArray(raw)
+        buildList { for (i in 0 until array.length()) add(array.getString(i)) }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
+private fun saveShopping(context: Context, items: List<String>) {
+    val array = JSONArray()
+    items.forEach(array::put)
+    preferences(context).edit().putString("shopping", array.toString()).apply()
+}
+
+internal fun completedTaskCount(tasks: List<HouseTask>): Int = tasks.count { it.done }
+internal fun nextTaskId(tasks: List<HouseTask>): Int = (tasks.maxOfOrNull { it.id } ?: 0) + 1
