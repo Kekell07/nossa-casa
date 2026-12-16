@@ -213,7 +213,7 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function private.handle_new_user();
 
-create or replace function public.ensure_personal_household()
+create or replace function private.ensure_personal_household()
 returns uuid
 language plpgsql
 security definer
@@ -227,24 +227,31 @@ begin
   if current_user_id is null then
     raise exception 'authentication_required' using errcode = '28000';
   end if;
-  select u.email_confirmed_at into confirmed_at
-  from auth.users u where u.id = current_user_id;
+  select u.email_confirmed_at into confirmed_at from auth.users u where u.id = current_user_id;
   if confirmed_at is null then
     raise exception 'email_confirmation_required' using errcode = '42501';
   end if;
-  select h.id into result_id
-  from public.households h
-  where h.owner_user_id = current_user_id
-  order by h.created_at limit 1;
+  select h.id into result_id from public.households h
+  where h.owner_user_id = current_user_id order by h.created_at limit 1;
   if result_id is null then
     insert into public.households(owner_user_id, name, plan_code)
-    values(current_user_id, 'Minha casa', 'individual')
-    returning id into result_id;
+    values(current_user_id, 'Minha casa', 'individual') returning id into result_id;
     insert into public.household_members(household_id, user_id, role, status, joined_at)
     values(result_id, current_user_id, 'admin', 'active', now());
   end if;
   return result_id;
 end;
+$$;
+revoke all on function private.ensure_personal_household() from public, anon;
+grant execute on function private.ensure_personal_household() to authenticated;
+
+create or replace function public.ensure_personal_household()
+returns uuid
+language sql
+security invoker
+set search_path = ''
+as $$
+  select private.ensure_personal_household();
 $$;
 revoke all on function public.ensure_personal_household() from public, anon;
 grant execute on function public.ensure_personal_household() to authenticated;
@@ -274,3 +281,13 @@ alter table public.store_products
     check (amount_minor is null or amount_minor >= 0),
   add constraint store_products_currency_check
     check (currency is null or currency ~ '^[A-Z]{3}$');
+
+-- Cover foreign-key lookups used by household and payment operations.
+create index if not exists households_owner_user_idx on public.households(owner_user_id);
+create index if not exists payment_attempts_household_idx on public.payment_attempts(household_id);
+create index if not exists payment_attempts_product_idx on public.payment_attempts(product_id);
+create index if not exists payment_attempts_user_idx on public.payment_attempts(user_id);
+create index if not exists store_transactions_payment_attempt_idx on public.store_transactions(payment_attempt_id);
+create index if not exists store_transactions_product_idx on public.store_transactions(product_id);
+create index if not exists store_transactions_user_idx on public.store_transactions(user_id);
+create index if not exists entitlements_source_transaction_idx on public.entitlements(source_transaction_id);
