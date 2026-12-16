@@ -1,0 +1,292 @@
+package br.com.nossacasa
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
+import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.FlowType
+import io.github.jan.supabase.auth.providers.Email
+
+private const val AUTH_REDIRECT = "nossacasa://auth-callback"
+
+internal object SupabaseProvider {
+    val client = createSupabaseClient(
+        supabaseUrl = BuildConfig.SUPABASE_URL,
+        supabaseKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY
+    ) {
+        install(Auth) {
+            scheme = "nossacasa"
+            host = "auth-callback"
+            flowType = FlowType.PKCE
+        }
+    }
+
+    fun isConfigured(): Boolean =
+        BuildConfig.SUPABASE_URL.startsWith("https://") &&
+            BuildConfig.SUPABASE_PUBLISHABLE_KEY.startsWith("sb_publishable_")
+}
+
+@Composable
+internal fun AuthGate(
+    recoveryMode: Boolean,
+    onRecoveryFinished: () -> Unit,
+    content: @Composable (onSignOut: () -> Unit) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var signedIn by remember {
+        mutableStateOf(SupabaseProvider.client.auth.currentSessionOrNull() != null)
+    }
+    var recovering by remember(recoveryMode) { mutableStateOf(recoveryMode) }
+
+    when {
+        !SupabaseProvider.isConfigured() -> ConfigurationRequiredScreen()
+        recovering && signedIn -> PasswordUpdateScreen(
+            onCompleted = {
+                recovering = false
+                signedIn = false
+                onRecoveryFinished()
+            }
+        )
+        signedIn -> content {
+            scope.launch {
+                SupabaseProvider.client.auth.signOut()
+                signedIn = false
+            }
+        }
+        else -> AuthScreen(onAuthenticated = { signedIn = true })
+    }
+}
+
+private enum class AuthMode { SIGN_IN, SIGN_UP, RESET }
+
+@Composable
+private fun ConfigurationRequiredScreen() {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(28.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("Nossa Casa", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+        Text("A configuração segura do servidor ainda não foi concluída. O aplicativo não tentará entrar em modo de demonstração nem armazenar contas localmente.")
+    }
+}
+
+@Composable
+private fun AuthScreen(onAuthenticated: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var mode by remember { mutableStateOf(AuthMode.SIGN_IN) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 440.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Nossa Casa", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text(
+                when (mode) {
+                    AuthMode.SIGN_IN -> "Entre para acessar sua casa."
+                    AuthMode.SIGN_UP -> "Crie sua conta. Vamos enviar um e-mail de confirmação."
+                    AuthMode.RESET -> "Informe seu e-mail para receber o link de recuperação."
+                },
+                style = MaterialTheme.typography.bodyMedium
+            )
+            OutlinedTextField(
+                value = email,
+                onValueChange = { email = it.trim(); message = null },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("E-mail") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+            )
+            if (mode != AuthMode.RESET) {
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Senha") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                )
+            }
+            if (message != null) {
+                Text(message!!, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+            }
+            Button(
+                onClick = {
+                    if (email.isBlank() || (mode != AuthMode.RESET && password.length < 8)) {
+                        message = "Informe um e-mail válido e uma senha com pelo menos 8 caracteres."
+                        return@Button
+                    }
+                    busy = true
+                    message = null
+                    scope.launch {
+                        try {
+                            when (mode) {
+                                AuthMode.SIGN_IN -> {
+                                    SupabaseProvider.client.auth.signInWith(Email) {
+                                        this.email = email
+                                        this.password = password
+                                    }
+                                    onAuthenticated()
+                                }
+                                AuthMode.SIGN_UP -> {
+                                    SupabaseProvider.client.auth.signUpWith(Email, redirectUrl = AUTH_REDIRECT) {
+                                        this.email = email
+                                        this.password = password
+                                    }
+                                    message = "Cadastro iniciado. Confirme seu e-mail antes de entrar."
+                                    mode = AuthMode.SIGN_IN
+                                    password = ""
+                                }
+                                AuthMode.RESET -> {
+                                    context.getSharedPreferences("nossa_casa_auth", android.content.Context.MODE_PRIVATE)
+                                        .edit().putBoolean("pending_recovery", true).apply()
+                                    SupabaseProvider.client.auth.resetPasswordForEmail(
+                                        email = email,
+                                        redirectUrl = AUTH_REDIRECT
+                                    )
+                                    message = "Se a conta existir, enviaremos um link de recuperação para seu e-mail."
+                                }
+                            }
+                        } catch (error: Throwable) {
+                            message = error.message?.take(180) ?: "Não foi possível concluir. Tente novamente."
+                        } finally {
+                            busy = false
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !busy
+            ) {
+                if (busy) CircularProgressIndicator()
+                else Text(
+                    when (mode) {
+                        AuthMode.SIGN_IN -> "Entrar"
+                        AuthMode.SIGN_UP -> "Criar conta"
+                        AuthMode.RESET -> "Enviar recuperação"
+                    }
+                )
+            }
+            when (mode) {
+                AuthMode.SIGN_IN -> {
+                    TextButton(onClick = { mode = AuthMode.RESET; message = null }) {
+                        Text("Esqueci minha senha")
+                    }
+                    TextButton(onClick = { mode = AuthMode.SIGN_UP; message = null }) {
+                        Text("Criar uma conta")
+                    }
+                }
+                AuthMode.SIGN_UP, AuthMode.RESET -> {
+                    TextButton(onClick = { mode = AuthMode.SIGN_IN; message = null }) {
+                        Text("Voltar para entrar")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PasswordUpdateScreen(onCompleted: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var password by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 440.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Criar nova senha", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Nova senha") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation()
+            )
+            OutlinedTextField(
+                value = confirmation,
+                onValueChange = { confirmation = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Repita a nova senha") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation()
+            )
+            if (message != null) Text(message!!, color = MaterialTheme.colorScheme.error)
+            Button(
+                onClick = {
+                    if (password.length < 8 || password != confirmation) {
+                        message = "As senhas precisam ser iguais e ter pelo menos 8 caracteres."
+                        return@Button
+                    }
+                    busy = true
+                    scope.launch {
+                        try {
+                            SupabaseProvider.client.auth.updateUser { this.password = password }
+                            SupabaseProvider.client.auth.signOut()
+                            context.getSharedPreferences("nossa_casa_auth", android.content.Context.MODE_PRIVATE)
+                                .edit().remove("pending_recovery").apply()
+                            onCompleted()
+                        } catch (error: Throwable) {
+                            message = error.message?.take(180) ?: "Não foi possível atualizar a senha."
+                        } finally {
+                            busy = false
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !busy
+            ) {
+                if (busy) CircularProgressIndicator() else Text("Salvar nova senha")
+            }
+        }
+    }
+}
