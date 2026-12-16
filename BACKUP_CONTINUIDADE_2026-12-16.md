@@ -92,3 +92,15 @@ Aplicativo Android de organização doméstica: tarefas, listas, calendário/lem
 - Security/performance/health issues retornaram sem findings com severidade warning ou superior na última verificação.
 - PagBank ainda não integrado a fluxo de pagamento operacional. Exige implementação de Edge Functions, configuração de segredo privado no Supabase e homologação sandbox. Não há credenciais PagBank no repositório.
 - Não afirmar publicação pronta na Play Store. Este artefato é debug e ainda depende de testes em aparelho, política de cobrança da Play Store, assinatura de release e materiais de publicação.
+
+
+## Atualização de autenticação e cadastro (16/12/2026)
+- Commits de implementação: 7160275df19aee7a4fad8d6822654f748da57527 (tela de cadastro com confirmação/visibilidade de senha), b8d66bbf0842a8d88b78d8cd71c0b60ba676deac (atualização do estado de sessão após callback), 60d6c4812c426366eafeb33710281887c00beb99 (MainActivity singleTop), c84b558ba46bdce2029fdd2fff25b2b733c1d096 (validação de e-mail e senhas iguais), 12ccf9519dccf31d370fa6c2ab89bee595c00de6 (mostrar/ocultar e dicas também na redefinição), dca57b1a866a7db30be11166cbc3a5eec5961471 (ajuste final do callback).
+- Cadastro exige e-mail com formato válido, senha de pelo menos 8 caracteres e confirmação idêntica.
+- Campo de senha tem ação Mostrar/Ocultar. A confirmação acompanha a mesma visibilidade.
+- Tela sugere combinar letras maiúsculas, minúsculas, números e símbolos; orientação de força, não exigência adicional.
+- Redefinição de senha também tem dois campos, opção de visibilidade e orientação de força.
+- Deep link Android nossacasa://auth-callback permanece configurado; Activity usa singleTop, e o estado de autenticação é reavaliado após callback PKCE.
+- Projeto Supabase verificado como ACTIVE_HEALTHY.
+- Redirect URL foi adicionada pelo usuário no painel Supabase. A confirmação real por e-mail ainda precisa de teste com um cadastro novo e clique no link recebido; não afirmar que o fluxo de ponta a ponta foi validado.
+- Build APK desta alteração ainda precisa ser verificado no GitHub Actions. Não reutilizar APK anterior como se contivesse estas mudanças.
