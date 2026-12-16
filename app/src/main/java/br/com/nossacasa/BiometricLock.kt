@@ -1,5 +1,6 @@
 package br.com.nossacasa
 
+import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -45,7 +46,7 @@ internal fun BiometricLockScreen(
         BiometricPrompt.PromptInfo.Builder()
             .setTitle("Desbloquear Nossa Casa")
             .setSubtitle("Confirme sua identidade para acessar sua residência")
-            .setAllowedAuthenticators(BiometricPrompt.AUTHENTICATORS_BIOMETRIC_WEAK)
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
             .setNegativeButtonText("Cancelar")
             .build()
     }
