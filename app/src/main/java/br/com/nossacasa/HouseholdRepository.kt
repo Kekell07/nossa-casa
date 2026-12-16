@@ -5,6 +5,51 @@ import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+
+@Serializable
+internal data class ExpenseDto(
+    val id: String,
+    @SerialName("household_id") val householdId: String,
+    val title: String,
+    @SerialName("amount_minor") val amountMinor: Long,
+    val category: String,
+    @SerialName("expense_date") val expenseDate: String,
+    @SerialName("is_paid") val isPaid: Boolean
+)
+
+@Serializable
+internal data class ExpenseInsertDto(
+    @SerialName("household_id") val householdId: String,
+    val title: String,
+    @SerialName("amount_minor") val amountMinor: Long,
+    val category: String,
+    @SerialName("created_by") val createdBy: String
+)
+
+@Serializable
+internal data class HabitDto(
+    val id: String,
+    @SerialName("household_id") val householdId: String,
+    val title: String,
+    val frequency: String,
+    val active: Boolean
+)
+
+@Serializable
+internal data class HabitInsertDto(
+    @SerialName("household_id") val householdId: String,
+    val title: String,
+    val frequency: String,
+    @SerialName("created_by") val createdBy: String
+)
+
+@Serializable
+internal data class HabitCompletionInsertDto(
+    @SerialName("household_id") val householdId: String,
+    @SerialName("habit_id") val habitId: String,
+    @SerialName("completed_by") val completedBy: String
+)
+
 @Serializable
 internal data class HouseholdMembershipDto(
     @SerialName("household_id") val householdId: String
@@ -82,6 +127,52 @@ internal class HouseholdRepository {
         val householdId = memberships.firstOrNull()?.householdId
             ?: error("Não encontramos uma residência ativa para esta conta. Confirme seu e-mail e entre novamente.")
         return householdId to userId
+    }
+
+
+    suspend fun loadExpenses(): List<ExpenseDto> {
+        val (householdId, _) = householdContext()
+        return client.postgrest["household_expenses"].select {
+            filter { eq("household_id", householdId) }
+        }.decodeList()
+    }
+
+    suspend fun addExpense(title: String, amountMinor: Long, category: String): ExpenseDto {
+        val (householdId, userId) = householdContext()
+        return client.postgrest["household_expenses"].insert(
+            ExpenseInsertDto(householdId, title, amountMinor, category, userId)
+        ).decodeSingle()
+    }
+
+    suspend fun setExpensePaid(id: String, paid: Boolean) {
+        client.postgrest["household_expenses"].update({
+            set("is_paid", paid)
+        }) { filter { eq("id", id) } }
+    }
+
+    suspend fun deleteExpense(id: String) {
+        client.postgrest["household_expenses"].delete { filter { eq("id", id) } }
+    }
+
+    suspend fun loadHabits(): List<HabitDto> {
+        val (householdId, _) = householdContext()
+        return client.postgrest["household_habits"].select {
+            filter { eq("household_id", householdId); eq("active", true) }
+        }.decodeList()
+    }
+
+    suspend fun addHabit(title: String, frequency: String): HabitDto {
+        val (householdId, userId) = householdContext()
+        return client.postgrest["household_habits"].insert(
+            HabitInsertDto(householdId, title, frequency, userId)
+        ).decodeSingle()
+    }
+
+    suspend fun completeHabit(habitId: String) {
+        val (householdId, userId) = householdContext()
+        client.postgrest["household_habit_completions"].insert(
+            HabitCompletionInsertDto(householdId, habitId, userId)
+        )
     }
 
     suspend fun loadTasks(): List<TaskDto> {
