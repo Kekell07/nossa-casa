@@ -74,7 +74,7 @@ internal fun AuthGate(
     var recovering by remember(recoveryMode) { mutableStateOf(recoveryMode) }
 
     androidx.compose.runtime.LaunchedEffect(recoveryMode, sessionRefreshKey) {
-        if (recoveryMode) signedIn = SupabaseProvider.client.auth.currentSessionOrNull() != null
+        signedIn = SupabaseProvider.client.auth.currentSessionOrNull() != null
     }
 
     when {
@@ -208,8 +208,15 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
             }
             Button(
                 onClick = {
-                    if (email.isBlank() || (mode != AuthMode.RESET && password.length < 8)) {
-                        message = "Informe um e-mail válido e uma senha com pelo menos 8 caracteres."
+                    if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches() ||
+                        (mode != AuthMode.RESET && password.length < 8) ||
+                        (mode == AuthMode.SIGN_UP && password != confirmation)
+                    ) {
+                        message = when {
+                            !android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches() -> "Informe um endereço de e-mail válido."
+                            mode == AuthMode.SIGN_UP && password != confirmation -> "As senhas precisam ser iguais."
+                            else -> "A senha precisa ter pelo menos 8 caracteres."
+                        }
                         return@Button
                     }
                     busy = true
@@ -232,6 +239,7 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                                     message = "Cadastro iniciado. Confirme seu e-mail antes de entrar."
                                     mode = AuthMode.SIGN_IN
                                     password = ""
+                                    confirmation = ""
                                 }
                                 AuthMode.RESET -> {
                                     SupabaseProvider.client.auth.resetPasswordForEmail(
