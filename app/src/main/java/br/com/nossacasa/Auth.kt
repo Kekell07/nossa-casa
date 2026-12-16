@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
@@ -63,6 +64,7 @@ internal object SupabaseProvider {
 internal fun AuthGate(
     recoveryMode: Boolean,
     onRecoveryFinished: () -> Unit,
+    sessionRefreshKey: Int = 0,
     content: @Composable (onSignOut: () -> Unit) -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -71,7 +73,7 @@ internal fun AuthGate(
     }
     var recovering by remember(recoveryMode) { mutableStateOf(recoveryMode) }
 
-    androidx.compose.runtime.LaunchedEffect(recoveryMode) {
+    androidx.compose.runtime.LaunchedEffect(recoveryMode, sessionRefreshKey) {
         if (recoveryMode) signedIn = SupabaseProvider.client.auth.currentSessionOrNull() != null
     }
 
@@ -126,6 +128,8 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
     var mode by remember { mutableStateOf(AuthMode.SIGN_IN) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
@@ -163,9 +167,41 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Senha") },
                     singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = { TextButton(onClick = { passwordVisible = !passwordVisible }) { Text(if (passwordVisible) "Ocultar" else "Mostrar") } },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                 )
+                if (mode == AuthMode.SIGN_UP) {
+                    OutlinedTextField(
+                        value = confirmation,
+                        onValueChange = { confirmation = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Confirme a senha") },
+                        singleLine = true,
+                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = { TextButton(onClick = { passwordVisible = !passwordVisible }) { Text(if (passwordVisible) "Ocultar" else "Mostrar") } },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                    )
+                    if (password.isNotEmpty()) {
+                        val hasUpper = password.any { it.isUpperCase() }
+                        val hasLower = password.any { it.isLowerCase() }
+                        val hasNumber = password.any { it.isDigit() }
+                        val hasSpecial = password.any { !it.isLetterOrDigit() }
+                        Text("Dica de segurança: use pelo menos 8 caracteres, com maiúsculas, minúsculas, números e símbolos.")
+                        Text(
+                            "Força da senha: " + listOf(hasUpper, hasLower, hasNumber, hasSpecial).count { it } + "/4 requisitos adicionais",
+                            color = if (hasUpper && hasLower && hasNumber && hasSpecial && password.length >= 8) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (confirmation.isNotEmpty()) {
+                            Text(
+                                if (password == confirmation) "As senhas coincidem." else "As senhas ainda não coincidem.",
+                                color = if (password == confirmation) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
             }
             if (message != null) {
                 Text(message!!, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
