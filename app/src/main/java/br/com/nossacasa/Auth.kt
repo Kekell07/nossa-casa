@@ -34,6 +34,7 @@ import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.FlowType
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.postgrest.Postgrest
 
 private const val AUTH_REDIRECT = "nossacasa://auth-callback"
 
@@ -42,6 +43,7 @@ internal object SupabaseProvider {
         supabaseUrl = BuildConfig.SUPABASE_URL,
         supabaseKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY
     ) {
+        install(Postgrest)
         install(Auth) {
             scheme = "nossacasa"
             host = "auth-callback"
