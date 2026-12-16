@@ -1,0 +1,60 @@
+# Nossa Casa | Backup de continuidade
+
+Data do checkpoint: 2026-12-16
+Repositório: https://github.com/Kekell07/nossa-casa
+Branch: main
+Commit-base: 6ef7f01b861412a9d4f6dd19c58d9536883c6dc1
+Projeto Supabase: fdzxdkhzcyeigqqunnji (São Paulo)
+
+## Objetivo
+Aplicativo Android de organização doméstica: tarefas, listas, calendário/lembretes e compartilhamento da rotina da casa. Plano gratuito útil com anúncios discretos e limitados. Planos pagos vitalícios, sem assinatura/renovação automática e sem anúncios.
+
+## Preços e regras aprovadas
+- Individual: gratuito.
+- Casal: R$ 19,90, até 2 pessoas.
+- Família: R$ 34,90, até 4 pessoas.
+- Membro adicional: R$ 4,90 por pessoa acima de 4.
+- Acesso vitalício vinculado à residência.
+- Premium: casa compartilhada, convites/membros, tarefas sincronizadas, despesas/orçamento, relatórios/histórico, rotinas automáticas, listas ilimitadas, exportação/customização e sem anúncios.
+- Gratuito: tarefas pessoais, listas de compras, calendário/lembretes e organização pessoal.
+
+## Estado técnico confirmado
+- GitHub conectado: Kekell07/nossa-casa.
+- Supabase conectado: fdzxdkhzcyeigqqunnji.
+- Android: AGP 8.7.3, Kotlin plugin 2.4.21, Java 17, compileSdk/targetSdk 35, minSdk 24.
+- Supabase Kotlin BOM 3.9.0, auth-kt e Ktor Android 3.1.3.
+- URL Supabase definida no build; publishable key pública configurada como fallback. Nunca colocar service_role no APK.
+- Auth implementa login, cadastro, recuperação e atualização de senha; deep link nossacasa://auth-callback; PKCE.
+- Tabelas existentes: store_products, payment_attempts, store_transactions, entitlements, provider_events.
+- RLS ativo em 8 tabelas públicas conforme auditoria anterior.
+- Produtos: casal lifetime 1990 BRL/2 lugares; família lifetime 3490 BRL/4 lugares; adicional 490 BRL/1 lugar.
+- Nenhuma Edge Function publicada na última verificação.
+
+## Pagamentos
+- Provedor escolhido: PagBank, usando a conta do usuário.
+- Desejado: Pix e cartão, checkout oficial, webhook validado criptograficamente e confirmação server-side.
+- Conceder entitlement somente após status PAID confirmado no servidor.
+- Webhook moderno usa x-payload-signature, ECDSA SHA-256 sobre o corpo bruto e chave pública oficial PagBank. Implementar idempotência e proteção contra replay.
+- Ainda não há checkout nem fulfilment implementados.
+- Não pedir token no chat. Quando Edge Functions estiverem prontas, usuário cria token no painel PagBank e cadastra como secret no Supabase.
+
+## Histórico recente de build
+- Commit dc203ad01ec12c39206c016f56c2e64ead1f780c: plugins Kotlin alinhados à stdlib 2.4.21; build seguinte falhou por DSL antiga de jvmTarget.
+- Commit 6ef7f01b861412a9d4f6dd19c58d9536883c6dc1: migração para compilerOptions DSL.
+- GitHub Actions run 49865650646 falhou em :app:compileDebugKotlin.
+- Erro confirmado: import io.github.jan.supabase.auth.providers.Email não resolvido em Auth.kt. O import correto para esta API é io.github.jan.supabase.auth.providers.builtin.Email; erros de inferência nas chamadas são consequência do import não resolvido.
+- APK não foi produzido nessa execução. Não apresentar APK de builds anteriores como versão atual.
+
+## Próximos passos
+1. Corrigir import Email e executar build/testes Android novamente.
+2. Gerar APK debug apenas após build bem-sucedido; informar que é versão de teste, não publicação.
+3. Testar autenticação em dispositivo/emulador e deep links; não afirmar testes manuais não executados.
+4. Revisar schema e RLS Supabase; ler skill Supabase antes de qualquer ação no projeto.
+5. Criar Edge Functions de checkout PagBank e webhook com assinatura, idempotência e concessão transacional de entitlement.
+6. Fazer testes sandbox antes de produção.
+7. Implementar sincronização de household, tarefas e despesas após auth/build estáveis.
+
+## Segurança
+- Nunca colocar segredo PagBank, service_role ou token privado no cliente Android, GitHub ou conversa.
+- Não confiar no redirect do checkout para conceder acesso.
+- Não declarar o app pronto até compilar, testar e validar os fluxos críticos.
