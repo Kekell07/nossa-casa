@@ -29,3 +29,14 @@ Em desenvolvimento. A primeira etapa funcional mantém tarefas, compras e agenda
 ## Privacidade e segurança
 
 O aplicativo não deve coletar dados sem finalidade clara. Acesso compartilhado, convites, permissões e pagamentos deverão ser implementados no servidor antes de disponibilizar essas funções em produção.
+
+
+## Identidade visual e autenticação por e-mail
+
+- A marca do aplicativo usa um símbolo vetorial próprio em `app/src/main/res/drawable/ic_nossa_casa.xml`, sem depender de arquivo de imagem externo.
+- O mesmo símbolo aparece no ícone do Android, na tela de acesso e no cabeçalho.
+- Modelos de e-mail em português: `supabase/templates/confirmation.html` e `supabase/templates/recovery.html`. Para aplicá-los no projeto hospedado, copie o conteúdo para Authentication > Email Templates > Confirm signup e Reset Password no painel Supabase.
+
+### Redirecionamento do aplicativo
+
+O aplicativo envia `nossacasa://auth-callback` como URL de retorno após confirmação e recuperação. No Supabase, em Authentication > URL Configuration, adicione exatamente `nossacasa://auth-callback` em Redirect URLs. O template de confirmação deve manter o link `{{ .ConfirmationURL }}`. Se a URL não estiver na lista permitida, o Supabase pode usar o Site URL configurado, que em projetos de desenvolvimento costuma ser localhost, causando ERR_CONNECTION_REFUSED.
