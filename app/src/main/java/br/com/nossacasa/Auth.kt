@@ -182,12 +182,12 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                                     password = ""
                                 }
                                 AuthMode.RESET -> {
-                                    context.getSharedPreferences("nossa_casa_auth", android.content.Context.MODE_PRIVATE)
-                                        .edit().putBoolean("pending_recovery", true).apply()
                                     SupabaseProvider.client.auth.resetPasswordForEmail(
                                         email = email,
                                         redirectUrl = AUTH_REDIRECT
                                     )
+                                    context.getSharedPreferences("nossa_casa_auth", android.content.Context.MODE_PRIVATE)
+                                        .edit().putBoolean("pending_recovery", true).apply()
                                     message = "Se a conta existir, enviaremos um link de recuperação para seu e-mail."
                                 }
                             }
