@@ -93,7 +93,7 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-private enum class Tab(val label: String) { HOME("Início"), TASKS("Tarefas"), SHOP("Compras"), AGENDA("Agenda") }
+private enum class Tab(val label: String) { HOME("Início"), TASKS("Tarefas"), SHOP("Compras"), AGENDA("Agenda"), FINANCE("Finanças"), HABITS("Rotina") }
 internal data class HouseTask(val id: Int, val title: String, val done: Boolean = false, val remoteId: String? = null)
 internal data class CloudEntry(val id: String, val title: String)
 
@@ -108,6 +108,8 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
     val tasks = remember { mutableStateListOf<HouseTask>() }
     val shopping = remember { mutableStateListOf<CloudEntry>() }
     val events = remember { mutableStateListOf<CloudEntry>() }
+    val expenses = remember { mutableStateListOf<ExpenseDto>() }
+    val habits = remember { mutableStateListOf<HabitDto>() }
     var loading by remember { mutableStateOf(true) }
     var syncError by remember { mutableStateOf<String?>(null) }
 
@@ -116,6 +118,8 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
             val remoteTasks = repository.loadTasks()
             val remoteShopping = repository.loadShopping()
             val remoteEvents = repository.loadEvents()
+            val remoteExpenses = repository.loadExpenses()
+            val remoteHabits = repository.loadHabits()
             tasks.clear()
             remoteTasks.forEachIndexed { index, item ->
                 tasks.add(HouseTask(index + 1, item.title, item.isDone, item.id))
@@ -124,6 +128,10 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
             remoteShopping.forEach { shopping.add(CloudEntry(it.id, it.title)) }
             events.clear()
             remoteEvents.forEach { events.add(CloudEntry(it.id, it.title)) }
+            expenses.clear()
+            expenses.addAll(remoteExpenses)
+            habits.clear()
+            habits.addAll(remoteHabits)
         } catch (error: Throwable) {
             syncError = error.message?.take(180) ?: "Não foi possível sincronizar os dados."
         } finally {
@@ -139,6 +147,8 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
                 val remoteTasks = repository.loadTasks()
                 val remoteShopping = repository.loadShopping()
                 val remoteEvents = repository.loadEvents()
+                val remoteExpenses = repository.loadExpenses()
+                val remoteHabits = repository.loadHabits()
                 tasks.clear()
                 remoteTasks.forEachIndexed { index, item ->
                     tasks.add(HouseTask(index + 1, item.title, item.isDone, item.id))
@@ -147,6 +157,10 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
                 remoteShopping.forEach { shopping.add(CloudEntry(it.id, it.title)) }
                 events.clear()
                 remoteEvents.forEach { events.add(CloudEntry(it.id, it.title)) }
+                expenses.clear()
+                expenses.addAll(remoteExpenses)
+                habits.clear()
+                habits.addAll(remoteHabits)
                 syncError = null
             } catch (error: Throwable) {
                 syncError = error.message?.take(180) ?: "A sincronização está temporariamente indisponível."
@@ -179,6 +193,8 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
                                 Tab.TASKS -> Icons.Default.CheckCircle
                                 Tab.SHOP -> Icons.Default.ShoppingCart
                                 Tab.AGENDA -> Icons.Default.CalendarMonth
+                                Tab.FINANCE -> Icons.Default.AccountBalanceWallet
+                                Tab.HABITS -> Icons.Default.Repeat
                             }, contentDescription = item.label)
                         },
                         label = { Text(item.label) }
@@ -202,6 +218,8 @@ internal fun NossaCasaApp(onSignOut: () -> Unit) {
                     Tab.TASKS -> TasksScreen(tasks, repository)
                     Tab.SHOP -> ShoppingScreen(shopping, repository)
                     Tab.AGENDA -> AgendaScreen(events, repository)
+                    Tab.FINANCE -> FinanceScreen(expenses, repository)
+                    Tab.HABITS -> HabitsScreen(habits, repository)
                 }
             }
         }
