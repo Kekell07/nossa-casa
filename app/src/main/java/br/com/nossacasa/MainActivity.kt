@@ -100,7 +100,7 @@ class MainActivity : FragmentActivity() {
                     if (biometricEnabled && !biometricUnlocked && !recentPasswordAuth) {
                         BiometricLockScreen(
                             onUnlocked = { biometricUnlocked = true },
-                            onUsePassword = {
+                            onContinueWithoutBiometric = {
                                 // Biometric unlock is optional. Keep the authenticated Supabase
                                 // session intact and let the user continue without disabling it.
                                 prefs.edit().putBoolean("biometric_enabled", false).apply()
