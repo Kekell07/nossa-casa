@@ -219,6 +219,9 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                 "expense" -> if (expenses.none { it.id == pending.id }) expenses.add(0, ExpenseDto(pending.id, "", pending.title, pending.amountMinor, pending.category, java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()), false))
                 "habit" -> if (habits.none { it.id == pending.id }) habits.add(0, HabitDto(pending.id, "", pending.title, pending.frequency, true))
                 "budget" -> if (budgets.none { it.id == pending.id }) budgets.add(0, BudgetDto(pending.id, "", pending.category, java.text.SimpleDateFormat("yyyy-MM-01", java.util.Locale.US).format(java.util.Date()), pending.amountMinor))
+                "expense" -> if (expenses.none { it.id == pending.id }) expenses.add(0, ExpenseDto(pending.id, "", pending.title, pending.amountMinor, pending.category, java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()), false))
+                "habit" -> if (habits.none { it.id == pending.id }) habits.add(0, HabitDto(pending.id, "", pending.title, pending.frequency, true))
+                "budget" -> if (budgets.none { it.id == pending.id }) budgets.add(0, BudgetDto(pending.id, "", pending.category, java.text.SimpleDateFormat("yyyy-MM-01", java.util.Locale.US).format(java.util.Date()), pending.amountMinor))
             }
         }
         try {
@@ -250,6 +253,9 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                     "task" -> if (tasks.none { it.remoteId == pending.id }) tasks.add(0, HouseTask(nextTaskId(tasks), pending.title, false, pending.id))
                     "shopping" -> if (shopping.none { it.id == pending.id }) shopping.add(0, CloudEntry(pending.id, pending.title))
                     "event" -> if (events.none { it.id == pending.id }) events.add(0, CloudEntry(pending.id, pending.title))
+                    "expense" -> if (expenses.none { it.id == pending.id }) expenses.add(0, ExpenseDto(pending.id, "", pending.title, pending.amountMinor, pending.category, java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()), false))
+                    "habit" -> if (habits.none { it.id == pending.id }) habits.add(0, HabitDto(pending.id, "", pending.title, pending.frequency, true))
+                    "budget" -> if (budgets.none { it.id == pending.id }) budgets.add(0, BudgetDto(pending.id, "", pending.category, java.text.SimpleDateFormat("yyyy-MM-01", java.util.Locale.US).format(java.util.Date()), pending.amountMinor))
                 }
             }
             syncPendingEntries(context, repository, tasks, shopping, events, expenses, habits, budgets)
@@ -293,6 +299,9 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                         "task" -> if (tasks.none { it.remoteId == pending.id }) tasks.add(0, HouseTask(nextTaskId(tasks), pending.title, false, pending.id))
                         "shopping" -> if (shopping.none { it.id == pending.id }) shopping.add(0, CloudEntry(pending.id, pending.title))
                         "event" -> if (events.none { it.id == pending.id }) events.add(0, CloudEntry(pending.id, pending.title))
+                        "expense" -> if (expenses.none { it.id == pending.id }) expenses.add(0, ExpenseDto(pending.id, "", pending.title, pending.amountMinor, pending.category, java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()), false))
+                        "habit" -> if (habits.none { it.id == pending.id }) habits.add(0, HabitDto(pending.id, "", pending.title, pending.frequency, true))
+                        "budget" -> if (budgets.none { it.id == pending.id }) budgets.add(0, BudgetDto(pending.id, "", pending.category, java.text.SimpleDateFormat("yyyy-MM-01", java.util.Locale.US).format(java.util.Date()), pending.amountMinor))
                     }
                 }
                 syncPendingEntries(context, repository, tasks, shopping, events, expenses, habits, budgets)
