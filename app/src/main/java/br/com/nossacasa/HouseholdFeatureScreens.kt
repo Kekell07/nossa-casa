@@ -66,9 +66,25 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
         Button(onClick = {
             val cents = budgetLimit.trim().replace(",", ".").toBigDecimalOrNull()?.let { runCatching { it.movePointRight(2).longValueExact() }.getOrNull() }
             if (budgetCategory.isBlank() || cents == null || cents <= 0) message = "Informe categoria e limite válido."
-            else scope.launch {
-                try { budgets.add(repository.addBudget(budgetCategory.trim(), cents)); budgetLimit = ""; message = "Orçamento salvo." }
-                catch (error: Throwable) { message = "Não foi possível salvar o orçamento. Tente novamente." }
+            else {
+                val tempId = "pending-" + System.nanoTime()
+                val cleanCategory = budgetCategory.trim()
+                val monthStart = java.text.SimpleDateFormat("yyyy-MM-01", java.util.Locale.US).format(java.util.Date())
+                budgets.add(0, BudgetDto(tempId, "", cleanCategory, monthStart, cents))
+                PendingLocalStore.put(context, PendingLocalEntry("budget", tempId, cleanCategory, cents, cleanCategory))
+                budgetLimit = ""
+                message = "Orçamento registrado na tela. Sincronizando..."
+                scope.launch {
+                    try {
+                        val saved = repository.addBudget(cleanCategory, cents)
+                        val index = budgets.indexOfFirst { it.id == tempId }
+                        if (index >= 0) budgets[index] = saved
+                        PendingLocalStore.remove(context, tempId)
+                        message = "Orçamento salvo."
+                    } catch (_: Throwable) {
+                        message = "Orçamento guardado neste aparelho. Será sincronizado quando a conexão voltar."
+                    }
+                }
             }
         }, modifier = Modifier.fillMaxWidth()) { Text("Salvar orçamento") }
         val monthPrefix = java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US).format(java.util.Date())
