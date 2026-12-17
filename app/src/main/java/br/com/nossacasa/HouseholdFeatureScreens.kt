@@ -82,7 +82,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                             budgets.add(0, BudgetDto(tempId, "", cleanCategory, monthStart, cents))
                             PendingLocalStore.put(context, PendingLocalEntry("budget", tempId, cleanCategory, cents, cleanCategory), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
                             try {
-                                val saved = repository.addBudget(cleanCategory, cents)
+                                val saved = repository.addBudget(stablePendingRemoteId(SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty(), tempId), cleanCategory, cents)
                                 val index = budgets.indexOfFirst { it.id == tempId }
                                 if (index >= 0) budgets[index] = saved
                                 PendingLocalStore.remove(context, tempId)
@@ -159,7 +159,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 message = "Despesa salva."
                 scope.launch {
                     try {
-                        val saved = repository.addExpense(cleanTitle, cents, cleanCategory)
+                        val saved = repository.addExpense(stablePendingRemoteId(SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty(), tempId), cleanTitle, cents, cleanCategory)
                         val index = expenses.indexOfFirst { it.id == tempId }
                         if (index >= 0) expenses[index] = saved
                         PendingLocalStore.remove(context, tempId)
@@ -219,6 +219,7 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
     var frequency by remember { mutableStateOf("daily") }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var editingHabitId by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -234,26 +235,40 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
             if (title.isBlank()) { message = "Digite o nome do hábito." }
             else {
                 busy = true
-                val tempId = "pending-" + System.nanoTime()
-                PendingSyncGuard.begin(tempId)
                 val cleanTitle = title.trim()
-                habits.add(0, HabitDto(tempId, "", cleanTitle, frequency, true))
-                PendingLocalStore.put(context, PendingLocalEntry("habit", tempId, cleanTitle, frequency = frequency), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
-                title = ""
-                message = "Hábito salvo."
+                val targetId = editingHabitId
                 scope.launch {
                     try {
-                        val saved = repository.addHabit(cleanTitle, frequency)
-                        val index = habits.indexOfFirst { it.id == tempId }
-                        if (index >= 0) habits[index] = saved
-                        PendingLocalStore.remove(context, tempId)
-                        message = "Hábito salvo."
-                    } catch (_: Throwable) {
-                        message = "Hábito salvo. A atualização será concluída em segundo plano."
-                    } finally { PendingSyncGuard.finish(tempId); busy = false }
+                        if (targetId != null) {
+                            if (targetId.startsWith("pending-")) {
+                                PendingLocalStore.put(context, PendingLocalEntry("habit", targetId, cleanTitle, frequency = frequency), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
+                            } else repository.updateHabit(targetId, cleanTitle, frequency)
+                            val index = habits.indexOfFirst { it.id == targetId }
+                            if (index >= 0) habits[index] = habits[index].copy(title = cleanTitle, frequency = frequency)
+                            message = "Rotina atualizada."
+                        } else {
+                            val tempId = "pending-" + System.nanoTime()
+                            PendingSyncGuard.begin(tempId)
+                            habits.add(0, HabitDto(tempId, "", cleanTitle, frequency, true))
+                            PendingLocalStore.put(context, PendingLocalEntry("habit", tempId, cleanTitle, frequency = frequency), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
+                            try {
+                                val saved = repository.addHabit(stablePendingRemoteId(SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty(), tempId), cleanTitle, frequency)
+                                val index = habits.indexOfFirst { it.id == tempId }
+                                if (index >= 0) habits[index] = saved
+                                PendingLocalStore.remove(context, tempId)
+                                message = "Rotina salva."
+                            } catch (_: Throwable) { message = "Rotina salva. A atualização será concluída em segundo plano." }
+                            finally { PendingSyncGuard.finish(tempId) }
+                        }
+                        editingHabitId = null
+                        title = ""
+                        frequency = "daily"
+                    } catch (_: Throwable) { message = "Não foi possível salvar a rotina. Tente novamente." }
+                    finally { busy = false }
                 }
             }
-        }, modifier = Modifier.fillMaxWidth()) { Text("Criar hábito") }
+        }, modifier = Modifier.fillMaxWidth()) { Text(if (editingHabitId == null) "Criar rotina" else "Salvar alterações") }
+        if (editingHabitId != null) TextButton(onClick = { editingHabitId = null; title = ""; frequency = "daily" }) { Text("Cancelar edição") }
         if (message != null) Text(message!!, color = MaterialTheme.colorScheme.primary)
         Text("Hábitos ativos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         if (habits.isEmpty()) Text("Nenhum hábito cadastrado.")
@@ -264,7 +279,19 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
                         Text(habit.title, fontWeight = FontWeight.SemiBold)
                         Text(when (habit.frequency) { "weekly" -> "Semanal"; "monthly" -> "Mensal"; else -> "Diário" }, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                     }
-                    Button(enabled = habit.id !in completedToday, onClick = {
+                    IconButton(onClick = { editingHabitId = habit.id; title = habit.title; frequency = habit.frequency }) { Icon(Icons.Default.Edit, contentDescription = "Editar rotina") }
+                    IconButton(onClick = {
+                        scope.launch {
+                            try {
+                                if (habit.id.startsWith("pending-")) PendingLocalStore.remove(context, habit.id) else repository.deleteHabit(habit.id)
+                                habits.removeAll { it.id == habit.id }
+                                completedToday.removeAll { it == habit.id }
+                                if (editingHabitId == habit.id) { editingHabitId = null; title = ""; frequency = "daily" }
+                                message = "Rotina removida."
+                            } catch (_: Throwable) { message = "Não foi possível remover a rotina. Tente novamente." }
+                        }
+                    }) { Icon(Icons.Default.Delete, contentDescription = "Excluir rotina") }
+                    Button(enabled = !busy && habit.id !in completedToday && !habit.id.startsWith("pending-"), onClick = {
                         scope.launch {
                             try {
                                 repository.completeHabit(habit.id)
