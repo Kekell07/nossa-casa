@@ -474,6 +474,11 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
                         Text(task.title, Modifier.weight(1f), color = if (task.done) Color.Gray else Color.DarkGray)
                         IconButton(onClick = {
                             val remoteId = task.remoteId ?: return@IconButton
+                            if (remoteId.startsWith("pending-")) {
+                                PendingLocalStore.remove(context, remoteId)
+                                tasks.removeAll { it.remoteId == remoteId }
+                                return@IconButton
+                            }
                             scope.launch {
                                 try {
                                     repository.deleteTask(remoteId)
@@ -534,6 +539,11 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                     Icon(Icons.Default.ListAlt, contentDescription = null, tint = Forest)
                     Text(item.title, Modifier.weight(1f).padding(start = 12.dp))
                     IconButton(onClick = {
+                        if (item.id.startsWith("pending-")) {
+                            PendingLocalStore.remove(context, item.id)
+                            items.removeAll { it.id == item.id }
+                            return@IconButton
+                        }
                         scope.launch {
                             try {
                                 repository.deleteShoppingItem(item.id)
@@ -596,6 +606,11 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                         Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = Forest)
                         Text(event.title, Modifier.weight(1f).padding(start = 12.dp))
                         IconButton(onClick = {
+                            if (event.id.startsWith("pending-")) {
+                                PendingLocalStore.remove(context, event.id)
+                                events.removeAll { it.id == event.id }
+                                return@IconButton
+                            }
                             scope.launch {
                                 try {
                                     repository.deleteEvent(event.id)
