@@ -137,6 +137,39 @@ private enum class Tab(val label: String) { HOME("Início"), TASKS("Tarefas"), S
 internal data class HouseTask(val id: Int, val title: String, val done: Boolean = false, val remoteId: String? = null)
 internal data class CloudEntry(val id: String, val title: String)
 
+private suspend fun syncPendingEntries(
+    context: Context,
+    repository: HouseholdRepository,
+    tasks: MutableList<HouseTask>,
+    shopping: MutableList<CloudEntry>,
+    events: MutableList<CloudEntry>
+) {
+    PendingLocalStore.all(context).forEach { pending ->
+        try {
+            when (pending.type) {
+                "task" -> {
+                    val saved = repository.addTask(pending.title)
+                    val index = tasks.indexOfFirst { it.remoteId == pending.id }
+                    if (index >= 0) tasks[index] = HouseTask(tasks[index].id, saved.title, saved.isDone, saved.id)
+                }
+                "shopping" -> {
+                    val saved = repository.addShoppingItem(pending.title)
+                    val index = shopping.indexOfFirst { it.id == pending.id }
+                    if (index >= 0) shopping[index] = CloudEntry(saved.id, saved.title)
+                }
+                "event" -> {
+                    val saved = repository.addEvent(pending.title)
+                    val index = events.indexOfFirst { it.id == pending.id }
+                    if (index >= 0) events[index] = CloudEntry(saved.id, saved.title)
+                }
+            }
+            PendingLocalStore.remove(context, pending.id)
+        } catch (_: Throwable) {
+            // Keep the durable local entry for the next synchronization attempt.
+        }
+    }
+}
+
 internal fun completedTaskCount(tasks: List<HouseTask>): Int = tasks.count { it.done }
 internal fun nextTaskId(tasks: List<HouseTask>): Int = (tasks.maxOfOrNull { it.id } ?: 0) + 1
 
@@ -184,6 +217,14 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
             habits.addAll(remoteHabits)
             completedHabits.clear()
             completedHabits.addAll(remoteCompletedHabits.map { it.habitId })
+            PendingLocalStore.all(context).forEach { pending ->
+                when (pending.type) {
+                    "task" -> if (tasks.none { it.remoteId == pending.id }) tasks.add(0, HouseTask(nextTaskId(tasks), pending.title, false, pending.id))
+                    "shopping" -> if (shopping.none { it.id == pending.id }) shopping.add(0, CloudEntry(pending.id, pending.title))
+                    "event" -> if (events.none { it.id == pending.id }) events.add(0, CloudEntry(pending.id, pending.title))
+                }
+            }
+            syncPendingEntries(context, repository, tasks, shopping, events)
         } catch (error: Throwable) {
             syncError = error.message?.take(180) ?: "Não foi possível sincronizar os dados."
         } finally {
@@ -219,6 +260,14 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                 habits.addAll(remoteHabits)
                 completedHabits.clear()
                 completedHabits.addAll(remoteCompletedHabits.map { it.habitId })
+                PendingLocalStore.all(context).forEach { pending ->
+                    when (pending.type) {
+                        "task" -> if (tasks.none { it.remoteId == pending.id }) tasks.add(0, HouseTask(nextTaskId(tasks), pending.title, false, pending.id))
+                        "shopping" -> if (shopping.none { it.id == pending.id }) shopping.add(0, CloudEntry(pending.id, pending.title))
+                        "event" -> if (events.none { it.id == pending.id }) events.add(0, CloudEntry(pending.id, pending.title))
+                    }
+                }
+                syncPendingEntries(context, repository, tasks, shopping, events)
                 syncError = null
             } catch (error: Throwable) {
                 syncError = error.message?.take(180) ?: "A sincronização está temporariamente indisponível."
@@ -386,6 +435,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
                     val tempId = "pending-" + System.nanoTime()
                     val pending = HouseTask(nextTaskId(tasks), title, false, tempId)
                     tasks.add(0, pending)
+                    PendingLocalStore.put(LocalContext.current, PendingLocalEntry("task", tempId, title))
                     draft = ""
                     message = null
                     scope.launch {
@@ -393,9 +443,9 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
                             val saved = repository.addTask(title)
                             val index = tasks.indexOfFirst { it.remoteId == tempId }
                             if (index >= 0) tasks[index] = HouseTask(pending.id, saved.title, saved.isDone, saved.id)
+                            PendingLocalStore.remove(LocalContext.current, tempId)
                         } catch (error: Throwable) {
-                            tasks.removeAll { it.remoteId == tempId }
-                            message = "Não foi possível salvar. Verifique sua conexão e tente novamente."
+                            message = "Tarefa guardada neste aparelho. Será sincronizada quando a conexão voltar."
                         } finally { busy = false }
                     }
                 }
@@ -457,6 +507,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                     busy = true
                     val tempId = "pending-" + System.nanoTime()
                     items.add(0, CloudEntry(tempId, value))
+                    PendingLocalStore.put(LocalContext.current, PendingLocalEntry("shopping", tempId, value))
                     draft = ""
                     message = "Adicionado à tela. Sincronizando..."
                     scope.launch {
@@ -464,10 +515,10 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                             val saved = repository.addShoppingItem(value)
                             val index = items.indexOfFirst { it.id == tempId }
                             if (index >= 0) items[index] = CloudEntry(saved.id, saved.title)
+                            PendingLocalStore.remove(LocalContext.current, tempId)
                             message = "Item salvo."
                         } catch (error: Throwable) {
-                            items.removeAll { it.id == tempId }
-                            message = "Não foi possível sincronizar. Verifique a conexão e tente novamente."
+                            message = "Item guardado neste aparelho. Será sincronizado quando a conexão voltar."
                         } finally { busy = false }
                     }
                 }
@@ -514,6 +565,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                     busy = true
                     val tempId = "pending-" + System.nanoTime()
                     events.add(0, CloudEntry(tempId, value))
+                    PendingLocalStore.put(LocalContext.current, PendingLocalEntry("event", tempId, value))
                     draft = ""
                     message = "Adicionado à tela. Sincronizando..."
                     scope.launch {
@@ -521,10 +573,10 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                             val saved = repository.addEvent(value)
                             val index = events.indexOfFirst { it.id == tempId }
                             if (index >= 0) events[index] = CloudEntry(saved.id, saved.title)
+                            PendingLocalStore.remove(LocalContext.current, tempId)
                             message = "Compromisso salvo."
                         } catch (error: Throwable) {
-                            events.removeAll { it.id == tempId }
-                            message = "Não foi possível sincronizar. Verifique a conexão e tente novamente."
+                            message = "Compromisso guardado neste aparelho. Será sincronizado quando a conexão voltar."
                         } finally { busy = false }
                     }
                 }
