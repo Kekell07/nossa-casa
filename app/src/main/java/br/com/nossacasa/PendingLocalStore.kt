@@ -4,7 +4,14 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal data class PendingLocalEntry(val type: String, val id: String, val title: String)
+internal data class PendingLocalEntry(
+    val type: String,
+    val id: String,
+    val title: String,
+    val amountMinor: Long = 0,
+    val category: String = "",
+    val frequency: String = "daily"
+)
 
 internal object PendingLocalStore {
     private const val PREFS = "nossa_casa_pending"
@@ -19,8 +26,8 @@ internal object PendingLocalStore {
                 val type = item.optString("type")
                 val id = item.optString("id")
                 val title = item.optString("title")
-                if (type in setOf("task", "shopping", "event") && id.isNotBlank() && title.isNotBlank())
-                    PendingLocalEntry(type, id, title) else null
+                if (type in setOf("task", "shopping", "event", "expense", "habit") && id.isNotBlank() && title.isNotBlank())
+                    PendingLocalEntry(type, id, title, item.optLong("amountMinor"), item.optString("category"), item.optString("frequency", "daily")) else null
             }
         }.getOrDefault(emptyList())
     }
@@ -40,7 +47,8 @@ internal object PendingLocalStore {
     private fun write(context: Context, entries: List<PendingLocalEntry>) {
         val array = JSONArray()
         entries.forEach { entry ->
-            array.put(JSONObject().put("type", entry.type).put("id", entry.id).put("title", entry.title))
+            array.put(JSONObject().put("type", entry.type).put("id", entry.id).put("title", entry.title)
+                .put("amountMinor", entry.amountMinor).put("category", entry.category).put("frequency", entry.frequency))
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, array.toString()).apply()
     }
