@@ -45,6 +45,7 @@ import io.github.jan.supabase.auth.status.SessionStatus
 import androidx.compose.runtime.collectAsState
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.functions.Functions
 
 private const val AUTH_REDIRECT = "nossacasa://auth-callback"
 
@@ -54,6 +55,7 @@ internal object SupabaseProvider {
         supabaseKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY
     ) {
         install(Postgrest)
+        install(Functions)
         install(Auth) {
             scheme = "nossacasa"
             host = "auth-callback"
