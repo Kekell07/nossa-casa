@@ -469,7 +469,6 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
         if (loading) {
             CircularProgressIndicator()
         } else if (household != null) {
-            val planName = when (household!!.planCode) { "casal" -> "Casal"; "familia" -> "Família"; else -> "Individual" }
             Text("Seu plano", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text("Residência: " + household!!.name, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val planCardColor = if (androidx.compose.foundation.isSystemInDarkTheme()) Color(0xFF243A30) else Color(0xFFE8F0EA)
@@ -544,7 +543,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                                         invites.clear()
                                         invites.addAll(repository.loadHouseholdInvites(household!!.id))
                                     } catch (error: Throwable) {
-                                        message = inviteFailureMessage(error)
+                                        message = inviteFailureMessage(error, household?.planCode ?: "individual")
                                     } finally { busy = false }
                                 }
                             },
@@ -567,7 +566,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                                         invites.clear()
                                         invites.addAll(repository.loadHouseholdInvites(household!!.id))
                                     } catch (error: Throwable) {
-                                        message = inviteFailureMessage(error)
+                                        message = inviteFailureMessage(error, household?.planCode ?: "individual")
                                     } finally { busy = false }
                                 }
                             },
@@ -946,11 +945,12 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
 }
 
 
-private fun inviteFailureMessage(error: Throwable): String {
+private fun inviteFailureMessage(error: Throwable, planCode: String): String {
     val detail = error.message.orEmpty().lowercase()
+    val planLimit = when (planCode) { "casal" -> "2 pessoas"; "familia" -> "4 pessoas"; else -> "1 pessoa" }
     return when {
         "household_capacity_reached" in detail || "capacity" in detail ->
-            "O plano atual permite apenas 1 pessoa. Para convidar alguém, é necessário mudar para Casal ou Família."
+            "O plano atual permite até " + planLimit + ". Todas as vagas já estão ocupadas."
         "admin_required" in detail || "not allowed" in detail ->
             "Somente o administrador da residência pode enviar convites."
         "pending_invite_exists" in detail ->
