@@ -422,6 +422,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Text("Tarefas", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Organizem a rotina, uma tarefa por vez.")
@@ -435,7 +436,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
                     val tempId = "pending-" + System.nanoTime()
                     val pending = HouseTask(nextTaskId(tasks), title, false, tempId)
                     tasks.add(0, pending)
-                    PendingLocalStore.put(LocalContext.current, PendingLocalEntry("task", tempId, title))
+                    PendingLocalStore.put(context, PendingLocalEntry("task", tempId, title))
                     draft = ""
                     message = null
                     scope.launch {
@@ -443,7 +444,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
                             val saved = repository.addTask(title)
                             val index = tasks.indexOfFirst { it.remoteId == tempId }
                             if (index >= 0) tasks[index] = HouseTask(pending.id, saved.title, saved.isDone, saved.id)
-                            PendingLocalStore.remove(LocalContext.current, tempId)
+                            PendingLocalStore.remove(context, tempId)
                         } catch (error: Throwable) {
                             message = "Tarefa guardada neste aparelho. Será sincronizada quando a conexão voltar."
                         } finally { busy = false }
@@ -495,6 +496,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
         Text("Lista de compras", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("O que está faltando em casa?")
@@ -507,7 +509,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                     busy = true
                     val tempId = "pending-" + System.nanoTime()
                     items.add(0, CloudEntry(tempId, value))
-                    PendingLocalStore.put(LocalContext.current, PendingLocalEntry("shopping", tempId, value))
+                    PendingLocalStore.put(context, PendingLocalEntry("shopping", tempId, value))
                     draft = ""
                     message = "Adicionado à tela. Sincronizando..."
                     scope.launch {
@@ -515,7 +517,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                             val saved = repository.addShoppingItem(value)
                             val index = items.indexOfFirst { it.id == tempId }
                             if (index >= 0) items[index] = CloudEntry(saved.id, saved.title)
-                            PendingLocalStore.remove(LocalContext.current, tempId)
+                            PendingLocalStore.remove(context, tempId)
                             message = "Item salvo."
                         } catch (error: Throwable) {
                             message = "Item guardado neste aparelho. Será sincronizado quando a conexão voltar."
@@ -553,6 +555,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
         Text("Agenda", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Registre compromissos e lembretes da casa.")
@@ -565,7 +568,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                     busy = true
                     val tempId = "pending-" + System.nanoTime()
                     events.add(0, CloudEntry(tempId, value))
-                    PendingLocalStore.put(LocalContext.current, PendingLocalEntry("event", tempId, value))
+                    PendingLocalStore.put(context, PendingLocalEntry("event", tempId, value))
                     draft = ""
                     message = "Adicionado à tela. Sincronizando..."
                     scope.launch {
@@ -573,7 +576,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                             val saved = repository.addEvent(value)
                             val index = events.indexOfFirst { it.id == tempId }
                             if (index >= 0) events[index] = CloudEntry(saved.id, saved.title)
-                            PendingLocalStore.remove(LocalContext.current, tempId)
+                            PendingLocalStore.remove(context, tempId)
                             message = "Compromisso salvo."
                         } catch (error: Throwable) {
                             message = "Compromisso guardado neste aparelho. Será sincronizado quando a conexão voltar."
