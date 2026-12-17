@@ -26,7 +26,7 @@ internal object PendingLocalStore {
                 val type = item.optString("type")
                 val id = item.optString("id")
                 val title = item.optString("title")
-                if (type in setOf("task", "shopping", "event", "expense", "habit") && id.isNotBlank() && title.isNotBlank())
+                if (type in setOf("task", "shopping", "event", "expense", "habit", "budget") && id.isNotBlank() && title.isNotBlank())
                     PendingLocalEntry(type, id, title, item.optLong("amountMinor"), item.optString("category"), item.optString("frequency", "daily")) else null
             }
         }.getOrDefault(emptyList())
