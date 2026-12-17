@@ -82,7 +82,7 @@ class MainActivity : FragmentActivity() {
                 "light" -> false
                 else -> androidx.compose.foundation.isSystemInDarkTheme()
             }
-            MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(primary = Color(0xFF78B9A2), background = Color(0xFF121714), surface = Color(0xFF1B2420)) else lightColorScheme(primary = Forest, background = Cream, surface = Color.White)) {
+            MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(primary = Color(0xFF9BCBB8), onPrimary = Color(0xFF10251D), secondary = Color(0xFFD1B88A), background = Color(0xFF101815), surface = Color(0xFF1B2722), surfaceVariant = Color(0xFF293831), onSurface = Color(0xFFE8F0EB), onBackground = Color(0xFFE8F0EB), outline = Color(0xFF52665C) else lightColorScheme(primary = Forest, background = Cream, surface = Color.White)) {
                 AuthGate(recoveryMode = recoveryMode, onRecoveryFinished = { recoveryMode = false }, sessionRefreshKey = authRefreshKey) { signOut ->
                     val prefs = getSharedPreferences("nossa_casa_auth", MODE_PRIVATE)
                     val biometricEnabled = prefs.getBoolean("biometric_enabled", false)
@@ -134,7 +134,7 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-private enum class Tab(val label: String) { HOME("Início"), TASKS("Tarefas"), SHOP("Compras"), AGENDA("Agenda"), FINANCE("Finanças"), HABITS("Rotina") }
+private enum class Tab(val label: String) { HOME("Início"), TASKS("Tarefas"), SHOP("Compras"), AGENDA("Agenda"), FINANCE("Finanças"), HABITS("Rotina"), SETTINGS("Config.") }
 internal data class HouseTask(val id: Int, val title: String, val done: Boolean = false, val remoteId: String? = null)
 internal data class CloudEntry(val id: String, val title: String)
 
@@ -197,7 +197,6 @@ internal fun nextTaskId(tasks: List<HouseTask>): Int = (tasks.maxOfOrNull { it.i
 @Composable
 internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Unit, onDisableBiometric: () -> Unit, onSignOut: () -> Unit, themeMode: String, onThemeChange: (String) -> Unit) {
     var tab by remember { mutableStateOf(Tab.HOME) }
-    var settingsOpen by remember { mutableStateOf(false) }
     var biometricUiEnabled by remember { mutableStateOf(biometricEnabled) }
     val context = LocalContext.current
     val pendingOwnerId = SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty()
@@ -320,13 +319,17 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
+                navigationIcon = {
+                    if (tab == Tab.SETTINGS) IconButton(onClick = { tab = Tab.HOME }) { Icon(Icons.Default.ArrowBack, contentDescription = "Voltar") }
+                },
                 actions = {
-                    IconButton(onClick = { settingsOpen = true }) {
+                    if (tab != Tab.SETTINGS) IconButton(onClick = { tab = Tab.SETTINGS }) {
                         Icon(Icons.Default.Settings, contentDescription = "Configurações")
                     }
                 },
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (tab == Tab.SETTINGS) Text("Configurações", fontWeight = FontWeight.Bold)
+                    else Row(verticalAlignment = Alignment.CenterVertically) {
                         Image(painterResource(R.drawable.ic_nossa_casa), contentDescription = "Logo Nossa Casa", modifier = Modifier.size(38.dp).padding(end = 8.dp))
                         Column {
                             Text("Nossa Casa", fontWeight = FontWeight.Bold)
@@ -337,8 +340,8 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
             )
         },
         bottomBar = {
-            NavigationBar {
-                Tab.entries.forEach { item ->
+            if (tab != Tab.SETTINGS) NavigationBar {
+                Tab.entries.filter { it != Tab.SETTINGS }.forEach { item ->
                     NavigationBarItem(
                         selected = tab == item,
                         onClick = { tab = item },
@@ -350,6 +353,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                                 Tab.AGENDA -> Icons.Default.CalendarMonth
                                 Tab.FINANCE -> Icons.Default.AccountBalanceWallet
                                 Tab.HABITS -> Icons.Default.Repeat
+                                Tab.SETTINGS -> Icons.Default.Settings
                             }, contentDescription = item.label)
                         },
                         label = { Text(item.label) }
@@ -375,49 +379,88 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                     Tab.AGENDA -> AgendaScreen(events, repository)
                     Tab.FINANCE -> FinanceScreen(expenses, budgets, repository)
                     Tab.HABITS -> HabitsScreen(habits, completedHabits, repository)
+                    Tab.SETTINGS -> SettingsScreen(themeMode, onThemeChange, biometricUiEnabled, { enabled -> biometricUiEnabled = enabled; if (enabled) onEnableBiometric() else onDisableBiometric() }, shortcuts, { key, checked -> shortcuts = if (checked) shortcuts + key else shortcuts - key; shortcutPrefs.edit().putStringSet("shortcuts", shortcuts).apply() }, onSignOut)
                 }
             }
         }
     }
-    if (settingsOpen) {
-        AlertDialog(
-            onDismissRequest = { settingsOpen = false },
-            title = { Text("Configurações") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Aparência", fontWeight = FontWeight.SemiBold)
-                    listOf("system" to "Seguir aparelho", "light" to "Claro", "dark" to "Escuro").forEach { (value, label) ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = themeMode == value, onClick = { onThemeChange(value) })
-                            Text(label)
-                        }
+}
+
+@Composable
+private fun SettingsScreen(
+    themeMode: String,
+    onThemeChange: (String) -> Unit,
+    biometricEnabled: Boolean,
+    onBiometricChange: (Boolean) -> Unit,
+    shortcuts: Set<String>,
+    onShortcutChange: (String, Boolean) -> Unit,
+    onSignOut: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("Personalize sua experiência", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text("Aparência", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Escolha como o Nossa Casa será exibido.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Divider()
-                    Text("Segurança", fontWeight = FontWeight.SemiBold)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Biometria", Modifier.weight(1f))
-                        Switch(checked = biometricUiEnabled, onCheckedChange = { enabled ->
-                            biometricUiEnabled = enabled
-                            if (enabled) onEnableBiometric() else onDisableBiometric()
-                        })
-                    }
-                    Divider()
-                    Text("Acessos rápidos", fontWeight = FontWeight.SemiBold)
-                    listOf("tasks" to "Tarefas", "shopping" to "Compras", "agenda" to "Agenda").forEach { (key, label) ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = key in shortcuts, onCheckedChange = { checked ->
-                                shortcuts = if (checked) shortcuts + key else shortcuts - key
-                                shortcutPrefs.edit().putStringSet("shortcuts", shortcuts).apply()
-                            })
-                            Text(label)
-                        }
-                    }
-                    Divider()
-                    TextButton(onClick = { settingsOpen = false; onSignOut() }) { Text("Sair da conta") }
                 }
-            },
-            confirmButton = { TextButton(onClick = { settingsOpen = false }) { Text("Concluir") } }
-        )
+                listOf("system" to "Automático", "light" to "Claro", "dark" to "Escuro").forEach { (value, label) ->
+                    Row(Modifier.fillMaxWidth().clickable { onThemeChange(value) }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = themeMode == value, onClick = { onThemeChange(value) })
+                        Text(label)
+                    }
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text("Segurança", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Proteja o acesso neste aparelho.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Desbloqueio por biometria", Modifier.weight(1f))
+                    Switch(checked = biometricEnabled, onCheckedChange = onBiometricChange)
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.DashboardCustomize, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text("Acessos rápidos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Escolha os atalhos exibidos na página inicial.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                listOf("tasks" to "Tarefas", "shopping" to "Compras", "agenda" to "Agenda").forEach { (key, label) ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, Modifier.weight(1f))
+                        Checkbox(checked = key in shortcuts, onCheckedChange = { onShortcutChange(key, it) })
+                    }
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.AccountCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Conta", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                Text("Encerre sua sessão neste aparelho.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = onSignOut) { Icon(Icons.Default.Logout, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Sair da conta") }
+            }
+        }
     }
 }
 
