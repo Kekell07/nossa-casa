@@ -37,9 +37,20 @@ internal object PendingLocalStore {
     @Synchronized
     fun put(context: Context, entry: PendingLocalEntry, ownerId: String) {
         if (ownerId.isBlank()) return
-        val entries = all(context, ownerId).filterNot { it.id == entry.id }.toMutableList()
-        entries.add(entry.copy(ownerId = ownerId))
-        write(context, entries)
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]") ?: "[]"
+        val out = JSONArray()
+        runCatching {
+            val current = JSONArray(raw)
+            for (index in 0 until current.length()) {
+                val item = current.optJSONObject(index) ?: continue
+                if (item.optString("ownerId") != ownerId || item.optString("id") != entry.id) out.put(item)
+            }
+        }
+        val owned = entry.copy(ownerId = ownerId)
+        out.put(JSONObject().put("type", owned.type).put("id", owned.id).put("title", owned.title)
+            .put("amountMinor", owned.amountMinor).put("category", owned.category)
+            .put("frequency", owned.frequency).put("ownerId", owned.ownerId))
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, out.toString()).apply()
     }
 
     @Synchronized
