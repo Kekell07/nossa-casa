@@ -393,14 +393,20 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
             OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), label = { Text("Adicionar item") }, singleLine = true)
             Button(onClick = {
                 val value = draft.trim()
-                if (value.isNotEmpty()) scope.launch {
-                    try {
-                        val saved = repository.addShoppingItem(value)
-                        items.add(CloudEntry(saved.id, saved.title))
-                        draft = ""
-                        message = null
-                    } catch (error: Throwable) {
-                        message = error.message?.take(140) ?: "Não foi possível salvar."
+                if (value.isNotEmpty()) {
+                    val tempId = "pending-" + System.nanoTime()
+                    items.add(0, CloudEntry(tempId, value))
+                    draft = ""
+                    message = null
+                    scope.launch {
+                        try {
+                            val saved = repository.addShoppingItem(value)
+                            val index = items.indexOfFirst { it.id == tempId }
+                            if (index >= 0) items[index] = CloudEntry(saved.id, saved.title)
+                        } catch (error: Throwable) {
+                            items.removeAll { it.id == tempId }
+                            message = "Não foi possível salvar. Verifique sua conexão e tente novamente."
+                        }
                     }
                 }
             }, modifier = Modifier.padding(start = 8.dp)) { Text("+") }
@@ -441,14 +447,20 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
             OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), label = { Text("Novo compromisso") }, singleLine = true)
             Button(onClick = {
                 val value = draft.trim()
-                if (value.isNotEmpty()) scope.launch {
-                    try {
-                        val saved = repository.addEvent(value)
-                        events.add(CloudEntry(saved.id, saved.title))
-                        draft = ""
-                        message = null
-                    } catch (error: Throwable) {
-                        message = error.message?.take(140) ?: "Não foi possível salvar."
+                if (value.isNotEmpty()) {
+                    val tempId = "pending-" + System.nanoTime()
+                    events.add(0, CloudEntry(tempId, value))
+                    draft = ""
+                    message = null
+                    scope.launch {
+                        try {
+                            val saved = repository.addEvent(value)
+                            val index = events.indexOfFirst { it.id == tempId }
+                            if (index >= 0) events[index] = CloudEntry(saved.id, saved.title)
+                        } catch (error: Throwable) {
+                            events.removeAll { it.id == tempId }
+                            message = "Não foi possível salvar. Verifique sua conexão e tente novamente."
+                        }
                     }
                 }
             }, modifier = Modifier.padding(start = 8.dp)) { Text("Adicionar") }
