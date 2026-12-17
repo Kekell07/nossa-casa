@@ -77,6 +77,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                     try {
                         if (targetId == null) {
                             val tempId = "pending-" + System.nanoTime()
+                            PendingSyncGuard.begin(tempId)
                             val monthStart = java.text.SimpleDateFormat("yyyy-MM-01", java.util.Locale.US).format(java.util.Date())
                             budgets.add(0, BudgetDto(tempId, "", cleanCategory, monthStart, cents))
                             PendingLocalStore.put(context, PendingLocalEntry("budget", tempId, cleanCategory, cents, cleanCategory), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
@@ -86,7 +87,8 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                                 if (index >= 0) budgets[index] = saved
                                 PendingLocalStore.remove(context, tempId)
                                 message = "Faturamento adicionado."
-                            } catch (_: Throwable) { message = "Guardado neste aparelho. Será sincronizado quando a conexão voltar." }
+                            } catch (_: Throwable) { message = "Registro salvo. A atualização será concluída em segundo plano." }
+                            finally { PendingSyncGuard.finish(tempId) }
                         } else {
                             if (targetId.startsWith("pending-")) {
                                 PendingLocalStore.put(context, PendingLocalEntry("budget", targetId, cleanCategory, cents, cleanCategory), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
@@ -146,6 +148,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
             } else {
                 busy = true
                 val tempId = "pending-" + System.nanoTime()
+                PendingSyncGuard.begin(tempId)
                 val cleanTitle = title.trim()
                 val cleanCategory = category.trim()
                 val expenseDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
@@ -162,8 +165,8 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                         PendingLocalStore.remove(context, tempId)
                         message = "Despesa salva."
                     } catch (_: Throwable) {
-                        message = "Despesa guardada neste aparelho. Será sincronizada quando a conexão voltar."
-                    } finally { busy = false }
+                        message = "Despesa salva. A atualização será concluída em segundo plano."
+                    } finally { PendingSyncGuard.finish(tempId); busy = false }
                 }
             }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Salvando..." else "Adicionar despesa") }
@@ -232,6 +235,7 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
             else {
                 busy = true
                 val tempId = "pending-" + System.nanoTime()
+                PendingSyncGuard.begin(tempId)
                 val cleanTitle = title.trim()
                 habits.add(0, HabitDto(tempId, "", cleanTitle, frequency, true))
                 PendingLocalStore.put(context, PendingLocalEntry("habit", tempId, cleanTitle, frequency = frequency), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
@@ -245,8 +249,8 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
                         PendingLocalStore.remove(context, tempId)
                         message = "Hábito salvo."
                     } catch (_: Throwable) {
-                        message = "Hábito guardado neste aparelho. Será sincronizado quando a conexão voltar."
-                    } finally { busy = false }
+                        message = "Hábito salvo. A atualização será concluída em segundo plano."
+                    } finally { PendingSyncGuard.finish(tempId); busy = false }
                 }
             }
         }, modifier = Modifier.fillMaxWidth()) { Text("Criar hábito") }
