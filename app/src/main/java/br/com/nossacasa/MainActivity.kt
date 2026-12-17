@@ -152,10 +152,10 @@ internal data class HouseTask(val id: Int, val title: String, val done: Boolean 
 internal data class CloudEntry(val id: String, val title: String)
 
 internal object PendingSyncGuard {
-    private val inFlight = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-    fun begin(id: String) { inFlight.add(id) }
-    fun finish(id: String) { inFlight.remove(id) }
-    fun isInFlight(id: String): Boolean = id in inFlight
+    private val inFlight = mutableSetOf<String>()
+    @Synchronized fun begin(id: String) { inFlight.add(id) }
+    @Synchronized fun finish(id: String) { inFlight.remove(id) }
+    @Synchronized fun isInFlight(id: String): Boolean = id in inFlight
 }
 
 private suspend fun syncPendingEntries(
