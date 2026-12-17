@@ -198,6 +198,17 @@ internal class HouseholdRepository {
         ).decodeSingle()
     }
 
+    suspend fun updateBudget(id: String, category: String, limitMinor: Long) {
+        client.postgrest["household_budgets"].update({
+            set("category", category)
+            set("limit_minor", limitMinor)
+        }) { filter { eq("id", id) } }
+    }
+
+    suspend fun deleteBudget(id: String) {
+        client.postgrest["household_budgets"].delete { filter { eq("id", id) } }
+    }
+
     suspend fun loadHabits(): List<HabitDto> {
         val (householdId, _) = householdContext()
         return client.postgrest["household_habits"].select {
