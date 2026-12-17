@@ -74,7 +74,14 @@ class MainActivity : FragmentActivity() {
             }
         })
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Forest, background = Cream, surface = Color.White)) {
+            val prefs = getSharedPreferences("nossa_casa_auth", MODE_PRIVATE)
+            var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", "system") ?: "system") }
+            val darkTheme = when (themeMode) {
+                "dark" -> true
+                "light" -> false
+                else -> androidx.compose.foundation.isSystemInDarkTheme()
+            }
+            MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(primary = Color(0xFF78B9A2), background = Color(0xFF121714), surface = Color(0xFF1B2420)) else lightColorScheme(primary = Forest, background = Cream, surface = Color.White)) {
                 AuthGate(recoveryMode = recoveryMode, onRecoveryFinished = { recoveryMode = false }, sessionRefreshKey = authRefreshKey) { signOut ->
                     val prefs = getSharedPreferences("nossa_casa_auth", MODE_PRIVATE)
                     val biometricEnabled = prefs.getBoolean("biometric_enabled", false)
@@ -112,6 +119,11 @@ class MainActivity : FragmentActivity() {
                             onSignOut = {
                                 biometricUnlocked = false
                                 signOut()
+                            },
+                            themeMode = themeMode,
+                            onThemeChange = { selected ->
+                                themeMode = selected
+                                prefs.edit().putString("theme_mode", selected).apply()
                             }
                         )
                     }
@@ -130,8 +142,12 @@ internal fun nextTaskId(tasks: List<HouseTask>): Int = (tasks.maxOfOrNull { it.i
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Unit, onDisableBiometric: () -> Unit, onSignOut: () -> Unit) {
+internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Unit, onDisableBiometric: () -> Unit, onSignOut: () -> Unit, themeMode: String, onThemeChange: (String) -> Unit) {
     var tab by remember { mutableStateOf(Tab.HOME) }
+    var settingsOpen by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val shortcutPrefs = remember { context.getSharedPreferences("nossa_casa_ui", Context.MODE_PRIVATE) }
+    var shortcuts by remember { mutableStateOf(shortcutPrefs.getStringSet("shortcuts", setOf("tasks", "shopping", "agenda"))?.toSet() ?: setOf("tasks", "shopping", "agenda")) }
     val repository = remember { HouseholdRepository() }
     val tasks = remember { mutableStateListOf<HouseTask>() }
     val shopping = remember { mutableStateListOf<CloudEntry>() }
@@ -215,15 +231,17 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
         topBar = {
             TopAppBar(
                 actions = {
-                    TextButton(onClick = if (biometricEnabled) onDisableBiometric else onEnableBiometric) {
-                        Text(if (biometricEnabled) "Desativar biometria" else "Ativar biometria")
+                    IconButton(onClick = { settingsOpen = true }) {
+                        Icon(Icons.Default.Settings, contentDescription = "Configurações")
                     }
-                    TextButton(onClick = onSignOut) { Text("Sair") }
                 },
                 title = {
-                    Column {
-                        Text("Nossa Casa", fontWeight = FontWeight.Bold)
-                        Text("Pequenas tarefas, vida mais leve", style = MaterialTheme.typography.labelSmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(painterResource(R.drawable.ic_nossa_casa), contentDescription = "Logo Nossa Casa", modifier = Modifier.size(38.dp).padding(end = 8.dp))
+                        Column {
+                            Text("Nossa Casa", fontWeight = FontWeight.Bold)
+                            Text("Pequenas tarefas, vida mais leve", style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
             )
@@ -255,13 +273,13 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (syncError != null) {
                     Text(
-                        "Falha na sincronização: $syncError",
+                        "Não foi possível sincronizar agora. Seus dados serão atualizados quando a conexão voltar.",
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                 }
                 when (tab) {
-                    Tab.HOME -> HomeScreen(tasks, { tab = Tab.TASKS }, { tab = Tab.SHOP }, { tab = Tab.AGENDA })
+                    Tab.HOME -> HomeScreen(tasks, shortcuts, { tab = Tab.TASKS }, { tab = Tab.SHOP }, { tab = Tab.AGENDA })
                     Tab.TASKS -> TasksScreen(tasks, repository)
                     Tab.SHOP -> ShoppingScreen(shopping, repository)
                     Tab.AGENDA -> AgendaScreen(events, repository)
@@ -271,10 +289,49 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
             }
         }
     }
+    if (settingsOpen) {
+        AlertDialog(
+            onDismissRequest = { settingsOpen = false },
+            title = { Text("Configurações") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Aparência", fontWeight = FontWeight.SemiBold)
+                    listOf("system" to "Seguir aparelho", "light" to "Claro", "dark" to "Escuro").forEach { (value, label) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = themeMode == value, onClick = { onThemeChange(value) })
+                            Text(label)
+                        }
+                    }
+                    Divider()
+                    Text("Segurança", fontWeight = FontWeight.SemiBold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Biometria", Modifier.weight(1f))
+                        Switch(checked = biometricEnabled, onCheckedChange = { enabled ->
+                            if (enabled) onEnableBiometric() else onDisableBiometric()
+                        })
+                    }
+                    Divider()
+                    Text("Acessos rápidos", fontWeight = FontWeight.SemiBold)
+                    listOf("tasks" to "Tarefas", "shopping" to "Compras", "agenda" to "Agenda").forEach { (key, label) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = key in shortcuts, onCheckedChange = { checked ->
+                                shortcuts = if (checked) shortcuts + key else shortcuts - key
+                                shortcutPrefs.edit().putStringSet("shortcuts", shortcuts).apply()
+                            })
+                            Text(label)
+                        }
+                    }
+                    Divider()
+                    TextButton(onClick = { settingsOpen = false; onSignOut() }) { Text("Sair da conta") }
+                }
+            },
+            confirmButton = { TextButton(onClick = { settingsOpen = false }) { Text("Concluir") } }
+        )
+    }
 }
 
 @Composable
-private fun HomeScreen(tasks: List<HouseTask>, openTasks: () -> Unit, openShopping: () -> Unit, openAgenda: () -> Unit) {
+private fun HomeScreen(tasks: List<HouseTask>, shortcuts: Set<String>, openTasks: () -> Unit, openShopping: () -> Unit, openAgenda: () -> Unit) {
     val done = completedTaskCount(tasks)
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Bom ter você em casa! 👋", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -293,8 +350,10 @@ private fun HomeScreen(tasks: List<HouseTask>, openTasks: () -> Unit, openShoppi
             }
         }
         Text("Acesso rápido", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        QuickCard("🛒 Lista de compras", "Confira o que está faltando em casa.", openShopping)
-        QuickCard("📅 Agenda", "Compromissos e lembretes em um só lugar.", openAgenda)
+        if ("tasks" in shortcuts) QuickCard("✓ Tarefas", "Organizem a rotina da casa.", openTasks)
+        if ("shopping" in shortcuts) QuickCard("🛒 Lista de compras", "Confira o que está faltando em casa.", openShopping)
+        if ("agenda" in shortcuts) QuickCard("📅 Agenda", "Compromissos e lembretes em um só lugar.", openAgenda)
+        if (shortcuts.isEmpty()) Text("Adicione atalhos em Configurações.")
     }
 }
 
@@ -357,7 +416,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
                                     if (i >= 0) tasks[i] = task.copy(done = checked)
                                     message = null
                                 } catch (error: Throwable) {
-                                    message = error.message?.take(140) ?: "Não foi possível atualizar."
+                                    message = "Não foi possível atualizar. Tente novamente."
                                 }
                             }
                         })
@@ -369,7 +428,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
                                     repository.deleteTask(remoteId)
                                     tasks.removeAll { it.remoteId == remoteId }
                                 } catch (error: Throwable) {
-                                    message = error.message?.take(140) ?: "Não foi possível remover."
+                                    message = "Não foi possível remover. Tente novamente."
                                 }
                             }
                         }) { Icon(Icons.Default.Delete, contentDescription = "Excluir tarefa", tint = Forest) }
