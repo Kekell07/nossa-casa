@@ -42,6 +42,7 @@ class MainActivity : FragmentActivity() {
     private var biometricUnlocked by mutableStateOf(false)
     private var recoveryMode by mutableStateOf(false)
     private var authRefreshKey by mutableStateOf(0)
+    private var pendingInviteToken by mutableStateOf<String?>(null)
     override fun onStop() {
         super.onStop()
         if (getSharedPreferences("nossa_casa_auth", MODE_PRIVATE).getBoolean("biometric_enabled", false)) {
@@ -52,6 +53,7 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        pendingInviteToken = intent.data?.getQueryParameter("token") ?: intent.data?.getQueryParameter("invite_token")
         SupabaseProvider.client.handleDeeplinks(intent, onSessionSuccess = {
             runOnUiThread {
                 authRefreshKey++
@@ -69,6 +71,7 @@ class MainActivity : FragmentActivity() {
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = true
         getSharedPreferences("nossa_casa_auth", MODE_PRIVATE).edit().remove("recent_password_auth").apply()
         recoveryMode = intent?.data?.host == "auth-callback" && getSharedPreferences("nossa_casa_auth", MODE_PRIVATE).getBoolean("pending_recovery", false)
+        pendingInviteToken = intent?.data?.getQueryParameter("token") ?: intent?.data?.getQueryParameter("invite_token")
         SupabaseProvider.client.handleDeeplinks(intent, onSessionSuccess = {
             runOnUiThread {
                 if (getSharedPreferences("nossa_casa_auth", MODE_PRIVATE).getBoolean("pending_recovery", false)) recoveryMode = true
@@ -129,6 +132,8 @@ class MainActivity : FragmentActivity() {
                                 biometricUnlocked = false
                                 signOut()
                             },
+                            pendingInviteToken = pendingInviteToken,
+                            onInviteAccepted = { pendingInviteToken = null },
                             themeMode = themeMode,
                             onThemeChange = { selected ->
                                 themeMode = selected
@@ -203,7 +208,7 @@ internal fun nextTaskId(tasks: List<HouseTask>): Int = (tasks.maxOfOrNull { it.i
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Unit, onDisableBiometric: () -> Unit, onSignOut: () -> Unit, themeMode: String, onThemeChange: (String) -> Unit) {
+internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Unit, onDisableBiometric: () -> Unit, onSignOut: () -> Unit, pendingInviteToken: String?, onInviteAccepted: () -> Unit, themeMode: String, onThemeChange: (String) -> Unit) {
     var tab by remember { mutableStateOf(Tab.HOME) }
     var biometricUiEnabled by remember { mutableStateOf(biometricEnabled) }
     val context = LocalContext.current
@@ -220,6 +225,20 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
     val completedHabits = remember { mutableStateListOf<String>() }
     var loading by remember { mutableStateOf(true) }
     var syncError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(pendingInviteToken) {
+        val token = pendingInviteToken
+        if (!token.isNullOrBlank()) {
+            try {
+                repository.acceptInvite(token)
+                Toast.makeText(context, "Convite aceito. Bem-vindo à residência!", Toast.LENGTH_LONG).show()
+                onInviteAccepted()
+            } catch (_: Throwable) {
+                Toast.makeText(context, "Não foi possível aceitar o convite. Verifique se ele ainda está válido e pertence a este e-mail.", Toast.LENGTH_LONG).show()
+                onInviteAccepted()
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         PendingLocalStore.all(context, pendingOwnerId).forEach { pending ->
