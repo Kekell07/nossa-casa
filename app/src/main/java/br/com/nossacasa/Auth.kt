@@ -91,8 +91,6 @@ internal fun AuthGate(
             val justAuthenticated = prefs.getBoolean("recent_password_auth", false)
             if (!keepSignedIn && !justAuthenticated) {
                 SupabaseProvider.client.auth.signOut()
-            } else if (justAuthenticated) {
-                prefs.edit().remove("recent_password_auth").apply()
             }
         }
     }
