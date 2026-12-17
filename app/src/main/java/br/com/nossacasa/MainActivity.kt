@@ -144,7 +144,8 @@ private suspend fun syncPendingEntries(
     shopping: MutableList<CloudEntry>,
     events: MutableList<CloudEntry>,
     expenses: MutableList<ExpenseDto>,
-    habits: MutableList<HabitDto>
+    habits: MutableList<HabitDto>,
+    budgets: MutableList<BudgetDto>
 ) {
     PendingLocalStore.all(context).forEach { pending ->
         try {
@@ -173,6 +174,11 @@ private suspend fun syncPendingEntries(
                     val saved = repository.addHabit(pending.title, pending.frequency)
                     val index = habits.indexOfFirst { it.id == pending.id }
                     if (index >= 0) habits[index] = saved
+                }
+                "budget" -> {
+                    val saved = repository.addBudget(pending.category, pending.amountMinor)
+                    val index = budgets.indexOfFirst { it.id == pending.id }
+                    if (index >= 0) budgets[index] = saved
                 }
             }
             PendingLocalStore.remove(context, pending.id)
@@ -212,6 +218,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                 "event" -> if (events.none { it.id == pending.id }) events.add(0, CloudEntry(pending.id, pending.title))
                 "expense" -> if (expenses.none { it.id == pending.id }) expenses.add(0, ExpenseDto(pending.id, "", pending.title, pending.amountMinor, pending.category, java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()), false))
                 "habit" -> if (habits.none { it.id == pending.id }) habits.add(0, HabitDto(pending.id, "", pending.title, pending.frequency, true))
+                "budget" -> if (budgets.none { it.id == pending.id }) budgets.add(0, BudgetDto(pending.id, "", pending.category, java.text.SimpleDateFormat("yyyy-MM-01", java.util.Locale.US).format(java.util.Date()), pending.amountMinor))
             }
         }
         try {
@@ -245,7 +252,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                     "event" -> if (events.none { it.id == pending.id }) events.add(0, CloudEntry(pending.id, pending.title))
                 }
             }
-            syncPendingEntries(context, repository, tasks, shopping, events, expenses, habits)
+            syncPendingEntries(context, repository, tasks, shopping, events, expenses, habits, budgets)
         } catch (error: Throwable) {
             syncError = error.message?.take(180) ?: "Não foi possível sincronizar os dados."
         } finally {
@@ -288,7 +295,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                         "event" -> if (events.none { it.id == pending.id }) events.add(0, CloudEntry(pending.id, pending.title))
                     }
                 }
-                syncPendingEntries(context, repository, tasks, shopping, events, expenses, habits)
+                syncPendingEntries(context, repository, tasks, shopping, events, expenses, habits, budgets)
                 syncError = null
             } catch (error: Throwable) {
                 syncError = error.message?.take(180) ?: "A sincronização está temporariamente indisponível."
