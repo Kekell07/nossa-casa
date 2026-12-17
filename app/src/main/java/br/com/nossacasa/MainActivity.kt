@@ -370,7 +370,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
         },
         bottomBar = {
             if (tab != Tab.SETTINGS && tab != Tab.USER) NavigationBar {
-                Tab.entries.filter { it != Tab.SETTINGS }.forEach { item ->
+                Tab.entries.filter { it != Tab.SETTINGS && it != Tab.USER }.forEach { item ->
                     NavigationBarItem(
                         selected = tab == item,
                         onClick = { tab = item },
