@@ -464,7 +464,6 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Conta conectada", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(currentEmail.ifBlank { "E-mail não disponível" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("ID da conta: " + currentUserId.take(8) + "…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (loading) {
@@ -522,6 +521,9 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                         }
                     }
                     if (isAdmin) {
+                        if (household!!.planCode == "individual") {
+                            Text("O plano Individual é para 1 pessoa. Para convidar integrantes, será necessário usar o plano Casal ou Família.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         OutlinedTextField(
                             value = emailDraft,
                             onValueChange = { emailDraft = it },
@@ -831,7 +833,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                     items.add(0, CloudEntry(tempId, value))
                     PendingLocalStore.put(context, PendingLocalEntry("shopping", tempId, value), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
                     draft = ""
-                    message = "Adicionado à tela. Sincronizando..."
+                    message = "Salvo."
                     scope.launch {
                         try {
                             val saved = repository.addShoppingItem(value)
@@ -896,7 +898,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                     events.add(0, CloudEntry(tempId, value))
                     PendingLocalStore.put(context, PendingLocalEntry("event", tempId, value), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
                     draft = ""
-                    message = "Adicionado à tela. Sincronizando..."
+                    message = "Salvo."
                     scope.launch {
                         try {
                             val saved = repository.addEvent(value)
@@ -932,7 +934,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                                     repository.deleteEvent(event.id)
                                     events.removeAll { it.id == event.id }
                                 } catch (error: Throwable) {
-                                    message = error.message?.take(140) ?: "Não foi possível remover."
+                                    message = "Não foi possível remover o compromisso. Tente novamente."
                                 }
                             }
                         }) { Icon(Icons.Default.Delete, contentDescription = "Remover compromisso", tint = Forest) }
