@@ -67,7 +67,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
             if (budgetCategory.isBlank() || cents == null || cents <= 0) message = "Informe categoria e limite válido."
             else scope.launch {
                 try { budgets.add(repository.addBudget(budgetCategory.trim(), cents)); budgetLimit = ""; message = "Orçamento salvo." }
-                catch (error: Throwable) { message = error.message?.take(140) ?: "Não foi possível salvar o orçamento." }
+                catch (error: Throwable) { message = "Não foi possível salvar o orçamento. Tente novamente." }
             }
         }, modifier = Modifier.fillMaxWidth()) { Text("Salvar orçamento") }
         val monthPrefix = java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US).format(java.util.Date())
@@ -98,7 +98,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                         amount = ""
                         message = "Despesa registrada."
                     } catch (error: Throwable) {
-                        message = error.message?.take(140) ?: "Não foi possível salvar."
+                        message = "Não foi possível salvar. Tente novamente."
                     } finally { busy = false }
                 }
             }
@@ -166,7 +166,7 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
                         habits.add(repository.addHabit(title.trim(), frequency))
                         title = ""
                         message = "Hábito criado."
-                    } catch (error: Throwable) { message = error.message?.take(140) ?: "Não foi possível salvar." }
+                    } catch (error: Throwable) { message = "Não foi possível salvar. Tente novamente." }
                     finally { busy = false }
                 }
             }
@@ -188,7 +188,7 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
                                 completedToday.add(habit.id)
                                 message = "Hábito concluído hoje."
                             } catch (error: Throwable) {
-                                message = if (error.message?.contains("duplicate", true) == true) "Este hábito já foi marcado hoje." else error.message?.take(120) ?: "Não foi possível marcar."
+                                message = if (error.message?.contains("duplicate", true) == true) "Este hábito já foi marcado hoje." else "Não foi possível marcar. Tente novamente."
                             }
                         }
                     }) { Text(if (habit.id in completedToday) "Feito" else "Concluir") }
