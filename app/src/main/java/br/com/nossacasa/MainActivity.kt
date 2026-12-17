@@ -142,7 +142,7 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-private enum class Tab(val label: String) { HOME("Início"), TASKS("Tarefas"), SHOP("Compras"), AGENDA("Agenda"), FINANCE("Finanças"), HABITS("Rotina"), SETTINGS("Config.") }
+private enum class Tab(val label: String) { HOME("Início"), TASKS("Tarefas"), SHOP("Compras"), AGENDA("Agenda"), FINANCE("Finanças"), HABITS("Rotina"), USER("Usuário"), SETTINGS("Config.") }
 internal data class HouseTask(val id: Int, val title: String, val done: Boolean = false, val remoteId: String? = null)
 internal data class CloudEntry(val id: String, val title: String)
 
@@ -328,15 +328,17 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    if (tab == Tab.SETTINGS) IconButton(onClick = { tab = Tab.HOME }) { Icon(Icons.Default.ArrowBack, contentDescription = "Voltar") }
+                    if (tab == Tab.SETTINGS || tab == Tab.USER) IconButton(onClick = { tab = Tab.HOME }) { Icon(Icons.Default.ArrowBack, contentDescription = "Voltar") }
                 },
                 actions = {
-                    if (tab != Tab.SETTINGS) IconButton(onClick = { tab = Tab.SETTINGS }) {
-                        Icon(Icons.Default.Settings, contentDescription = "Configurações")
+                    if (tab != Tab.SETTINGS && tab != Tab.USER) {
+                        IconButton(onClick = { tab = Tab.USER }) { Icon(Icons.Default.Person, contentDescription = "Usuário") }
+                        IconButton(onClick = { tab = Tab.SETTINGS }) { Icon(Icons.Default.Settings, contentDescription = "Configurações") }
                     }
                 },
                 title = {
                     if (tab == Tab.SETTINGS) Text("Configurações", fontWeight = FontWeight.Bold)
+                    else if (tab == Tab.USER) Text("Usuário", fontWeight = FontWeight.Bold)
                     else Row(verticalAlignment = Alignment.CenterVertically) {
                         Image(painterResource(R.drawable.ic_nossa_casa), contentDescription = "Logo Nossa Casa", modifier = Modifier.size(38.dp).padding(end = 8.dp))
                         Column {
@@ -348,7 +350,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
             )
         },
         bottomBar = {
-            if (tab != Tab.SETTINGS) NavigationBar {
+            if (tab != Tab.SETTINGS && tab != Tab.USER) NavigationBar {
                 Tab.entries.filter { it != Tab.SETTINGS }.forEach { item ->
                     NavigationBarItem(
                         selected = tab == item,
@@ -361,6 +363,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                                 Tab.AGENDA -> Icons.Default.CalendarMonth
                                 Tab.FINANCE -> Icons.Default.AccountBalanceWallet
                                 Tab.HABITS -> Icons.Default.Repeat
+                                Tab.USER -> Icons.Default.Person
                                 Tab.SETTINGS -> Icons.Default.Settings
                             }, contentDescription = item.label)
                         },
@@ -388,8 +391,150 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                     Tab.FINANCE -> FinanceScreen(expenses, budgets, repository)
                     Tab.HABITS -> HabitsScreen(habits, completedHabits, repository)
                     Tab.SETTINGS -> SettingsScreen(themeMode, onThemeChange, biometricUiEnabled, { enabled -> biometricUiEnabled = enabled; if (enabled) onEnableBiometric() else onDisableBiometric() }, shortcuts, { key, checked -> shortcuts = if (checked) shortcuts + key else shortcuts - key; shortcutPrefs.edit().putStringSet("shortcuts", shortcuts).apply() }, onSignOut)
+                    Tab.USER -> UserScreen(repository, onSignOut)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
+    val context = LocalContext.current
+    val currentUserId = SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty()
+    val currentEmail = SupabaseProvider.client.auth.currentUserOrNull()?.email.orEmpty()
+    val scope = rememberCoroutineScope()
+    var household by remember { mutableStateOf<HouseholdSummaryDto?>(null) }
+    val invites = remember { mutableStateListOf<HouseholdInviteDto>() }
+    var emailDraft by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val isAdmin = household?.ownerUserId == currentUserId
+
+    LaunchedEffect(Unit) {
+        try {
+            val summary = repository.loadHouseholdSummary()
+            household = summary
+            invites.clear()
+            invites.addAll(repository.loadHouseholdInvites(summary.id))
+        } catch (_: Throwable) {
+            message = "Não foi possível carregar os dados da conta."
+        } finally { loading = false }
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("Minha conta", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Conta conectada", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(currentEmail.ifBlank { "E-mail não disponível" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("ID da conta: " + currentUserId.take(8) + "…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (loading) {
+            CircularProgressIndicator()
+        } else if (household != null) {
+            val planName = when (household!!.planCode) { "casal" -> "Casal"; "familia" -> "Família"; else -> "Individual" }
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Plano atual", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(planName, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                    Text("Residência: " + household!!.name)
+                    Text("Individual: gratuito, 1 pessoa, com anúncios.")
+                    Text("Casal: R$ 19,90, pagamento único vitalício, até 2 pessoas.")
+                    Text("Família: R$ 34,90, pagamento único vitalício, até 4 pessoas.")
+                    Text("Integrante extra: R$ 4,90 por pessoa, pagamento único vitalício.")
+                    Text("Sem renovação automática.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("A compra dos planos será habilitada após a integração da loja.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Integrantes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(if (isAdmin) "Como administrador, você pode convidar e remover integrantes." else "Somente o administrador pode gerenciar convites.")
+                    if (isAdmin) {
+                        OutlinedTextField(
+                            value = emailDraft,
+                            onValueChange = { emailDraft = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("E-mail do convidado") },
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email)
+                        )
+                        Button(
+                            enabled = !busy && android.util.Patterns.EMAIL_ADDRESS.matcher(emailDraft.trim()).matches(),
+                            onClick = {
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        repository.sendEmailInvite(household!!.id, emailDraft.trim())
+                                        message = "Convite enviado por e-mail."
+                                        emailDraft = ""
+                                        invites.clear()
+                                        invites.addAll(repository.loadHouseholdInvites(household!!.id))
+                                    } catch (error: Throwable) {
+                                        message = error.message ?: "Não foi possível enviar o convite."
+                                    } finally { busy = false }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (busy) "Enviando…" else "Convidar por e-mail") }
+                        OutlinedButton(
+                            enabled = !busy,
+                            onClick = {
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        val invite = repository.createLinkInvite(household!!.id)
+                                        val shareText = "Você foi convidado para participar da Nossa Casa. Abra o aplicativo e aceite o convite: nossacasa://invite?token=${invite.inviteToken}"
+                                        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(android.content.Intent.EXTRA_TEXT, shareText)
+                                        }
+                                        context.startActivity(android.content.Intent.createChooser(send, "Compartilhar convite"))
+                                        message = "Link de convite criado. Ele expira em 7 dias."
+                                        invites.clear()
+                                        invites.addAll(repository.loadHouseholdInvites(household!!.id))
+                                    } catch (error: Throwable) {
+                                        message = error.message ?: "Não foi possível criar o link."
+                                    } finally { busy = false }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Criar link de convite") }
+                        if (invites.isNotEmpty()) {
+                            Text("Convites pendentes", fontWeight = FontWeight.SemiBold)
+                            invites.forEach { invite ->
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(invite.invitedEmail ?: "Link compartilhável")
+                                        Text("Expira: " + invite.expiresAt.take(10), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            try {
+                                                repository.revokeInvite(invite.id)
+                                                invites.removeAll { it.id == invite.id }
+                                                message = "Convite cancelado."
+                                            } catch (_: Throwable) { message = "Não foi possível cancelar o convite." }
+                                        }
+                                    }) { Text("Cancelar") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (message != null) Text(message!!, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Logout, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Sair da conta")
         }
     }
 }
