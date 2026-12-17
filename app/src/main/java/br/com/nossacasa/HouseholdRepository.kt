@@ -2,6 +2,10 @@ package br.com.nossacasa
 
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import io.github.jan.supabase.functions.functions
+import io.ktor.client.statement.bodyAsText
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -129,6 +133,30 @@ internal data class EventInsertDto(
     @SerialName("created_by") val createdBy: String
 )
 
+@Serializable
+internal data class HouseholdSummaryDto(
+    val id: String,
+    val name: String,
+    @SerialName("plan_code") val planCode: String,
+    @SerialName("owner_user_id") val ownerUserId: String
+)
+
+@Serializable
+internal data class HouseholdInviteCreatedDto(
+    @SerialName("invite_id") val inviteId: String,
+    @SerialName("invite_token") val inviteToken: String,
+    @SerialName("expires_at") val expiresAt: String
+)
+
+@Serializable
+internal data class HouseholdInviteDto(
+    val id: String,
+    @SerialName("invite_type") val inviteType: String,
+    @SerialName("invited_email") val invitedEmail: String? = null,
+    val status: String,
+    @SerialName("expires_at") val expiresAt: String
+)
+
 internal class HouseholdRepository {
     private val client get() = SupabaseProvider.client
 
@@ -156,6 +184,52 @@ internal class HouseholdRepository {
         return householdId to userId
     }
 
+
+    suspend fun loadHouseholdSummary(): HouseholdSummaryDto {
+        val (householdId, _) = householdContext()
+        return client.postgrest["households"].select {
+            filter { eq("id", householdId) }
+        }.decodeSingle()
+    }
+
+    suspend fun loadHouseholdInvites(householdId: String): List<HouseholdInviteDto> {
+        return client.postgrest["household_invites"].select {
+            filter { eq("household_id", householdId); eq("status", "pending") }
+        }.decodeList()
+    }
+
+    suspend fun createLinkInvite(householdId: String): HouseholdInviteCreatedDto {
+        val result = client.postgrest.rpc("create_household_invite", buildJsonObject {
+            put("target_household", householdId)
+            put("invite_kind", "link")
+            put("target_email", kotlinx.serialization.json.JsonNull)
+        }).decodeList<HouseholdInviteCreatedDto>()
+        return result.firstOrNull() ?: error("Não foi possível criar o convite.")
+    }
+
+    suspend fun sendEmailInvite(householdId: String, email: String): String {
+        val response = client.functions.invoke("nossa-casa-household-invite-email", body = buildJsonObject {
+            put("household_id", householdId)
+            put("email", email)
+        })
+        val body = response.bodyAsText()
+        if (!response.status.isSuccess()) {
+            error("Não foi possível enviar o convite. Verifique o e-mail e tente novamente.")
+        }
+        return body
+    }
+
+    suspend fun revokeInvite(inviteId: String) {
+        client.postgrest.rpc("revoke_household_invite", buildJsonObject {
+            put("invite_id", inviteId)
+        })
+    }
+
+    suspend fun acceptInvite(token: String) {
+        client.postgrest.rpc("accept_household_invite", buildJsonObject {
+            put("invite_token", token)
+        })
+    }
 
     suspend fun loadExpenses(): List<ExpenseDto> {
         val (householdId, _) = householdContext()
