@@ -88,7 +88,11 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                                 message = "Faturamento adicionado."
                             } catch (_: Throwable) { message = "Guardado neste aparelho. Será sincronizado quando a conexão voltar." }
                         } else {
-                            repository.updateBudget(targetId, cleanCategory, cents)
+                            if (targetId.startsWith("pending-")) {
+                                PendingLocalStore.put(context, PendingLocalEntry("budget", targetId, cleanCategory, cents, cleanCategory), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
+                            } else {
+                                repository.updateBudget(targetId, cleanCategory, cents)
+                            }
                             val index = budgets.indexOfFirst { it.id == targetId }
                             if (index >= 0) budgets[index] = budgets[index].copy(category = cleanCategory, limitMinor = cents)
                             message = "Faturamento atualizado."
