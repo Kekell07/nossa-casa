@@ -196,6 +196,7 @@ internal fun nextTaskId(tasks: List<HouseTask>): Int = (tasks.maxOfOrNull { it.i
 internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Unit, onDisableBiometric: () -> Unit, onSignOut: () -> Unit, themeMode: String, onThemeChange: (String) -> Unit) {
     var tab by remember { mutableStateOf(Tab.HOME) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var biometricUiEnabled by remember { mutableStateOf(biometricEnabled) }
     val context = LocalContext.current
     val shortcutPrefs = remember { context.getSharedPreferences("nossa_casa_ui", Context.MODE_PRIVATE) }
     var shortcuts by remember { mutableStateOf(shortcutPrefs.getStringSet("shortcuts", setOf("tasks", "shopping", "agenda"))?.toSet() ?: setOf("tasks", "shopping", "agenda")) }
@@ -392,7 +393,8 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                     Text("Segurança", fontWeight = FontWeight.SemiBold)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Biometria", Modifier.weight(1f))
-                        Switch(checked = biometricEnabled, onCheckedChange = { enabled ->
+                        Switch(checked = biometricUiEnabled, onCheckedChange = { enabled ->
+                            biometricUiEnabled = enabled
                             if (enabled) onEnableBiometric() else onDisableBiometric()
                         })
                     }
