@@ -46,6 +46,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val total = expenses.sumOf { it.amountMinor }
     val unpaid = expenses.filterNot { it.isPaid }.sumOf { it.amountMinor }
 
@@ -91,14 +92,24 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 message = "Informe descrição, valor válido e categoria."
             } else {
                 busy = true
+                val tempId = "pending-" + System.nanoTime()
+                val cleanTitle = title.trim()
+                val cleanCategory = category.trim()
+                val expenseDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                expenses.add(0, ExpenseDto(tempId, "", cleanTitle, cents, cleanCategory, expenseDate, false))
+                PendingLocalStore.put(context, PendingLocalEntry("expense", tempId, cleanTitle, cents, cleanCategory))
+                title = ""
+                amount = ""
+                message = "Despesa registrada na tela. Sincronizando..."
                 scope.launch {
                     try {
-                        expenses.add(0, repository.addExpense(title.trim(), cents, category.trim()))
-                        title = ""
-                        amount = ""
-                        message = "Despesa registrada."
-                    } catch (error: Throwable) {
-                        message = "Não foi possível salvar. Tente novamente."
+                        val saved = repository.addExpense(cleanTitle, cents, cleanCategory)
+                        val index = expenses.indexOfFirst { it.id == tempId }
+                        if (index >= 0) expenses[index] = saved
+                        PendingLocalStore.remove(context, tempId)
+                        message = "Despesa salva."
+                    } catch (_: Throwable) {
+                        message = "Despesa guardada neste aparelho. Será sincronizada quando a conexão voltar."
                     } finally { busy = false }
                 }
             }
@@ -127,6 +138,11 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                         Text(if (expense.isPaid) "Pago" else "Pendente", style = MaterialTheme.typography.labelSmall)
                     }
                     IconButton(onClick = {
+                        if (expense.id.startsWith("pending-")) {
+                            PendingLocalStore.remove(context, expense.id)
+                            expenses.removeAll { it.id == expense.id }
+                            return@IconButton
+                        }
                         scope.launch {
                             try { repository.deleteExpense(expense.id); expenses.removeAll { it.id == expense.id } }
                             catch (error: Throwable) { message = error.message?.take(120) }
@@ -148,6 +164,7 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Rotina da casa", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Criem hábitos simples e acompanhem a consistência.")
@@ -161,13 +178,22 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
             if (title.isBlank()) { message = "Digite o nome do hábito." }
             else {
                 busy = true
+                val tempId = "pending-" + System.nanoTime()
+                val cleanTitle = title.trim()
+                habits.add(0, HabitDto(tempId, "", cleanTitle, frequency, true))
+                PendingLocalStore.put(context, PendingLocalEntry("habit", tempId, cleanTitle, frequency = frequency))
+                title = ""
+                message = "Hábito criado na tela. Sincronizando..."
                 scope.launch {
                     try {
-                        habits.add(repository.addHabit(title.trim(), frequency))
-                        title = ""
-                        message = "Hábito criado."
-                    } catch (error: Throwable) { message = "Não foi possível salvar. Tente novamente." }
-                    finally { busy = false }
+                        val saved = repository.addHabit(cleanTitle, frequency)
+                        val index = habits.indexOfFirst { it.id == tempId }
+                        if (index >= 0) habits[index] = saved
+                        PendingLocalStore.remove(context, tempId)
+                        message = "Hábito salvo."
+                    } catch (_: Throwable) {
+                        message = "Hábito guardado neste aparelho. Será sincronizado quando a conexão voltar."
+                    } finally { busy = false }
                 }
             }
         }, modifier = Modifier.fillMaxWidth()) { Text("Criar hábito") }
