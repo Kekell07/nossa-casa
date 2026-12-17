@@ -313,7 +313,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
     }
 
     Scaffold(
-        containerColor = Cream,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 actions = {
@@ -354,7 +354,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
             }
         }
     ) { padding ->
-        Surface(Modifier.fillMaxSize().padding(padding), color = Cream) {
+        Surface(Modifier.fillMaxSize().padding(padding), color = MaterialTheme.colorScheme.background) {
             Column {
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (syncError != null) {
@@ -445,7 +445,7 @@ private fun HomeScreen(tasks: List<HouseTask>, shortcuts: Set<String>, openTasks
 
 @Composable
 private fun QuickCard(title: String, subtitle: String, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+    Card(Modifier.fillMaxWidth().clickable(onClick = onClick), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold)
             Text(subtitle, color = Color.Gray, style = MaterialTheme.typography.bodySmall)
@@ -493,7 +493,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
         Spacer(Modifier.height(12.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(tasks, key = { it.remoteId ?: it.id.toString() }) { task ->
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(task.done, { checked ->
                             val remoteId = task.remoteId ?: return@Checkbox
@@ -508,7 +508,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
                                 }
                             }
                         })
-                        Text(task.title, Modifier.weight(1f), color = if (task.done) Color.Gray else Color.DarkGray)
+                        Text(task.title, Modifier.weight(1f), color = if (task.done) Color.Gray else MaterialTheme.colorScheme.onSurface)
                         IconButton(onClick = {
                             val remoteId = task.remoteId ?: return@IconButton
                             if (remoteId.startsWith("pending-")) {
@@ -571,7 +571,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
         if (message != null) Text(message!!, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(12.dp))
         items.forEach { item ->
-            Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.ListAlt, contentDescription = null, tint = Forest)
                     Text(item.title, Modifier.weight(1f).padding(start = 12.dp))
@@ -638,7 +638,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
             Text("Nenhum compromisso cadastrado.", color = Color.Gray)
         } else {
             events.forEach { event ->
-                Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = Forest)
                         Text(event.title, Modifier.weight(1f).padding(start = 12.dp))
