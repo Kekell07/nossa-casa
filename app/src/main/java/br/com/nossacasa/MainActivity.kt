@@ -425,6 +425,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
     val scope = rememberCoroutineScope()
     var household by remember { mutableStateOf<HouseholdSummaryDto?>(null) }
     val invites = remember { mutableStateListOf<HouseholdInviteDto>() }
+    val members = remember { mutableStateListOf<HouseholdMemberDto>() }
     var emailDraft by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
@@ -437,6 +438,8 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
             household = summary
             invites.clear()
             invites.addAll(repository.loadHouseholdInvites(summary.id))
+            members.clear()
+            members.addAll(repository.loadHouseholdMembers(summary.id))
         } catch (_: Throwable) {
             message = "Não foi possível carregar os dados da conta."
         } finally { loading = false }
@@ -475,6 +478,26 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Integrantes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(if (isAdmin) "Como administrador, você pode convidar e remover integrantes." else "Somente o administrador pode gerenciar convites.")
+                    Text("Pessoas na residência", fontWeight = FontWeight.SemiBold)
+                    members.forEach { member ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(if (member.userId == currentUserId) "Você (administrador)" else "Integrante • " + member.userId.take(8))
+                                Text(if (member.role == "admin") "Administrador" else "Integrante", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (isAdmin && member.userId != currentUserId && member.role != "admin") {
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        try {
+                                            repository.removeHouseholdMember(household!!.id, member.userId)
+                                            members.removeAll { it.userId == member.userId }
+                                            message = "Integrante removido da residência."
+                                        } catch (_: Throwable) { message = "Não foi possível remover este integrante." }
+                                    }
+                                }) { Text("Remover") }
+                            }
+                        }
+                    }
                     if (isAdmin) {
                         OutlinedTextField(
                             value = emailDraft,
