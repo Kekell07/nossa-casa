@@ -383,6 +383,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
 @Composable
 private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: HouseholdRepository) {
     var draft by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
@@ -391,25 +392,27 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
         Spacer(Modifier.height(16.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), label = { Text("Adicionar item") }, singleLine = true)
-            Button(onClick = {
+            Button(enabled = !busy && draft.isNotBlank(), onClick = {
                 val value = draft.trim()
-                if (value.isNotEmpty()) {
+                if (value.isNotEmpty() && !busy) {
+                    busy = true
                     val tempId = "pending-" + System.nanoTime()
                     items.add(0, CloudEntry(tempId, value))
                     draft = ""
-                    message = null
+                    message = "Adicionado à tela. Sincronizando..."
                     scope.launch {
                         try {
                             val saved = repository.addShoppingItem(value)
                             val index = items.indexOfFirst { it.id == tempId }
                             if (index >= 0) items[index] = CloudEntry(saved.id, saved.title)
+                            message = "Item salvo."
                         } catch (error: Throwable) {
                             items.removeAll { it.id == tempId }
-                            message = "Não foi possível salvar. Verifique sua conexão e tente novamente."
-                        }
+                            message = "Não foi possível sincronizar. Verifique a conexão e tente novamente."
+                        } finally { busy = false }
                     }
                 }
-            }, modifier = Modifier.padding(start = 8.dp)) { Text("+") }
+            }, modifier = Modifier.padding(start = 8.dp)) { Text(if (busy) "…" else "+") }
         }
         if (message != null) Text(message!!, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(12.dp))
@@ -437,6 +440,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
 @Composable
 private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdRepository) {
     var draft by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
@@ -445,25 +449,27 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
         Spacer(Modifier.height(16.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), label = { Text("Novo compromisso") }, singleLine = true)
-            Button(onClick = {
+            Button(enabled = !busy && draft.isNotBlank(), onClick = {
                 val value = draft.trim()
-                if (value.isNotEmpty()) {
+                if (value.isNotEmpty() && !busy) {
+                    busy = true
                     val tempId = "pending-" + System.nanoTime()
                     events.add(0, CloudEntry(tempId, value))
                     draft = ""
-                    message = null
+                    message = "Adicionado à tela. Sincronizando..."
                     scope.launch {
                         try {
                             val saved = repository.addEvent(value)
                             val index = events.indexOfFirst { it.id == tempId }
                             if (index >= 0) events[index] = CloudEntry(saved.id, saved.title)
+                            message = "Compromisso salvo."
                         } catch (error: Throwable) {
                             events.removeAll { it.id == tempId }
-                            message = "Não foi possível salvar. Verifique sua conexão e tente novamente."
-                        }
+                            message = "Não foi possível sincronizar. Verifique a conexão e tente novamente."
+                        } finally { busy = false }
                     }
                 }
-            }, modifier = Modifier.padding(start = 8.dp)) { Text("Adicionar") }
+            }, modifier = Modifier.padding(start = 8.dp)) { Text(if (busy) "Adicionando…" else "Adicionar") }
         }
         if (message != null) Text(message!!, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(12.dp))
