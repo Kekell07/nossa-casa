@@ -272,7 +272,16 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                                 }
                             }
                         } catch (error: Throwable) {
-                            message = error.message?.take(180) ?: "Não foi possível concluir. Tente novamente."
+                            val detail = error.message.orEmpty().lowercase()
+                            message = when {
+                                detail.contains("invalid_credentials") || detail.contains("invalid login credentials") ->
+                                    "E-mail ou senha incorretos. Confira os dados ou toque em \"Esqueci minha senha\"."
+                                detail.contains("email not confirmed") ->
+                                    "Confirme seu e-mail pelo link enviado antes de entrar."
+                                detail.contains("network") || detail.contains("timeout") || detail.contains("connection") ->
+                                    "Sem conexão com o servidor. Verifique sua internet e tente novamente."
+                                else -> "Não foi possível entrar agora. Tente novamente em instantes."
+                            }
                         } finally {
                             busy = false
                         }
