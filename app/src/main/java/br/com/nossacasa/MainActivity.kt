@@ -151,6 +151,13 @@ private enum class Tab(val label: String) { HOME("Início"), TASKS("Tarefas"), S
 internal data class HouseTask(val id: Int, val title: String, val done: Boolean = false, val remoteId: String? = null)
 internal data class CloudEntry(val id: String, val title: String)
 
+internal object PendingSyncGuard {
+    private val inFlight = mutableSetOf<String>()
+    @Synchronized fun begin(id: String) { inFlight.add(id) }
+    @Synchronized fun finish(id: String) { inFlight.remove(id) }
+    @Synchronized fun isInFlight(id: String): Boolean = id in inFlight
+}
+
 private suspend fun syncPendingEntries(
     context: Context,
     ownerId: String,
@@ -163,6 +170,7 @@ private suspend fun syncPendingEntries(
     budgets: MutableList<BudgetDto>
 ) {
     PendingLocalStore.all(context, ownerId).forEach { pending ->
+        if (PendingSyncGuard.isInFlight(pending.id)) return@forEach
         try {
             when (pending.type) {
                 "task" -> {
@@ -225,6 +233,13 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
     val completedHabits = remember { mutableStateListOf<String>() }
     var loading by remember { mutableStateOf(true) }
     var syncError by remember { mutableStateOf<String?>(null) }
+    val homePrefs = remember { context.getSharedPreferences("nossa_casa_names", Context.MODE_PRIVATE) }
+    var homeDisplayName by remember { mutableStateOf(homePrefs.getString("name_$pendingOwnerId", "") ?: "") }
+    var householdPlan by remember { mutableStateOf("individual") }
+    LaunchedEffect(pendingOwnerId) {
+        homeDisplayName = homePrefs.getString("name_$pendingOwnerId", "") ?: ""
+        runCatching { householdPlan = repository.loadHouseholdSummary().planCode }
+    }
 
     LaunchedEffect(pendingInviteToken) {
         val token = pendingInviteToken
@@ -397,21 +412,14 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
         Surface(Modifier.fillMaxSize().padding(padding), color = MaterialTheme.colorScheme.background) {
             Column {
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (syncError != null) {
-                    Text(
-                        "Não foi possível sincronizar agora. Seus dados serão atualizados quando a conexão voltar.",
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                }
                 when (tab) {
-                    Tab.HOME -> HomeScreen(tasks, shortcuts, { tab = Tab.TASKS }, { tab = Tab.SHOP }, { tab = Tab.AGENDA })
+                    Tab.HOME -> HomeScreen(tasks, shortcuts, homeDisplayName, { tab = Tab.TASKS }, { tab = Tab.SHOP }, { tab = Tab.AGENDA })
                     Tab.TASKS -> TasksScreen(tasks, repository)
                     Tab.SHOP -> ShoppingScreen(shopping, repository)
                     Tab.AGENDA -> AgendaScreen(events, repository)
                     Tab.FINANCE -> FinanceScreen(expenses, budgets, repository)
                     Tab.HABITS -> HabitsScreen(habits, completedHabits, repository)
-                    Tab.SETTINGS -> SettingsScreen(themeMode, onThemeChange, biometricUiEnabled, { enabled -> biometricUiEnabled = enabled; if (enabled) onEnableBiometric() else onDisableBiometric() }, shortcuts, { key, checked -> shortcuts = if (checked) shortcuts + key else shortcuts - key; shortcutPrefs.edit().putStringSet("shortcuts", shortcuts).apply() }, onSignOut)
+                    Tab.SETTINGS -> SettingsScreen(themeMode, onThemeChange, biometricUiEnabled, { enabled -> biometricUiEnabled = enabled; if (enabled) onEnableBiometric() else onDisableBiometric() }, shortcuts, { key, checked -> shortcuts = if (checked) shortcuts + key else shortcuts - key; shortcutPrefs.edit().putStringSet("shortcuts", shortcuts).apply() }, homeDisplayName, if (householdPlan == "individual") "Como você quer ser chamado?" else "Como a família deseja ser chamada?", { value -> homeDisplayName = value; homePrefs.edit().putString("name_$pendingOwnerId", value).apply() }, onSignOut)
                     Tab.USER -> UserScreen(repository, onSignOut)
                 }
             }
@@ -456,23 +464,34 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Conta conectada", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(currentEmail.ifBlank { "E-mail não disponível" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("ID da conta: " + currentUserId.take(8) + "…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (loading) {
             CircularProgressIndicator()
         } else if (household != null) {
-            val planName = when (household!!.planCode) { "casal" -> "Casal"; "familia" -> "Família"; else -> "Individual" }
+            Text("Seu plano", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Residência: " + household!!.name, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val planCardColor = if (androidx.compose.foundation.isSystemInDarkTheme()) Color(0xFF243A30) else Color(0xFFE8F0EA)
+            listOf(
+                Triple("Individual", "Gratuito • 1 pessoa", household!!.planCode == "individual"),
+                Triple("Casal", "R$ 19,90 • pagamento único • até 2 pessoas", household!!.planCode == "casal"),
+                Triple("Família", "R$ 34,90 • pagamento único • até 4 pessoas", household!!.planCode == "familia")
+            ).forEach { (name, details, isCurrent) ->
+                Card(colors = CardDefaults.cardColors(containerColor = planCardColor), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            if (isCurrent) Text("Plano atual", style = MaterialTheme.typography.labelMedium, color = Forest, fontWeight = FontWeight.Bold)
+                        }
+                        Text(details, style = MaterialTheme.typography.bodyMedium)
+                        if (name == "Individual") Text("Com anúncios", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Plano atual", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(planName, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-                    Text("Residência: " + household!!.name)
-                    Text("Individual: gratuito, 1 pessoa, com anúncios.")
-                    Text("Casal: R$ 19,90, pagamento único vitalício, até 2 pessoas.")
-                    Text("Família: R$ 34,90, pagamento único vitalício, até 4 pessoas.")
-                    Text("Integrante extra: R$ 4,90 por pessoa, pagamento único vitalício.")
-                    Text("Sem renovação automática.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Integrante adicional", fontWeight = FontWeight.SemiBold)
+                    Text("R$ 4,90 por pessoa, pagamento único. Sem renovação automática.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("A compra dos planos será habilitada após a integração da loja.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -501,6 +520,9 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                         }
                     }
                     if (isAdmin) {
+                        if (household!!.planCode == "individual") {
+                            Text("O plano Individual é para 1 pessoa. Para convidar integrantes, será necessário usar o plano Casal ou Família.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         OutlinedTextField(
                             value = emailDraft,
                             onValueChange = { emailDraft = it },
@@ -521,7 +543,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                                         invites.clear()
                                         invites.addAll(repository.loadHouseholdInvites(household!!.id))
                                     } catch (error: Throwable) {
-                                        message = error.message ?: "Não foi possível enviar o convite."
+                                        message = inviteFailureMessage(error, household?.planCode ?: "individual")
                                     } finally { busy = false }
                                 }
                             },
@@ -544,7 +566,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                                         invites.clear()
                                         invites.addAll(repository.loadHouseholdInvites(household!!.id))
                                     } catch (error: Throwable) {
-                                        message = error.message ?: "Não foi possível criar o link."
+                                        message = inviteFailureMessage(error, household?.planCode ?: "individual")
                                     } finally { busy = false }
                                 }
                             },
@@ -591,10 +613,20 @@ private fun SettingsScreen(
     onBiometricChange: (Boolean) -> Unit,
     shortcuts: Set<String>,
     onShortcutChange: (String, Boolean) -> Unit,
+    displayName: String,
+    displayNameLabel: String,
+    onDisplayNameChange: (String) -> Unit,
     onSignOut: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Personalize sua experiência", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Nome de boas-vindas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Esse nome aparecerá na mensagem da página inicial.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(value = displayName, onValueChange = onDisplayNameChange, modifier = Modifier.fillMaxWidth(), label = { Text(displayNameLabel) }, singleLine = true)
+            }
+        }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -662,10 +694,10 @@ private fun SettingsScreen(
 }
 
 @Composable
-private fun HomeScreen(tasks: List<HouseTask>, shortcuts: Set<String>, openTasks: () -> Unit, openShopping: () -> Unit, openAgenda: () -> Unit) {
+private fun HomeScreen(tasks: List<HouseTask>, shortcuts: Set<String>, displayName: String, openTasks: () -> Unit, openShopping: () -> Unit, openAgenda: () -> Unit) {
     val done = completedTaskCount(tasks)
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Bom ter você em casa! 👋", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(if (displayName.isBlank()) "BOM TER VOCÊ EM CASA! 👋" else "BOM TER VOCÊ EM CASA, " + displayName.trim().uppercase() + "! 👋", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("Veja o que está acontecendo por aqui.")
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -716,6 +748,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
                 if (title.isNotEmpty()) {
                     busy = true
                     val tempId = "pending-" + System.nanoTime()
+                    PendingSyncGuard.begin(tempId)
                     val pending = HouseTask(nextTaskId(tasks), title, false, tempId)
                     tasks.add(0, pending)
                     PendingLocalStore.put(context, PendingLocalEntry("task", tempId, title), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
@@ -728,8 +761,8 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
                             if (index >= 0) tasks[index] = HouseTask(pending.id, saved.title, saved.isDone, saved.id)
                             PendingLocalStore.remove(context, tempId)
                         } catch (error: Throwable) {
-                            message = "Tarefa guardada neste aparelho. Será sincronizada quando a conexão voltar."
-                        } finally { busy = false }
+                            message = "Tarefa salva. A atualização será concluída em segundo plano."
+                        } finally { PendingSyncGuard.finish(tempId); busy = false }
                     }
                 }
             }, modifier = Modifier.padding(start = 8.dp)) { Text("Adicionar") }
@@ -795,10 +828,11 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                 if (value.isNotEmpty() && !busy) {
                     busy = true
                     val tempId = "pending-" + System.nanoTime()
+                    PendingSyncGuard.begin(tempId)
                     items.add(0, CloudEntry(tempId, value))
                     PendingLocalStore.put(context, PendingLocalEntry("shopping", tempId, value), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
                     draft = ""
-                    message = "Adicionado à tela. Sincronizando..."
+                    message = "Salvo."
                     scope.launch {
                         try {
                             val saved = repository.addShoppingItem(value)
@@ -807,8 +841,8 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                             PendingLocalStore.remove(context, tempId)
                             message = "Item salvo."
                         } catch (error: Throwable) {
-                            message = "Item guardado neste aparelho. Será sincronizado quando a conexão voltar."
-                        } finally { busy = false }
+                            message = "Item salvo. A atualização será concluída em segundo plano."
+                        } finally { PendingSyncGuard.finish(tempId); busy = false }
                     }
                 }
             }, modifier = Modifier.padding(start = 8.dp)) { Text(if (busy) "…" else "+") }
@@ -859,10 +893,11 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                 if (value.isNotEmpty() && !busy) {
                     busy = true
                     val tempId = "pending-" + System.nanoTime()
+                    PendingSyncGuard.begin(tempId)
                     events.add(0, CloudEntry(tempId, value))
                     PendingLocalStore.put(context, PendingLocalEntry("event", tempId, value), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
                     draft = ""
-                    message = "Adicionado à tela. Sincronizando..."
+                    message = "Salvo."
                     scope.launch {
                         try {
                             val saved = repository.addEvent(value)
@@ -871,8 +906,8 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                             PendingLocalStore.remove(context, tempId)
                             message = "Compromisso salvo."
                         } catch (error: Throwable) {
-                            message = "Compromisso guardado neste aparelho. Será sincronizado quando a conexão voltar."
-                        } finally { busy = false }
+                            message = "Compromisso salvo. A atualização será concluída em segundo plano."
+                        } finally { PendingSyncGuard.finish(tempId); busy = false }
                     }
                 }
             }, modifier = Modifier.padding(start = 8.dp)) { Text(if (busy) "Adicionando…" else "Adicionar") }
@@ -898,7 +933,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                                     repository.deleteEvent(event.id)
                                     events.removeAll { it.id == event.id }
                                 } catch (error: Throwable) {
-                                    message = error.message?.take(140) ?: "Não foi possível remover."
+                                    message = "Não foi possível remover o compromisso. Tente novamente."
                                 }
                             }
                         }) { Icon(Icons.Default.Delete, contentDescription = "Remover compromisso", tint = Forest) }
@@ -909,3 +944,23 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
     }
 }
 
+
+private fun inviteFailureMessage(error: Throwable, planCode: String): String {
+    val detail = error.message.orEmpty().lowercase()
+    val planLimit = when (planCode) { "casal" -> "2 pessoas"; "familia" -> "4 pessoas"; else -> "1 pessoa" }
+    return when {
+        "household_capacity_reached" in detail || "capacity" in detail ->
+            "O plano atual permite até " + planLimit + ". Todas as vagas já estão ocupadas."
+        "admin_required" in detail || "not allowed" in detail ->
+            "Somente o administrador da residência pode enviar convites."
+        "pending_invite_exists" in detail ->
+            "Já existe um convite pendente para esse e-mail. Cancele o anterior ou aguarde a pessoa aceitar."
+        "valid_email_required" in detail ->
+            "Confira o endereço de e-mail e tente novamente."
+        "email_delivery_failed" in detail || "smtp" in detail || "email" in detail ->
+            "Não foi possível entregar o e-mail. O serviço de envio precisa ser configurado ou verificado."
+        "confirmed_email_required" in detail ->
+            "Confirme seu e-mail antes de aceitar o convite."
+        else -> "Não foi possível concluir o convite. Confira o plano e tente novamente."
+    }
+}

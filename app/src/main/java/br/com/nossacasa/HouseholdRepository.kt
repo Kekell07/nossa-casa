@@ -233,7 +233,7 @@ internal class HouseholdRepository {
         })
         val body = response.bodyAsText()
         if (response.status.value !in 200..299) {
-            error("Não foi possível enviar o convite. Verifique o e-mail e tente novamente.")
+            error(body.ifBlank { "Não foi possível enviar o convite. Verifique o e-mail e tente novamente." })
         }
         return body
     }
