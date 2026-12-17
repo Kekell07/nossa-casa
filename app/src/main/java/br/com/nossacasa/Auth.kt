@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +46,7 @@ import io.github.jan.supabase.auth.status.SessionStatus
 import androidx.compose.runtime.collectAsState
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.postgrest.Postgrest
+import io.github.jan.supabase.functions.Functions
 
 private const val AUTH_REDIRECT = "nossacasa://auth-callback"
 
@@ -54,6 +56,7 @@ internal object SupabaseProvider {
         supabaseKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY
     ) {
         install(Postgrest)
+        install(Functions)
         install(Auth) {
             scheme = "nossacasa"
             host = "auth-callback"
@@ -74,11 +77,23 @@ internal fun AuthGate(
     content: @Composable (onSignOut: () -> Unit) -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val sessionStatus by SupabaseProvider.client.auth.sessionStatus.collectAsState(
         initial = SessionStatus.Initializing
     )
     val signedIn = sessionStatus is SessionStatus.Authenticated
     var recovering by remember(recoveryMode) { mutableStateOf(recoveryMode) }
+
+    LaunchedEffect(sessionStatus, recoveryMode) {
+        if (sessionStatus is SessionStatus.Authenticated && !recoveryMode) {
+            val prefs = context.getSharedPreferences("nossa_casa_auth", android.content.Context.MODE_PRIVATE)
+            val keepSignedIn = prefs.getBoolean("keep_signed_in", true)
+            val justAuthenticated = prefs.getBoolean("recent_password_auth", false)
+            if (!keepSignedIn && !justAuthenticated) {
+                SupabaseProvider.client.auth.signOut()
+            }
+        }
+    }
 
     when {
         !SupabaseProvider.isConfigured() -> ConfigurationRequiredScreen()
@@ -142,6 +157,12 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
         mutableStateOf(
             context.getSharedPreferences("nossa_casa_auth", android.content.Context.MODE_PRIVATE)
                 .getBoolean("biometric_enabled", false)
+        )
+    }
+    var keepSignedIn by remember {
+        mutableStateOf(
+            context.getSharedPreferences("nossa_casa_auth", android.content.Context.MODE_PRIVATE)
+                .getBoolean("keep_signed_in", true)
         )
     }
 
@@ -242,6 +263,12 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                     }
                 }
             }
+            if (mode == AuthMode.SIGN_IN) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = keepSignedIn, onCheckedChange = { keepSignedIn = it })
+                    Text("Manter-me conectado neste aparelho", style = MaterialTheme.typography.bodySmall)
+                }
+            }
             if (mode == AuthMode.SIGN_IN && biometricAvailable) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = enableBiometric, onCheckedChange = { enableBiometric = it })
@@ -276,6 +303,7 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                                     }
                                     context.getSharedPreferences("nossa_casa_auth", android.content.Context.MODE_PRIVATE)
                                         .edit().putBoolean("biometric_enabled", enableBiometric)
+                                        .putBoolean("keep_signed_in", keepSignedIn)
                                         .putBoolean("recent_password_auth", true).apply()
                                     onAuthenticated()
                                 }
