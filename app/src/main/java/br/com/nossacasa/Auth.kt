@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,11 +77,25 @@ internal fun AuthGate(
     content: @Composable (onSignOut: () -> Unit) -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val sessionStatus by SupabaseProvider.client.auth.sessionStatus.collectAsState(
         initial = SessionStatus.Initializing
     )
     val signedIn = sessionStatus is SessionStatus.Authenticated
     var recovering by remember(recoveryMode) { mutableStateOf(recoveryMode) }
+
+    LaunchedEffect(sessionStatus, recoveryMode) {
+        if (sessionStatus is SessionStatus.Authenticated && !recoveryMode) {
+            val prefs = context.getSharedPreferences("nossa_casa_auth", android.content.Context.MODE_PRIVATE)
+            val keepSignedIn = prefs.getBoolean("keep_signed_in", true)
+            val justAuthenticated = prefs.getBoolean("recent_password_auth", false)
+            if (!keepSignedIn && !justAuthenticated) {
+                SupabaseProvider.client.auth.signOut()
+            } else if (justAuthenticated) {
+                prefs.edit().remove("recent_password_auth").apply()
+            }
+        }
+    }
 
     when {
         !SupabaseProvider.isConfigured() -> ConfigurationRequiredScreen()
