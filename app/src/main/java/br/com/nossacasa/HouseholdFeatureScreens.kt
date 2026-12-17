@@ -134,7 +134,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
         Text("Lançamentos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         if (expenses.isEmpty()) Text("Nenhuma despesa registrada.")
         expenses.forEach { expense ->
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(expense.title, fontWeight = FontWeight.SemiBold)
@@ -217,7 +217,7 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
         Text("Hábitos ativos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         if (habits.isEmpty()) Text("Nenhum hábito cadastrado.")
         habits.forEach { habit ->
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(habit.title, fontWeight = FontWeight.SemiBold)
