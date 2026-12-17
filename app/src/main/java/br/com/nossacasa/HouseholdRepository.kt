@@ -202,7 +202,6 @@ internal class HouseholdRepository {
         val result = client.postgrest.rpc("create_household_invite", buildJsonObject {
             put("target_household", householdId)
             put("invite_kind", "link")
-            put("target_email", kotlinx.serialization.json.JsonNull)
         }).decodeList<HouseholdInviteCreatedDto>()
         return result.firstOrNull() ?: error("Não foi possível criar o convite.")
     }
