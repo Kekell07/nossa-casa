@@ -193,6 +193,13 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
     var syncError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
+        PendingLocalStore.all(context).forEach { pending ->
+            when (pending.type) {
+                "task" -> if (tasks.none { it.remoteId == pending.id }) tasks.add(0, HouseTask(nextTaskId(tasks), pending.title, false, pending.id))
+                "shopping" -> if (shopping.none { it.id == pending.id }) shopping.add(0, CloudEntry(pending.id, pending.title))
+                "event" -> if (events.none { it.id == pending.id }) events.add(0, CloudEntry(pending.id, pending.title))
+            }
+        }
         try {
             val remoteTasks = repository.loadTasks()
             val remoteShopping = repository.loadShopping()
