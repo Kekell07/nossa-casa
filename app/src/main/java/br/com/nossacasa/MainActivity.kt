@@ -92,7 +92,7 @@ class MainActivity : FragmentActivity() {
                 WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = !darkTheme
                 WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = !darkTheme
             }
-            MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(primary = Color(0xFF9BCBB8), onPrimary = Color(0xFF10251D), secondary = Color(0xFFD1B88A), background = Color(0xFF101815), surface = Color(0xFF1B2722), surfaceVariant = Color(0xFF293831), onSurface = Color(0xFFE8F0EB), onBackground = Color(0xFFE8F0EB), outline = Color(0xFF52665C)) else lightColorScheme(primary = Forest, background = Cream, surface = Color.White)) {
+            MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(primary = Color(0xFF9BCBB8), onPrimary = Color(0xFF10251D), secondary = Color(0xFFD1B88A), onSecondary = Color(0xFF2A2418), background = Color(0xFF101815), surface = Color(0xFF1B2722), surfaceVariant = Color(0xFF31463C), onSurface = Color(0xFFF0F4F1), onSurfaceVariant = Color(0xFFC0CCC4), onBackground = Color(0xFFF0F4F1), outline = Color(0xFF71877B)) else lightColorScheme(primary = Forest, onPrimary = Color.White, secondary = Color(0xFF527A68), onSecondary = Color.White, background = Cream, surface = Color.White, surfaceVariant = Color(0xFFE8F0EA), onSurface = Color(0xFF202923), onSurfaceVariant = Color(0xFF58645C), onBackground = Color(0xFF202923), outline = Color(0xFFB8C6BC))) {
                 AuthGate(recoveryMode = recoveryMode, onRecoveryFinished = { recoveryMode = false }, sessionRefreshKey = authRefreshKey) { signOut ->
                     val prefs = getSharedPreferences("nossa_casa_auth", MODE_PRIVATE)
                     val biometricEnabled = prefs.getBoolean("biometric_enabled", false)
@@ -471,7 +471,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
         } else if (household != null) {
             Text("Seu plano", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text("Residência: " + household!!.name, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val planCardColor = if (androidx.compose.foundation.isSystemInDarkTheme()) Color(0xFF243A30) else Color(0xFFE8F0EA)
+            val planCardColor = MaterialTheme.colorScheme.surfaceVariant
             listOf(
                 Triple("Individual", "Gratuito • 1 pessoa", household!!.planCode == "individual"),
                 Triple("Casal", "R$ 19,90 • pagamento único • até 2 pessoas", household!!.planCode == "casal"),
@@ -480,10 +480,10 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                 Card(colors = CardDefaults.cardColors(containerColor = planCardColor), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                            if (isCurrent) Text("Plano atual", style = MaterialTheme.typography.labelMedium, color = Forest, fontWeight = FontWeight.Bold)
+                            Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                            if (isCurrent) Text("Plano atual", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         }
-                        Text(details, style = MaterialTheme.typography.bodyMedium)
+                        Text(details, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                         if (name == "Individual") Text("Com anúncios", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -697,7 +697,7 @@ private fun SettingsScreen(
 private fun HomeScreen(tasks: List<HouseTask>, shortcuts: Set<String>, displayName: String, openTasks: () -> Unit, openShopping: () -> Unit, openAgenda: () -> Unit) {
     val done = completedTaskCount(tasks)
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(if (displayName.isBlank()) "BOM TER VOCÊ EM CASA! 👋" else "BOM TER VOCÊ EM CASA, " + displayName.trim().uppercase() + "! 👋", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(if (displayName.isBlank()) "Bom ter você em casa! 👋" else "Bom ter você em casa, " + displayName.trim() + "! 👋", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("Veja o que está acontecendo por aqui.")
         Card(
             modifier = Modifier.fillMaxWidth(),
