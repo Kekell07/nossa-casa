@@ -156,7 +156,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 PendingLocalStore.put(context, PendingLocalEntry("expense", tempId, cleanTitle, cents, cleanCategory), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
                 title = ""
                 amount = ""
-                message = "Despesa registrada na tela. Sincronizando..."
+                message = "Despesa salva."
                 scope.launch {
                     try {
                         val saved = repository.addExpense(cleanTitle, cents, cleanCategory)
@@ -188,7 +188,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                                     repository.setExpensePaid(expense.id, checked)
                                     val index = expenses.indexOfFirst { it.id == expense.id }
                                     if (index >= 0) expenses[index] = expense.copy(isPaid = checked)
-                                } catch (error: Throwable) { message = error.message?.take(120) }
+                                } catch (_: Throwable) { message = "Não foi possível atualizar o lançamento. Tente novamente." }
                             }
                         })
                         Text(if (expense.isPaid) "Pago" else "Pendente", style = MaterialTheme.typography.labelSmall)
@@ -201,7 +201,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                         }
                         scope.launch {
                             try { repository.deleteExpense(expense.id); expenses.removeAll { it.id == expense.id } }
-                            catch (error: Throwable) { message = error.message?.take(120) }
+                            catch (_: Throwable) { message = "Não foi possível remover o lançamento. Tente novamente." }
                         }
                     }) { Icon(Icons.Default.Delete, contentDescription = "Excluir despesa") }
                 }
@@ -240,7 +240,7 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
                 habits.add(0, HabitDto(tempId, "", cleanTitle, frequency, true))
                 PendingLocalStore.put(context, PendingLocalEntry("habit", tempId, cleanTitle, frequency = frequency), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
                 title = ""
-                message = "Hábito criado na tela. Sincronizando..."
+                message = "Hábito salvo."
                 scope.launch {
                     try {
                         val saved = repository.addHabit(cleanTitle, frequency)
