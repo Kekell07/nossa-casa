@@ -3,8 +3,6 @@ package br.com.nossacasa
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.put
 import io.github.jan.supabase.functions.functions
 import io.ktor.client.statement.bodyAsText
@@ -268,8 +266,10 @@ internal class HouseholdRepository {
     suspend fun addExpense(id: String, title: String, amountMinor: Long, category: String): ExpenseDto {
         val (householdId, userId) = householdContext()
         return client.postgrest["household_expenses"].insert(
-            buildJsonArray { add(Json.encodeToJsonElement(ExpenseInsertDto.serializer(), ExpenseInsertDto(id, householdId, title, amountMinor, category, userId))) }, upsert = true, onConflict = "id"
-        ).decodeSingle()
+            .upsert(ExpenseInsertDto(id, householdId, title, amountMinor, category, userId)) {
+            onConflict = "id"
+            select()
+        }.decodeSingle()
     }
 
     suspend fun setExpensePaid(id: String, paid: Boolean) {
@@ -295,8 +295,10 @@ internal class HouseholdRepository {
         val (householdId, userId) = householdContext()
         val monthStart = java.text.SimpleDateFormat("yyyy-MM-01", java.util.Locale.US).format(java.util.Date())
         return client.postgrest["household_budgets"].insert(
-            buildJsonArray { add(Json.encodeToJsonElement(BudgetInsertDto.serializer(), BudgetInsertDto(id, householdId, category, monthStart, limitMinor, userId))) }, upsert = true, onConflict = "id"
-        ).decodeSingle()
+            .upsert(BudgetInsertDto(id, householdId, category, monthStart, limitMinor, userId)) {
+            onConflict = "id"
+            select()
+        }.decodeSingle()
     }
 
     suspend fun updateBudget(id: String, category: String, limitMinor: Long) {
@@ -331,8 +333,10 @@ internal class HouseholdRepository {
     suspend fun addHabit(id: String, title: String, frequency: String): HabitDto {
         val (householdId, userId) = householdContext()
         return client.postgrest["household_habits"].insert(
-            buildJsonArray { add(Json.encodeToJsonElement(HabitInsertDto.serializer(), HabitInsertDto(id, householdId, title, frequency, userId))) }, upsert = true, onConflict = "id"
-        ).decodeSingle()
+            .upsert(HabitInsertDto(id, householdId, title, frequency, userId)) {
+            onConflict = "id"
+            select()
+        }.decodeSingle()
     }
 
 
@@ -361,8 +365,10 @@ internal class HouseholdRepository {
     suspend fun addTask(id: String, title: String): TaskDto {
         val (householdId, userId) = householdContext()
         return client.postgrest["household_tasks"].insert(
-            buildJsonArray { add(Json.encodeToJsonElement(TaskInsertDto.serializer(), TaskInsertDto(id = id, householdId = householdId, title = title, createdBy = userId))) }, upsert = true, onConflict = "id"
-        ).decodeSingle()
+            .upsert(TaskInsertDto(id = id, householdId = householdId, title = title, createdBy = userId)) {
+            onConflict = "id"
+            select()
+        }.decodeSingle()
     }
 
     suspend fun setTaskDone(id: String, done: Boolean) {
@@ -389,8 +395,10 @@ internal class HouseholdRepository {
     suspend fun addShoppingItem(id: String, title: String): ShoppingItemDto {
         val (householdId, userId) = householdContext()
         return client.postgrest["shopping_items"].insert(
-            buildJsonArray { add(Json.encodeToJsonElement(ShoppingInsertDto.serializer(), ShoppingInsertDto(id = id, householdId = householdId, title = title, createdBy = userId))) }, upsert = true, onConflict = "id"
-        ).decodeSingle()
+            .upsert(ShoppingInsertDto(id = id, householdId = householdId, title = title, createdBy = userId)) {
+            onConflict = "id"
+            select()
+        }.decodeSingle()
     }
 
     suspend fun deleteShoppingItem(id: String) {
@@ -409,8 +417,10 @@ internal class HouseholdRepository {
     suspend fun addEvent(id: String, title: String): HouseholdEventDto {
         val (householdId, userId) = householdContext()
         return client.postgrest["household_events"].insert(
-            buildJsonArray { add(Json.encodeToJsonElement(EventInsertDto.serializer(), EventInsertDto(id = id, householdId = householdId, title = title, createdBy = userId))) }, upsert = true, onConflict = "id"
-        ).decodeSingle()
+            .upsert(EventInsertDto(id = id, householdId = householdId, title = title, createdBy = userId)) {
+            onConflict = "id"
+            select()
+        }.decodeSingle()
     }
 
     suspend fun deleteEvent(id: String) {
