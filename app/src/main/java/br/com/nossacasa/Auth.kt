@@ -136,7 +136,13 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val biometricAvailable = BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
-    var enableBiometric by remember { mutableStateOf(false) }
+    // Preserve the device preference when the user temporarily chooses password fallback.
+    var enableBiometric by remember {
+        mutableStateOf(
+            context.getSharedPreferences("nossa_casa_auth", android.content.Context.MODE_PRIVATE)
+                .getBoolean("biometric_enabled", false)
+        )
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
