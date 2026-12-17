@@ -324,14 +324,19 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
                 val title = draft.trim()
                 if (title.isNotEmpty()) {
                     busy = true
+                    val tempId = "pending-" + System.nanoTime()
+                    val pending = HouseTask(nextTaskId(tasks), title, false, tempId)
+                    tasks.add(0, pending)
+                    draft = ""
+                    message = null
                     scope.launch {
                         try {
                             val saved = repository.addTask(title)
-                            tasks.add(HouseTask(nextTaskId(tasks), saved.title, saved.isDone, saved.id))
-                            draft = ""
-                            message = null
+                            val index = tasks.indexOfFirst { it.remoteId == tempId }
+                            if (index >= 0) tasks[index] = HouseTask(pending.id, saved.title, saved.isDone, saved.id)
                         } catch (error: Throwable) {
-                            message = error.message?.take(140) ?: "Não foi possível salvar."
+                            tasks.removeAll { it.remoteId == tempId }
+                            message = "Não foi possível salvar. Verifique sua conexão e tente novamente."
                         } finally { busy = false }
                     }
                 }
