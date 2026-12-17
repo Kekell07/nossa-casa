@@ -1,0 +1,47 @@
+package br.com.nossacasa
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal data class PendingLocalEntry(val type: String, val id: String, val title: String)
+
+internal object PendingLocalStore {
+    private const val PREFS = "nossa_casa_pending"
+    private const val KEY = "entries"
+
+    fun all(context: Context): List<PendingLocalEntry> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]") ?: "[]"
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                val type = item.optString("type")
+                val id = item.optString("id")
+                val title = item.optString("title")
+                if (type in setOf("task", "shopping", "event") && id.isNotBlank() && title.isNotBlank())
+                    PendingLocalEntry(type, id, title) else null
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    @Synchronized
+    fun put(context: Context, entry: PendingLocalEntry) {
+        val entries = all(context).filterNot { it.id == entry.id }.toMutableList()
+        entries.add(entry)
+        write(context, entries)
+    }
+
+    @Synchronized
+    fun remove(context: Context, id: String) {
+        write(context, all(context).filterNot { it.id == id })
+    }
+
+    private fun write(context: Context, entries: List<PendingLocalEntry>) {
+        val array = JSONArray()
+        entries.forEach { entry ->
+            array.put(JSONObject().put("type", entry.type).put("id", entry.id).put("title", entry.title))
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, array.toString()).apply()
+    }
+}
