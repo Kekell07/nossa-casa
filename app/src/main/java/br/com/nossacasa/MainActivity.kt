@@ -6,6 +6,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import android.widget.Toast
 import androidx.biometric.BiometricManager
 import android.content.Intent
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.handleDeeplinks
 import android.content.Context
 import androidx.fragment.app.FragmentActivity
@@ -139,6 +140,7 @@ internal data class CloudEntry(val id: String, val title: String)
 
 private suspend fun syncPendingEntries(
     context: Context,
+    ownerId: String,
     repository: HouseholdRepository,
     tasks: MutableList<HouseTask>,
     shopping: MutableList<CloudEntry>,
@@ -147,7 +149,7 @@ private suspend fun syncPendingEntries(
     habits: MutableList<HabitDto>,
     budgets: MutableList<BudgetDto>
 ) {
-    PendingLocalStore.all(context).forEach { pending ->
+    PendingLocalStore.all(context, ownerId).forEach { pending ->
         try {
             when (pending.type) {
                 "task" -> {
@@ -198,6 +200,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
     var settingsOpen by remember { mutableStateOf(false) }
     var biometricUiEnabled by remember { mutableStateOf(biometricEnabled) }
     val context = LocalContext.current
+    val pendingOwnerId = SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty()
     val shortcutPrefs = remember { context.getSharedPreferences("nossa_casa_ui", Context.MODE_PRIVATE) }
     var shortcuts by remember { mutableStateOf(shortcutPrefs.getStringSet("shortcuts", setOf("tasks", "shopping", "agenda"))?.toSet() ?: setOf("tasks", "shopping", "agenda")) }
     val repository = remember { HouseholdRepository() }
@@ -212,7 +215,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
     var syncError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        PendingLocalStore.all(context).forEach { pending ->
+        PendingLocalStore.all(context, pendingOwnerId).forEach { pending ->
             when (pending.type) {
                 "task" -> if (tasks.none { it.remoteId == pending.id }) tasks.add(0, HouseTask(nextTaskId(tasks), pending.title, false, pending.id))
                 "shopping" -> if (shopping.none { it.id == pending.id }) shopping.add(0, CloudEntry(pending.id, pending.title))
@@ -249,7 +252,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
             habits.addAll(remoteHabits)
             completedHabits.clear()
             completedHabits.addAll(remoteCompletedHabits.map { it.habitId })
-            PendingLocalStore.all(context).forEach { pending ->
+            PendingLocalStore.all(context, pendingOwnerId).forEach { pending ->
                 when (pending.type) {
                     "task" -> if (tasks.none { it.remoteId == pending.id }) tasks.add(0, HouseTask(nextTaskId(tasks), pending.title, false, pending.id))
                     "shopping" -> if (shopping.none { it.id == pending.id }) shopping.add(0, CloudEntry(pending.id, pending.title))
@@ -259,7 +262,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                     "budget" -> if (budgets.none { it.id == pending.id }) budgets.add(0, BudgetDto(pending.id, "", pending.category, java.text.SimpleDateFormat("yyyy-MM-01", java.util.Locale.US).format(java.util.Date()), pending.amountMinor))
                 }
             }
-            syncPendingEntries(context, repository, tasks, shopping, events, expenses, habits, budgets)
+            syncPendingEntries(context, pendingOwnerId, repository, tasks, shopping, events, expenses, habits, budgets)
         } catch (error: Throwable) {
             syncError = "Não foi possível sincronizar os dados agora. Tente novamente em instantes."
         } finally {
@@ -295,7 +298,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                 habits.addAll(remoteHabits)
                 completedHabits.clear()
                 completedHabits.addAll(remoteCompletedHabits.map { it.habitId })
-                PendingLocalStore.all(context).forEach { pending ->
+                PendingLocalStore.all(context, pendingOwnerId).forEach { pending ->
                     when (pending.type) {
                         "task" -> if (tasks.none { it.remoteId == pending.id }) tasks.add(0, HouseTask(nextTaskId(tasks), pending.title, false, pending.id))
                         "shopping" -> if (shopping.none { it.id == pending.id }) shopping.add(0, CloudEntry(pending.id, pending.title))
@@ -305,7 +308,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                         "budget" -> if (budgets.none { it.id == pending.id }) budgets.add(0, BudgetDto(pending.id, "", pending.category, java.text.SimpleDateFormat("yyyy-MM-01", java.util.Locale.US).format(java.util.Date()), pending.amountMinor))
                     }
                 }
-                syncPendingEntries(context, repository, tasks, shopping, events, expenses, habits, budgets)
+                syncPendingEntries(context, pendingOwnerId, repository, tasks, shopping, events, expenses, habits, budgets)
                 syncError = null
             } catch (error: Throwable) {
                 syncError = "A sincronização está temporariamente indisponível."
@@ -475,7 +478,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
                     val tempId = "pending-" + System.nanoTime()
                     val pending = HouseTask(nextTaskId(tasks), title, false, tempId)
                     tasks.add(0, pending)
-                    PendingLocalStore.put(context, PendingLocalEntry("task", tempId, title))
+                    PendingLocalStore.put(context, PendingLocalEntry("task", tempId, title), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
                     draft = ""
                     message = null
                     scope.launch {
@@ -553,7 +556,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                     busy = true
                     val tempId = "pending-" + System.nanoTime()
                     items.add(0, CloudEntry(tempId, value))
-                    PendingLocalStore.put(context, PendingLocalEntry("shopping", tempId, value))
+                    PendingLocalStore.put(context, PendingLocalEntry("shopping", tempId, value), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
                     draft = ""
                     message = "Adicionado à tela. Sincronizando..."
                     scope.launch {
@@ -617,7 +620,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                     busy = true
                     val tempId = "pending-" + System.nanoTime()
                     events.add(0, CloudEntry(tempId, value))
-                    PendingLocalStore.put(context, PendingLocalEntry("event", tempId, value))
+                    PendingLocalStore.put(context, PendingLocalEntry("event", tempId, value), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
                     draft = ""
                     message = "Adicionado à tela. Sincronizando..."
                     scope.launch {
