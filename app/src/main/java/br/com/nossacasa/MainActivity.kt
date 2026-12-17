@@ -151,6 +151,9 @@ private enum class Tab(val label: String) { HOME("Início"), TASKS("Tarefas"), S
 internal data class HouseTask(val id: Int, val title: String, val done: Boolean = false, val remoteId: String? = null)
 internal data class CloudEntry(val id: String, val title: String)
 
+internal fun stablePendingRemoteId(ownerId: String, localId: String): String =
+    java.util.UUID.nameUUIDFromBytes((ownerId + ":" + localId).toByteArray(Charsets.UTF_8)).toString()
+
 internal object PendingSyncGuard {
     private val inFlight = mutableSetOf<String>()
     @Synchronized fun begin(id: String) { inFlight.add(id) }
@@ -174,32 +177,32 @@ private suspend fun syncPendingEntries(
         try {
             when (pending.type) {
                 "task" -> {
-                    val saved = repository.addTask(pending.title)
+                    val saved = repository.addTask(stablePendingRemoteId(ownerId, pending.id), pending.title)
                     val index = tasks.indexOfFirst { it.remoteId == pending.id }
                     if (index >= 0) tasks[index] = HouseTask(tasks[index].id, saved.title, saved.isDone, saved.id)
                 }
                 "shopping" -> {
-                    val saved = repository.addShoppingItem(pending.title)
+                    val saved = repository.addShoppingItem(stablePendingRemoteId(ownerId, pending.id), pending.title)
                     val index = shopping.indexOfFirst { it.id == pending.id }
                     if (index >= 0) shopping[index] = CloudEntry(saved.id, saved.title)
                 }
                 "event" -> {
-                    val saved = repository.addEvent(pending.title)
+                    val saved = repository.addEvent(stablePendingRemoteId(ownerId, pending.id), pending.title)
                     val index = events.indexOfFirst { it.id == pending.id }
                     if (index >= 0) events[index] = CloudEntry(saved.id, saved.title)
                 }
                 "expense" -> {
-                    val saved = repository.addExpense(pending.title, pending.amountMinor, pending.category)
+                    val saved = repository.addExpense(stablePendingRemoteId(ownerId, pending.id), pending.title, pending.amountMinor, pending.category)
                     val index = expenses.indexOfFirst { it.id == pending.id }
                     if (index >= 0) expenses[index] = saved
                 }
                 "habit" -> {
-                    val saved = repository.addHabit(pending.title, pending.frequency)
+                    val saved = repository.addHabit(stablePendingRemoteId(ownerId, pending.id), pending.title, pending.frequency)
                     val index = habits.indexOfFirst { it.id == pending.id }
                     if (index >= 0) habits[index] = saved
                 }
                 "budget" -> {
-                    val saved = repository.addBudget(pending.category, pending.amountMinor)
+                    val saved = repository.addBudget(stablePendingRemoteId(ownerId, pending.id), pending.category, pending.amountMinor)
                     val index = budgets.indexOfFirst { it.id == pending.id }
                     if (index >= 0) budgets[index] = saved
                 }
@@ -756,7 +759,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
                     message = null
                     scope.launch {
                         try {
-                            val saved = repository.addTask(title)
+                            val saved = repository.addTask(stablePendingRemoteId(SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty(), tempId), title)
                             val index = tasks.indexOfFirst { it.remoteId == tempId }
                             if (index >= 0) tasks[index] = HouseTask(pending.id, saved.title, saved.isDone, saved.id)
                             PendingLocalStore.remove(context, tempId)
@@ -835,7 +838,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                     message = "Salvo."
                     scope.launch {
                         try {
-                            val saved = repository.addShoppingItem(value)
+                            val saved = repository.addShoppingItem(stablePendingRemoteId(SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty(), tempId), value)
                             val index = items.indexOfFirst { it.id == tempId }
                             if (index >= 0) items[index] = CloudEntry(saved.id, saved.title)
                             PendingLocalStore.remove(context, tempId)
@@ -900,7 +903,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                     message = "Salvo."
                     scope.launch {
                         try {
-                            val saved = repository.addEvent(value)
+                            val saved = repository.addEvent(stablePendingRemoteId(SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty(), tempId), value)
                             val index = events.indexOfFirst { it.id == tempId }
                             if (index >= 0) events[index] = CloudEntry(saved.id, saved.title)
                             PendingLocalStore.remove(context, tempId)
