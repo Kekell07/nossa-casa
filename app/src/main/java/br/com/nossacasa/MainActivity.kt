@@ -240,7 +240,8 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(pendingInviteToken) {
+        if (!pendingInviteToken.isNullOrBlank()) return@LaunchedEffect
         PendingLocalStore.all(context, pendingOwnerId).forEach { pending ->
             when (pending.type) {
                 "task" -> if (tasks.none { it.remoteId == pending.id }) tasks.add(0, HouseTask(nextTaskId(tasks), pending.title, false, pending.id))
@@ -297,7 +298,8 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
     }
 
     // Keep the shared household view fresh while the app is open.
-    LaunchedEffect(Unit) {
+    LaunchedEffect(pendingInviteToken) {
+        if (!pendingInviteToken.isNullOrBlank()) return@LaunchedEffect
         while (true) {
             delay(30_000)
             try {
