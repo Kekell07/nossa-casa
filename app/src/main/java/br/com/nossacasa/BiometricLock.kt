@@ -26,7 +26,7 @@ import androidx.fragment.app.FragmentActivity
 @Composable
 internal fun BiometricLockScreen(
     onUnlocked: () -> Unit,
-    onUsePassword: () -> Unit
+    onContinueWithoutBiometric: () -> Unit
 ) {
     val context = LocalContext.current
     val activity = context as FragmentActivity
@@ -67,8 +67,8 @@ internal fun BiometricLockScreen(
         Button(onClick = { prompt.authenticate(promptInfo) }) {
             Text("Tentar novamente")
         }
-        TextButton(onClick = onUsePassword) {
-            Text("Entrar com e-mail e senha")
+        TextButton(onClick = onContinueWithoutBiometric) {
+            Text("Continuar sem biometria")
         }
     }
 }
