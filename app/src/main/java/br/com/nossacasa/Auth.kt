@@ -144,6 +144,12 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                 .getBoolean("biometric_enabled", false)
         )
     }
+    var keepSignedIn by remember {
+        mutableStateOf(
+            context.getSharedPreferences("nossa_casa_auth", android.content.Context.MODE_PRIVATE)
+                .getBoolean("keep_signed_in", true)
+        )
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
@@ -242,6 +248,12 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                     }
                 }
             }
+            if (mode == AuthMode.SIGN_IN) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = keepSignedIn, onCheckedChange = { keepSignedIn = it })
+                    Text("Manter-me conectado neste aparelho", style = MaterialTheme.typography.bodySmall)
+                }
+            }
             if (mode == AuthMode.SIGN_IN && biometricAvailable) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = enableBiometric, onCheckedChange = { enableBiometric = it })
@@ -276,6 +288,7 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                                     }
                                     context.getSharedPreferences("nossa_casa_auth", android.content.Context.MODE_PRIVATE)
                                         .edit().putBoolean("biometric_enabled", enableBiometric)
+                                        .putBoolean("keep_signed_in", keepSignedIn)
                                         .putBoolean("recent_password_auth", true).apply()
                                     onAuthenticated()
                                 }
