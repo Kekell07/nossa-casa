@@ -260,7 +260,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
             }
             syncPendingEntries(context, repository, tasks, shopping, events, expenses, habits, budgets)
         } catch (error: Throwable) {
-            syncError = error.message?.take(180) ?: "Não foi possível sincronizar os dados."
+            syncError = "Não foi possível sincronizar os dados agora. Tente novamente em instantes."
         } finally {
             loading = false
         }
@@ -307,7 +307,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                 syncPendingEntries(context, repository, tasks, shopping, events, expenses, habits, budgets)
                 syncError = null
             } catch (error: Throwable) {
-                syncError = error.message?.take(180) ?: "A sincronização está temporariamente indisponível."
+                syncError = "A sincronização está temporariamente indisponível."
             }
         }
     }
@@ -586,7 +586,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                                 repository.deleteShoppingItem(item.id)
                                 items.removeAll { it.id == item.id }
                             } catch (error: Throwable) {
-                                message = error.message?.take(140) ?: "Não foi possível remover."
+                                message = "Não foi possível remover. Tente novamente."
                             }
                         }
                     }) { Icon(Icons.Default.Delete, contentDescription = "Remover item", tint = Forest) }
