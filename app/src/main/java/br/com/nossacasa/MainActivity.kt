@@ -89,7 +89,7 @@ class MainActivity : FragmentActivity() {
                 WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = !darkTheme
                 WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = !darkTheme
             }
-            MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(primary = Color(0xFF9BCBB8), onPrimary = Color(0xFF10251D), secondary = Color(0xFFD1B88A), background = Color(0xFF101815), surface = Color(0xFF1B2722), surfaceVariant = Color(0xFF293831), onSurface = Color(0xFFE8F0EB), onBackground = Color(0xFFE8F0EB), outline = Color(0xFF52665C) else lightColorScheme(primary = Forest, background = Cream, surface = Color.White)) {
+            MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(primary = Color(0xFF9BCBB8), onPrimary = Color(0xFF10251D), secondary = Color(0xFFD1B88A), background = Color(0xFF101815), surface = Color(0xFF1B2722), surfaceVariant = Color(0xFF293831), onSurface = Color(0xFFE8F0EB), onBackground = Color(0xFFE8F0EB), outline = Color(0xFF52665C)) else lightColorScheme(primary = Forest, background = Cream, surface = Color.White)) {
                 AuthGate(recoveryMode = recoveryMode, onRecoveryFinished = { recoveryMode = false }, sessionRefreshKey = authRefreshKey) { signOut ->
                     val prefs = getSharedPreferences("nossa_casa_auth", MODE_PRIVATE)
                     val biometricEnabled = prefs.getBoolean("biometric_enabled", false)
