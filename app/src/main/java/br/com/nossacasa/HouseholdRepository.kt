@@ -157,6 +157,13 @@ internal data class HouseholdInviteDto(
     @SerialName("expires_at") val expiresAt: String
 )
 
+@Serializable
+internal data class HouseholdMemberDto(
+    @SerialName("user_id") val userId: String,
+    val role: String,
+    val status: String
+)
+
 internal class HouseholdRepository {
     private val client get() = SupabaseProvider.client
 
@@ -196,6 +203,19 @@ internal class HouseholdRepository {
         return client.postgrest["household_invites"].select {
             filter { eq("household_id", householdId); eq("status", "pending") }
         }.decodeList()
+    }
+
+    suspend fun loadHouseholdMembers(householdId: String): List<HouseholdMemberDto> {
+        return client.postgrest["household_members"].select {
+            filter { eq("household_id", householdId); eq("status", "active") }
+        }.decodeList()
+    }
+
+    suspend fun removeHouseholdMember(householdId: String, userId: String) {
+        client.postgrest.rpc("remove_household_member", buildJsonObject {
+            put("target_household", householdId)
+            put("target_user", userId)
+        })
     }
 
     suspend fun createLinkInvite(householdId: String): HouseholdInviteCreatedDto {
