@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import io.github.jan.supabase.auth.auth
 
 @Composable
 internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableList<BudgetDto>, repository: HouseholdRepository) {
@@ -71,7 +72,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 val cleanCategory = budgetCategory.trim()
                 val monthStart = java.text.SimpleDateFormat("yyyy-MM-01", java.util.Locale.US).format(java.util.Date())
                 budgets.add(0, BudgetDto(tempId, "", cleanCategory, monthStart, cents))
-                PendingLocalStore.put(context, PendingLocalEntry("budget", tempId, cleanCategory, cents, cleanCategory))
+                PendingLocalStore.put(context, PendingLocalEntry("budget", tempId, cleanCategory, cents, cleanCategory), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
                 budgetLimit = ""
                 message = "Orçamento registrado na tela. Sincronizando..."
                 scope.launch {
@@ -113,7 +114,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 val cleanCategory = category.trim()
                 val expenseDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
                 expenses.add(0, ExpenseDto(tempId, "", cleanTitle, cents, cleanCategory, expenseDate, false))
-                PendingLocalStore.put(context, PendingLocalEntry("expense", tempId, cleanTitle, cents, cleanCategory))
+                PendingLocalStore.put(context, PendingLocalEntry("expense", tempId, cleanTitle, cents, cleanCategory), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
                 title = ""
                 amount = ""
                 message = "Despesa registrada na tela. Sincronizando..."
@@ -197,7 +198,7 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
                 val tempId = "pending-" + System.nanoTime()
                 val cleanTitle = title.trim()
                 habits.add(0, HabitDto(tempId, "", cleanTitle, frequency, true))
-                PendingLocalStore.put(context, PendingLocalEntry("habit", tempId, cleanTitle, frequency = frequency))
+                PendingLocalStore.put(context, PendingLocalEntry("habit", tempId, cleanTitle, frequency = frequency), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
                 title = ""
                 message = "Hábito criado na tela. Sincronizando..."
                 scope.launch {
