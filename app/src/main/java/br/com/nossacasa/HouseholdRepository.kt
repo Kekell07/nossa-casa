@@ -265,8 +265,7 @@ internal class HouseholdRepository {
 
     suspend fun addExpense(id: String, title: String, amountMinor: Long, category: String): ExpenseDto {
         val (householdId, userId) = householdContext()
-        return client.postgrest["household_expenses"].insert(
-            .upsert(ExpenseInsertDto(id, householdId, title, amountMinor, category, userId)) {
+        return client.postgrest["household_expenses"].upsert(ExpenseInsertDto(id, householdId, title, amountMinor, category, userId)) {
             onConflict = "id"
             select()
         }.decodeSingle()
@@ -294,8 +293,7 @@ internal class HouseholdRepository {
     suspend fun addBudget(id: String, category: String, limitMinor: Long): BudgetDto {
         val (householdId, userId) = householdContext()
         val monthStart = java.text.SimpleDateFormat("yyyy-MM-01", java.util.Locale.US).format(java.util.Date())
-        return client.postgrest["household_budgets"].insert(
-            .upsert(BudgetInsertDto(id, householdId, category, monthStart, limitMinor, userId)) {
+        return client.postgrest["household_budgets"].upsert(BudgetInsertDto(id, householdId, category, monthStart, limitMinor, userId)) {
             onConflict = "id"
             select()
         }.decodeSingle()
@@ -332,8 +330,7 @@ internal class HouseholdRepository {
 
     suspend fun addHabit(id: String, title: String, frequency: String): HabitDto {
         val (householdId, userId) = householdContext()
-        return client.postgrest["household_habits"].insert(
-            .upsert(HabitInsertDto(id, householdId, title, frequency, userId)) {
+        return client.postgrest["household_habits"].upsert(HabitInsertDto(id, householdId, title, frequency, userId)) {
             onConflict = "id"
             select()
         }.decodeSingle()
@@ -364,8 +361,7 @@ internal class HouseholdRepository {
 
     suspend fun addTask(id: String, title: String): TaskDto {
         val (householdId, userId) = householdContext()
-        return client.postgrest["household_tasks"].insert(
-            .upsert(TaskInsertDto(id = id, householdId = householdId, title = title, createdBy = userId)) {
+        return client.postgrest["household_tasks"].upsert(TaskInsertDto(id = id, householdId = householdId, title = title, createdBy = userId)) {
             onConflict = "id"
             select()
         }.decodeSingle()
@@ -394,8 +390,7 @@ internal class HouseholdRepository {
 
     suspend fun addShoppingItem(id: String, title: String): ShoppingItemDto {
         val (householdId, userId) = householdContext()
-        return client.postgrest["shopping_items"].insert(
-            .upsert(ShoppingInsertDto(id = id, householdId = householdId, title = title, createdBy = userId)) {
+        return client.postgrest["shopping_items"].upsert(ShoppingInsertDto(id = id, householdId = householdId, title = title, createdBy = userId)) {
             onConflict = "id"
             select()
         }.decodeSingle()
@@ -416,8 +411,7 @@ internal class HouseholdRepository {
 
     suspend fun addEvent(id: String, title: String): HouseholdEventDto {
         val (householdId, userId) = householdContext()
-        return client.postgrest["household_events"].insert(
-            .upsert(EventInsertDto(id = id, householdId = householdId, title = title, createdBy = userId)) {
+        return client.postgrest["household_events"].upsert(EventInsertDto(id = id, householdId = householdId, title = title, createdBy = userId)) {
             onConflict = "id"
             select()
         }.decodeSingle()
