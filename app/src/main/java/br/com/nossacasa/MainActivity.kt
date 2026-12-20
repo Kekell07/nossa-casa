@@ -637,7 +637,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                                             }) { Text("Adicionar à família") }
                                         }
                                     }
-                                    TextButton(onClick = {
+                                    if (invite.status == "pending") TextButton(onClick = {
                                         scope.launch {
                                             try {
                                                 repository.revokeInvite(invite.id)
