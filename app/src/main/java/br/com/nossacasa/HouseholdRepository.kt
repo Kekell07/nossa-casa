@@ -86,7 +86,8 @@ internal data class HabitCompletionInsertDto(
 
 @Serializable
 internal data class HouseholdMembershipDto(
-    @SerialName("household_id") val householdId: String
+    @SerialName("household_id") val householdId: String,
+    @SerialName("joined_at") val joinedAt: String? = null
 )
 
 @Serializable
@@ -196,7 +197,7 @@ internal class HouseholdRepository {
                 }
             }.decodeList<HouseholdMembershipDto>()
         }
-        val householdId = memberships.firstOrNull()?.householdId
+        val householdId = memberships.maxByOrNull { it.joinedAt.orEmpty() }?.householdId
             ?: error("Não encontramos uma residência ativa para esta conta. Confirme seu e-mail e entre novamente.")
         return householdId to userId
     }
