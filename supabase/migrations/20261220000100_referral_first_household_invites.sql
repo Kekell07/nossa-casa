@@ -101,6 +101,14 @@ begin
   if invite_row.invite_type='email' and lower(invite_row.invited_email) <> caller_email then
     raise exception 'invite_email_mismatch';
   end if;
+  if exists(select 1 from public.household_members hm
+      where hm.household_id=invite_row.household_id and hm.user_id=caller and hm.status='active') then
+    raise exception 'already_a_member';
+  end if;
+  if exists(select 1 from public.household_members hm
+      where hm.user_id=caller and hm.status='active' and hm.household_id<>invite_row.household_id) then
+    raise exception 'already_in_another_household';
+  end if;
 
   perform 1 from public.households h where h.id=invite_row.household_id for update;
   select h.plan_code into plan from public.households h where h.id=invite_row.household_id;
