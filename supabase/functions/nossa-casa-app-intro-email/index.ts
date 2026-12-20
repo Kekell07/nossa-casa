@@ -24,7 +24,7 @@ Deno.serve(async (req: Request) => {
     if (error || !data.user) return Response.json({ error: "invalid_session" }, { status: 401, headers: cors });
     const body = await req.json();
     const email = String(body.email ?? "").trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
       return Response.json({ error: "valid_email_required" }, { status: 400, headers: cors });
     }
 
@@ -42,7 +42,18 @@ Deno.serve(async (req: Request) => {
         from,
         to: [email],
         subject: "Conheça o Nossa Casa",
-        html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#49313e"><h2>Organize sua casa com o Nossa Casa</h2><p>Estamos compartilhando um convite para você conhecer o aplicativo Nossa Casa.</p><p>Com ele, você pode organizar tarefas, compras, compromissos e a rotina da residência.</p><p><a href="${downloadUrl}">Conhecer e baixar o Nossa Casa</a></p></div>`,
+        html: `<div style="margin:0;padding:24px;background:#FAF7F8;font-family:Arial,sans-serif;color:#49313E;line-height:1.6">
+          <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:16px;padding:28px">
+            <h2 style="margin:0 0 20px;color:#A85F76">Um lar mais organizado começa aqui.</h2>
+            <p>Olá!</p>
+            <p>Você recebeu este convite para conhecer o Nossa Casa, um aplicativo criado para ajudar a organizar a rotina doméstica.</p>
+            <p>Com ele, você pode organizar tarefas, compras, compromissos e despesas em um só lugar.</p>
+            <div style="background-color:#F1DDE2;border-radius:12px;padding:18px 12px;text-align:center;margin:22px 0">
+              <a href="${downloadUrl}" style="display:inline-block;background:#B96F83;color:#FFFFFF;text-decoration:none;font-weight:bold;padding:13px 24px;border-radius:10px">Conhecer e baixar o Nossa Casa</a>
+            </div>
+            <p style="font-size:12px;color:#766873">Este convite é apenas para conhecer o aplicativo. Ele não concede acesso à residência de quem enviou o e-mail.</p>
+          </div>
+        </div>`,
       }),
     });
     if (!response.ok) return Response.json({ error: "email_delivery_failed", detail: (await response.text()).slice(0, 300) }, { status: 502, headers: cors });
