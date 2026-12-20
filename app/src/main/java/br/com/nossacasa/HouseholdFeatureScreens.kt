@@ -57,7 +57,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
     Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Finanças da casa", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Acompanhe despesas e pagamentos da residência.")
-        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF286653))) {
+        Card(colors = CardDefaults.cardColors(containerColor = CasaPalette.Rose)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Total registrado", color = Color.White)
                 Text(formatMoney(total), color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
