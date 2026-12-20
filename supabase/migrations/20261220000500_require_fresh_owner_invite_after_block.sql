@@ -27,7 +27,7 @@ begin
     invite_row.invite_type='email'
     and lower(coalesce(invite_row.invited_email,''))=caller_email
     and invite_row.invited_by=owner_id
-    and invite_row.created_at>blocked_at_value
+    and invite_row.created_at>=blocked_at_value
   ) then
     raise exception 'member_blocked_requires_new_owner_email_invite';
   end if;
