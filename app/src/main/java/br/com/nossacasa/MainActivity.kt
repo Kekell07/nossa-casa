@@ -248,7 +248,7 @@ internal fun nextTaskId(tasks: List<HouseTask>): Int = (tasks.maxOfOrNull { it.i
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Unit, onDisableBiometric: () -> Unit, onSignOut: () -> Unit, pendingInviteToken: String?, onInviteAccepted: () -> Unit, themeMode: String, onThemeChange: (String) -> Unit) {
+internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Unit, onDisableBiometric: () -> Unit, onSignOut: () -> Unit, pendingInviteToken: String?, onInviteAccepted: () -> Unit, themeMode: String, onThemeChange: (String) -> Unit, paletteMode: String, onPaletteChange: (String) -> Unit) {
     var tab by remember { mutableStateOf(Tab.HOME) }
     var biometricUiEnabled by remember { mutableStateOf(biometricEnabled) }
     val context = LocalContext.current
