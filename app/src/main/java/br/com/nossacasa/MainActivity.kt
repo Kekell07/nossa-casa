@@ -73,8 +73,8 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, true)
-        window.statusBarColor = android.graphics.Color.rgb(250, 245, 242)
-        window.navigationBarColor = android.graphics.Color.rgb(250, 245, 242)
+        window.statusBarColor = android.graphics.Color.rgb(255, 244, 240)
+        window.navigationBarColor = android.graphics.Color.rgb(255, 244, 240)
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = true
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = true
         getSharedPreferences("nossa_casa_auth", MODE_PRIVATE).edit().remove("recent_password_auth").apply()
@@ -94,13 +94,13 @@ class MainActivity : FragmentActivity() {
                 else -> androidx.compose.foundation.isSystemInDarkTheme()
             }
             SideEffect {
-                val systemBarColor = if (darkTheme) android.graphics.Color.rgb(29, 23, 26) else android.graphics.Color.rgb(250, 245, 242)
+                val systemBarColor = if (darkTheme) android.graphics.Color.rgb(29, 23, 26) else android.graphics.Color.rgb(255, 244, 240)
                 window.statusBarColor = systemBarColor
                 window.navigationBarColor = systemBarColor
                 WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = !darkTheme
                 WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = !darkTheme
             }
-            MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(primary = Color(0xFFF0C3CE), onPrimary = Color(0xFF49313E), secondary = Color(0xFFF2C7B7), onSecondary = Color(0xFF49313E), tertiary = Color(0xFFD8C8EB), background = Color(0xFF241B22), surface = Color(0xFF33252F), surfaceVariant = Color(0xFF49313E), onSurface = Color(0xFFFFF3F5), onSurfaceVariant = Color(0xFFE4CBD4), onBackground = Color(0xFFF5EDF0), outline = Color(0xFFAC8997)) else lightColorScheme(primary = Rose, onPrimary = Color.White, secondary = Color(0xFFE09A9F), onSecondary = Color(0xFF49313E), tertiary = Color(0xFFB78A78), background = Nude, surface = Color(0xFFFFFBF9), surfaceVariant = Color(0xFFF8E2E0), onSurface = Color(0xFF49313E), onSurfaceVariant = Color(0xFF806C76), onBackground = Color(0xFF30262A), outline = Color(0xFFE7C9CD))) {
+            MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(primary = Color(0xFFF0C3CE), onPrimary = Color(0xFF49313E), secondary = Color(0xFFF2C7B7), onSecondary = Color(0xFF49313E), tertiary = Color(0xFFD8C8EB), background = Color(0xFF241B22), surface = Color(0xFF33252F), surfaceVariant = Color(0xFF49313E), onSurface = Color(0xFFFFF3F5), onSurfaceVariant = Color(0xFFE4CBD4), onBackground = Color(0xFFF5EDF0), outline = Color(0xFFAC8997)) else lightColorScheme(primary = CasaPalette.Rose, onPrimary = Color.White, secondary = Color(0xFFE09A9F), onSecondary = Color(0xFF49313E), tertiary = Color(0xFFB78A78), background = CasaPalette.Nude, surface = Color(0xFFFFFBF9), surfaceVariant = Color(0xFFF8E2E0), onSurface = Color(0xFF49313E), onSurfaceVariant = Color(0xFF806C76), onBackground = Color(0xFF30262A), outline = Color(0xFFE7C9CD))) {
                 AuthGate(recoveryMode = recoveryMode, onRecoveryFinished = { recoveryMode = false }, sessionRefreshKey = authRefreshKey) { signOut ->
                     val prefs = getSharedPreferences("nossa_casa_auth", MODE_PRIVATE)
                     val biometricEnabled = prefs.getBoolean("biometric_enabled", false)
@@ -865,7 +865,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
                                     message = "Não foi possível remover. Tente novamente."
                                 }
                             }
-                        }) { Icon(Icons.Default.Delete, contentDescription = "Excluir tarefa", tint = Forest) }
+                        }) { Icon(Icons.Default.Delete, contentDescription = "Excluir tarefa", tint = CasaPalette.Rose) }
                     }
                 }
             }
@@ -915,7 +915,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
         items.forEach { item ->
             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.ListAlt, contentDescription = null, tint = Forest)
+                    Icon(Icons.Default.ListAlt, contentDescription = null, tint = CasaPalette.Rose)
                     Text(item.title, Modifier.weight(1f).padding(start = 12.dp))
                     IconButton(onClick = {
                         if (item.id.startsWith("pending-")) {
@@ -931,7 +931,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                                 message = "Não foi possível remover. Tente novamente."
                             }
                         }
-                    }) { Icon(Icons.Default.Delete, contentDescription = "Remover item", tint = Forest) }
+                    }) { Icon(Icons.Default.Delete, contentDescription = "Remover item", tint = CasaPalette.Rose) }
                 }
             }
         }
@@ -983,7 +983,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
             events.forEach { event ->
                 Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = Forest)
+                        Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = CasaPalette.Rose)
                         Text(event.title, Modifier.weight(1f).padding(start = 12.dp))
                         IconButton(onClick = {
                             if (event.id.startsWith("pending-")) {
@@ -999,7 +999,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                                     message = "Não foi possível remover o compromisso. Tente novamente."
                                 }
                             }
-                        }) { Icon(Icons.Default.Delete, contentDescription = "Remover compromisso", tint = Forest) }
+                        }) { Icon(Icons.Default.Delete, contentDescription = "Remover compromisso", tint = CasaPalette.Rose) }
                     }
                 }
             }
