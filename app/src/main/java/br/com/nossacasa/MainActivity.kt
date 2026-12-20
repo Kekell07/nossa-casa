@@ -558,9 +558,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                         }
                     }
                     if (isAdmin) {
-                        if (household!!.planCode == "individual") {
-                            if (household!!.planCode == "individual") Text("Convide pessoas para conhecer o Nossa Casa. No plano gratuito, elas poderão criar conta e usar o aplicativo, mas só entrarão nesta residência quando houver uma vaga disponível em um plano compartilhado.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        if (household!!.planCode == "individual") Text("Convide pessoas para conhecer o Nossa Casa. No plano gratuito, elas poderão criar conta e usar o aplicativo, mas só entrarão nesta residência quando houver uma vaga disponível em um plano compartilhado.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         OutlinedTextField(
                             value = emailDraft,
                             onValueChange = { emailDraft = it },
@@ -618,7 +616,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                             }
                         }
                         if (invites.isNotEmpty()) {
-                            Text("Convites pendentes", fontWeight = FontWeight.SemiBold)
+                            Text("Convites e indicações", fontWeight = FontWeight.SemiBold)
                             invites.forEach { invite ->
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
