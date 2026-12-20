@@ -35,8 +35,8 @@ import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val Forest = Color(0xFF286653)
-private val Cream = Color(0xFFF7F7F2)
+private val Rose = Color(0xFF9B6675)
+private val Nude = Color(0xFFFAF5F2)
 
 class MainActivity : FragmentActivity() {
     private var biometricUnlocked by mutableStateOf(false)
@@ -65,8 +65,8 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, true)
-        window.statusBarColor = android.graphics.Color.WHITE
-        window.navigationBarColor = android.graphics.Color.WHITE
+        window.statusBarColor = android.graphics.Color.rgb(250, 245, 242)
+        window.navigationBarColor = android.graphics.Color.rgb(250, 245, 242)
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = true
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = true
         getSharedPreferences("nossa_casa_auth", MODE_PRIVATE).edit().remove("recent_password_auth").apply()
@@ -86,13 +86,13 @@ class MainActivity : FragmentActivity() {
                 else -> androidx.compose.foundation.isSystemInDarkTheme()
             }
             SideEffect {
-                val systemBarColor = if (darkTheme) android.graphics.Color.rgb(16, 24, 21) else android.graphics.Color.WHITE
+                val systemBarColor = if (darkTheme) android.graphics.Color.rgb(29, 23, 26) else android.graphics.Color.rgb(250, 245, 242)
                 window.statusBarColor = systemBarColor
                 window.navigationBarColor = systemBarColor
                 WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = !darkTheme
                 WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = !darkTheme
             }
-            MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(primary = Color(0xFF9BCBB8), onPrimary = Color(0xFF10251D), secondary = Color(0xFFD1B88A), onSecondary = Color(0xFF2A2418), background = Color(0xFF101815), surface = Color(0xFF1B2722), surfaceVariant = Color(0xFF31463C), onSurface = Color(0xFFF0F4F1), onSurfaceVariant = Color(0xFFC0CCC4), onBackground = Color(0xFFF0F4F1), outline = Color(0xFF71877B)) else lightColorScheme(primary = Forest, onPrimary = Color.White, secondary = Color(0xFF527A68), onSecondary = Color.White, background = Cream, surface = Color.White, surfaceVariant = Color(0xFFE8F0EA), onSurface = Color(0xFF202923), onSurfaceVariant = Color(0xFF58645C), onBackground = Color(0xFF202923), outline = Color(0xFFB8C6BC))) {
+            MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(primary = Color(0xFFE0B7C2), onPrimary = Color(0xFF3A2029), secondary = Color(0xFFD7B9AE), onSecondary = Color(0xFF392A27), tertiary = Color(0xFFC9A6B2), background = Color(0xFF1D171A), surface = Color(0xFF292125), surfaceVariant = Color(0xFF403039), onSurface = Color(0xFFF5EDF0), onSurfaceVariant = Color(0xFFD3C2C9), onBackground = Color(0xFFF5EDF0), outline = Color(0xFF927985)) else lightColorScheme(primary = Rose, onPrimary = Color.White, secondary = Color(0xFFB98791), onSecondary = Color(0xFF2F2024), tertiary = Color(0xFF9B7B70), background = Nude, surface = Color(0xFFFFFCFA), surfaceVariant = Color(0xFFF0E3E2), onSurface = Color(0xFF30262A), onSurfaceVariant = Color(0xFF716168), onBackground = Color(0xFF30262A), outline = Color(0xFFD7C5C7))) {
                 AuthGate(recoveryMode = recoveryMode, onRecoveryFinished = { recoveryMode = false }, sessionRefreshKey = authRefreshKey) { signOut ->
                     val prefs = getSharedPreferences("nossa_casa_auth", MODE_PRIVATE)
                     val biometricEnabled = prefs.getBoolean("biometric_enabled", false)
