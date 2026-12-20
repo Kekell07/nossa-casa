@@ -86,7 +86,8 @@ internal data class HabitCompletionInsertDto(
 
 @Serializable
 internal data class HouseholdMembershipDto(
-    @SerialName("household_id") val householdId: String
+    @SerialName("household_id") val householdId: String,
+    @SerialName("joined_at") val joinedAt: String? = null
 )
 
 @Serializable
@@ -160,8 +161,12 @@ internal data class HouseholdInviteDto(
     @SerialName("invite_type") val inviteType: String,
     @SerialName("invited_email") val invitedEmail: String? = null,
     val status: String,
-    @SerialName("expires_at") val expiresAt: String
+    @SerialName("expires_at") val expiresAt: String,
+    @SerialName("accepted_by") val acceptedBy: String? = null
 )
+
+@Serializable
+internal data class InviteAcceptanceResultDto(val result: String)
 
 @Serializable
 internal data class HouseholdMemberDto(
@@ -192,7 +197,7 @@ internal class HouseholdRepository {
                 }
             }.decodeList<HouseholdMembershipDto>()
         }
-        val householdId = memberships.firstOrNull()?.householdId
+        val householdId = memberships.maxByOrNull { it.joinedAt.orEmpty() }?.householdId
             ?: error("Não encontramos uma residência ativa para esta conta. Confirme seu e-mail e entre novamente.")
         return householdId to userId
     }
@@ -207,8 +212,8 @@ internal class HouseholdRepository {
 
     suspend fun loadHouseholdInvites(householdId: String): List<HouseholdInviteDto> {
         return client.postgrest["household_invites"].select {
-            filter { eq("household_id", householdId); eq("status", "pending") }
-        }.decodeList()
+            filter { eq("household_id", householdId) }
+        }.decodeList<HouseholdInviteDto>().filter { it.status == "pending" || it.status == "registered" }
     }
 
     suspend fun loadHouseholdMembers(householdId: String): List<HouseholdMemberDto> {
@@ -250,9 +255,15 @@ internal class HouseholdRepository {
         })
     }
 
-    suspend fun acceptInvite(token: String) {
-        client.postgrest.rpc("accept_household_invite", buildJsonObject {
+    suspend fun acceptInvite(token: String): String {
+        return client.postgrest.rpc("accept_household_invite", buildJsonObject {
             put("invite_token", token)
+        }).decodeSingle<InviteAcceptanceResultDto>().result
+    }
+
+    suspend fun approveHouseholdReferral(inviteId: String) {
+        client.postgrest.rpc("approve_household_referral", buildJsonObject {
+            put("target_invite", inviteId)
         })
     }
 

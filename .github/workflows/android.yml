@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [ "main", "feature/user-area-session", "fix/**" ]
+    branches: [ "main", "feature/**", "fix/**", "design/**" ]
   workflow_dispatch:
 
 permissions:

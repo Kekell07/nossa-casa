@@ -35,8 +35,25 @@ import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val Rose = Color(0xFF9B6675)
-private val Nude = Color(0xFFFAF5F2)
+internal object CasaPalette {
+    val Rose = Color(0xFFAD647B)
+    val Nude = Color(0xFFFFF4F0)
+    val Coral = Color(0xFFE9A5A8)
+    val Peach = Color(0xFFF6D9C9)
+    val Lavender = Color(0xFFDDD5EC)
+    val Sage = Color(0xFFDCE9DD)
+    val Plum = Color(0xFF49313E)
+    val Muted = Color(0xFF806C76)
+    val Blue = Color(0xFF416B8E)
+    val BlueLight = Color(0xFFDCEAF4)
+    val BluePale = Color(0xFFF0F6FA)
+    val BlueDark = Color(0xFF243B50)
+    val Neutral = Color(0xFF77736E)
+    val NeutralBg = Color(0xFFF4F2EE)
+    val NeutralSurface = Color(0xFFFBFAF7)
+    val NeutralVariant = Color(0xFFE7E3DC)
+    val NeutralDark = Color(0xFF35332F)
+}
 
 class MainActivity : FragmentActivity() {
     private var biometricUnlocked by mutableStateOf(false)
@@ -65,8 +82,8 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, true)
-        window.statusBarColor = android.graphics.Color.rgb(250, 245, 242)
-        window.navigationBarColor = android.graphics.Color.rgb(250, 245, 242)
+        window.statusBarColor = android.graphics.Color.rgb(255, 244, 240)
+        window.navigationBarColor = android.graphics.Color.rgb(255, 244, 240)
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = true
         WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = true
         getSharedPreferences("nossa_casa_auth", MODE_PRIVATE).edit().remove("recent_password_auth").apply()
@@ -80,19 +97,26 @@ class MainActivity : FragmentActivity() {
         setContent {
             val prefs = getSharedPreferences("nossa_casa_auth", MODE_PRIVATE)
             var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", "system") ?: "system") }
+            var paletteMode by remember { mutableStateOf(prefs.getString("palette_mode", "feminino") ?: "feminino") }
             val darkTheme = when (themeMode) {
                 "dark" -> true
                 "light" -> false
                 else -> androidx.compose.foundation.isSystemInDarkTheme()
             }
+            val appColors = when (paletteMode) {
+                "masculino" -> if (darkTheme) darkColorScheme(primary = Color(0xFF9CC7E8), onPrimary = CasaPalette.BlueDark, secondary = Color(0xFFB8D5EB), onSecondary = CasaPalette.BlueDark, tertiary = Color(0xFF7FAACB), background = Color(0xFF172633), surface = Color(0xFF213747), surfaceVariant = Color(0xFF304B60), onSurface = Color(0xFFEAF3FA), onSurfaceVariant = Color(0xFFC2D5E4), onBackground = Color(0xFFEAF3FA), outline = Color(0xFF6D8DA5)) else lightColorScheme(primary = CasaPalette.Blue, onPrimary = Color.White, secondary = Color(0xFF6F9FCA), onSecondary = Color(0xFF172D40), tertiary = Color(0xFF8EB5D2), background = CasaPalette.BluePale, surface = Color(0xFFFAFCFE), surfaceVariant = CasaPalette.BlueLight, onSurface = Color(0xFF243746), onSurfaceVariant = Color(0xFF587184), onBackground = Color(0xFF243746), outline = Color(0xFFB8CDDC))
+                "neutro" -> if (darkTheme) darkColorScheme(primary = Color(0xFFD0C9BC), onPrimary = CasaPalette.NeutralDark, secondary = Color(0xFFB8B1A6), onSecondary = CasaPalette.NeutralDark, tertiary = Color(0xFFA9A39A), background = Color(0xFF242321), surface = Color(0xFF302F2C), surfaceVariant = Color(0xFF45433E), onSurface = Color(0xFFF2F0EB), onSurfaceVariant = Color(0xFFD0CBC1), onBackground = Color(0xFFF2F0EB), outline = Color(0xFF928D83)) else lightColorScheme(primary = CasaPalette.Neutral, onPrimary = Color.White, secondary = Color(0xFFA9A39A), onSecondary = Color(0xFF35332F), tertiary = Color(0xFFC9C2B7), background = CasaPalette.NeutralBg, surface = CasaPalette.NeutralSurface, surfaceVariant = CasaPalette.NeutralVariant, onSurface = CasaPalette.NeutralDark, onSurfaceVariant = Color(0xFF716D66), onBackground = CasaPalette.NeutralDark, outline = Color(0xFFD1CCC3))
+                else -> if (darkTheme) darkColorScheme(primary = Color(0xFFF0C3CE), onPrimary = Color(0xFF49313E), secondary = Color(0xFFF2C7B7), onSecondary = Color(0xFF49313E), tertiary = Color(0xFFD8C8EB), background = Color(0xFF241B22), surface = Color(0xFF33252F), surfaceVariant = Color(0xFF49313E), onSurface = Color(0xFFFFF3F5), onSurfaceVariant = Color(0xFFE4CBD4), onBackground = Color(0xFFF5EDF0), outline = Color(0xFFAC8997)) else lightColorScheme(primary = CasaPalette.Rose, onPrimary = Color.White, secondary = Color(0xFFE09A9F), onSecondary = Color(0xFF49313E), tertiary = Color(0xFFB78A78), background = CasaPalette.Nude, surface = Color(0xFFFFFBF9), surfaceVariant = Color(0xFFF8E2E0), onSurface = Color(0xFF49313E), onSurfaceVariant = Color(0xFF806C76), onBackground = Color(0xFF30262A), outline = Color(0xFFE7C9CD))
+            }
             SideEffect {
-                val systemBarColor = if (darkTheme) android.graphics.Color.rgb(29, 23, 26) else android.graphics.Color.rgb(250, 245, 242)
+                val barColor = appColors.background
+                val systemBarColor = android.graphics.Color.rgb((barColor.red * 255).toInt(), (barColor.green * 255).toInt(), (barColor.blue * 255).toInt())
                 window.statusBarColor = systemBarColor
                 window.navigationBarColor = systemBarColor
                 WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = !darkTheme
                 WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = !darkTheme
             }
-            MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(primary = Color(0xFFE0B7C2), onPrimary = Color(0xFF3A2029), secondary = Color(0xFFD7B9AE), onSecondary = Color(0xFF392A27), tertiary = Color(0xFFC9A6B2), background = Color(0xFF1D171A), surface = Color(0xFF292125), surfaceVariant = Color(0xFF403039), onSurface = Color(0xFFF5EDF0), onSurfaceVariant = Color(0xFFD3C2C9), onBackground = Color(0xFFF5EDF0), outline = Color(0xFF927985)) else lightColorScheme(primary = Rose, onPrimary = Color.White, secondary = Color(0xFFB98791), onSecondary = Color(0xFF2F2024), tertiary = Color(0xFF9B7B70), background = Nude, surface = Color(0xFFFFFCFA), surfaceVariant = Color(0xFFF0E3E2), onSurface = Color(0xFF30262A), onSurfaceVariant = Color(0xFF716168), onBackground = Color(0xFF30262A), outline = Color(0xFFD7C5C7))) {
+            MaterialTheme(colorScheme = appColors) {
                 AuthGate(recoveryMode = recoveryMode, onRecoveryFinished = { recoveryMode = false }, sessionRefreshKey = authRefreshKey) { signOut ->
                     val prefs = getSharedPreferences("nossa_casa_auth", MODE_PRIVATE)
                     val biometricEnabled = prefs.getBoolean("biometric_enabled", false)
@@ -138,6 +162,11 @@ class MainActivity : FragmentActivity() {
                             onThemeChange = { selected ->
                                 themeMode = selected
                                 prefs.edit().putString("theme_mode", selected).apply()
+                            },
+                            paletteMode = paletteMode,
+                            onPaletteChange = { selected ->
+                                paletteMode = selected
+                                prefs.edit().putString("palette_mode", selected).apply()
                             }
                         )
                     }
@@ -219,7 +248,7 @@ internal fun nextTaskId(tasks: List<HouseTask>): Int = (tasks.maxOfOrNull { it.i
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Unit, onDisableBiometric: () -> Unit, onSignOut: () -> Unit, pendingInviteToken: String?, onInviteAccepted: () -> Unit, themeMode: String, onThemeChange: (String) -> Unit) {
+internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Unit, onDisableBiometric: () -> Unit, onSignOut: () -> Unit, pendingInviteToken: String?, onInviteAccepted: () -> Unit, themeMode: String, onThemeChange: (String) -> Unit, paletteMode: String, onPaletteChange: (String) -> Unit) {
     var tab by remember { mutableStateOf(Tab.HOME) }
     var biometricUiEnabled by remember { mutableStateOf(biometricEnabled) }
     val context = LocalContext.current
@@ -239,17 +268,20 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
     val homePrefs = remember { context.getSharedPreferences("nossa_casa_names", Context.MODE_PRIVATE) }
     var homeDisplayName by remember { mutableStateOf(homePrefs.getString("name_$pendingOwnerId", "") ?: "") }
     var householdPlan by remember { mutableStateOf("individual") }
-    LaunchedEffect(pendingOwnerId) {
+    LaunchedEffect(pendingOwnerId, pendingInviteToken) {
         homeDisplayName = homePrefs.getString("name_$pendingOwnerId", "") ?: ""
-        runCatching { householdPlan = repository.loadHouseholdSummary().planCode }
+        if (pendingInviteToken.isNullOrBlank()) {
+            runCatching { householdPlan = repository.loadHouseholdSummary().planCode }
+        }
     }
 
     LaunchedEffect(pendingInviteToken) {
         val token = pendingInviteToken
         if (!token.isNullOrBlank()) {
             try {
-                repository.acceptInvite(token)
-                Toast.makeText(context, "Convite aceito. Bem-vindo à residência!", Toast.LENGTH_LONG).show()
+                val acceptance = repository.acceptInvite(token)
+                val notice = if (acceptance == "joined") "Convite aceito. Você já faz parte da residência!" else "Cadastro confirmado! Sua indicação foi registrada. Você poderá entrar na residência quando houver uma vaga no plano."
+                Toast.makeText(context, notice, Toast.LENGTH_LONG).show()
                 onInviteAccepted()
             } catch (_: Throwable) {
                 Toast.makeText(context, "Não foi possível aceitar o convite. Verifique se ele ainda está válido e pertence a este e-mail.", Toast.LENGTH_LONG).show()
@@ -379,7 +411,10 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                     if (tab == Tab.SETTINGS) Text("Configurações", fontWeight = FontWeight.Bold)
                     else if (tab == Tab.USER) Text("Usuário", fontWeight = FontWeight.Bold)
                     else Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(painterResource(R.drawable.ic_nossa_casa), contentDescription = "Logo Nossa Casa", modifier = Modifier.size(38.dp).padding(end = 8.dp))
+                        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), modifier = Modifier.size(34.dp)) {
+                            Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Home, contentDescription = "Nossa Casa", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp)) }
+                        }
+                        Spacer(Modifier.width(9.dp))
                         Column {
                             Text("Nossa Casa", fontWeight = FontWeight.Bold)
                             Text("Pequenas tarefas, vida mais leve", style = MaterialTheme.typography.labelSmall)
@@ -422,7 +457,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                     Tab.AGENDA -> AgendaScreen(events, repository)
                     Tab.FINANCE -> FinanceScreen(expenses, budgets, repository)
                     Tab.HABITS -> HabitsScreen(habits, completedHabits, repository)
-                    Tab.SETTINGS -> SettingsScreen(themeMode, onThemeChange, biometricUiEnabled, { enabled -> biometricUiEnabled = enabled; if (enabled) onEnableBiometric() else onDisableBiometric() }, shortcuts, { key, checked -> shortcuts = if (checked) shortcuts + key else shortcuts - key; shortcutPrefs.edit().putStringSet("shortcuts", shortcuts).apply() }, homeDisplayName, if (householdPlan == "individual") "Como você quer ser chamado?" else "Como a família deseja ser chamada?", { value -> homeDisplayName = value; homePrefs.edit().putString("name_$pendingOwnerId", value).apply() }, onSignOut)
+                    Tab.SETTINGS -> SettingsScreen(themeMode, onThemeChange, paletteMode, onPaletteChange, biometricUiEnabled, { enabled -> biometricUiEnabled = enabled; if (enabled) onEnableBiometric() else onDisableBiometric() }, shortcuts, { key, checked -> shortcuts = if (checked) shortcuts + key else shortcuts - key; shortcutPrefs.edit().putStringSet("shortcuts", shortcuts).apply() }, homeDisplayName, if (householdPlan == "individual") "Como você quer ser chamado?" else "Como a família deseja ser chamada?", { value -> homeDisplayName = value; homePrefs.edit().putString("name_$pendingOwnerId", value).apply() }, onSignOut)
                     Tab.USER -> UserScreen(repository, onSignOut)
                 }
             }
@@ -523,9 +558,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                         }
                     }
                     if (isAdmin) {
-                        if (household!!.planCode == "individual") {
-                            Text("O plano Individual é para 1 pessoa. Para convidar integrantes, será necessário usar o plano Casal ou Família.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        if (household!!.planCode == "individual") Text("Convide pessoas para conhecer o Nossa Casa. No plano gratuito, elas poderão criar conta e usar o aplicativo, mas só entrarão nesta residência quando houver uma vaga disponível em um plano compartilhado.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         OutlinedTextField(
                             value = emailDraft,
                             onValueChange = { emailDraft = it },
@@ -559,7 +592,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                                 scope.launch {
                                     try {
                                         val invite = repository.createLinkInvite(household!!.id)
-                                        val shareText = "Você foi convidado para participar da Nossa Casa. Abra o aplicativo e aceite o convite: nossacasa://invite?token=${invite.inviteToken}"
+                                        val shareText = "Você foi convidado para conhecer o Nossa Casa! Baixe o aplicativo e use este código de indicação: ${invite.inviteToken}\nOu abra: nossacasa://invite?token=${invite.inviteToken}\nA entrada na residência depende de vaga disponível no plano."
                                         val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                                             type = "text/plain"
                                             putExtra(android.content.Intent.EXTRA_TEXT, shareText)
@@ -575,15 +608,34 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Criar link de convite") }
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text("Traga mais gente para o Nossa Casa", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                Text("Conheça os planos Casal e Família para compartilhar a organização da casa e liberar vagas para novos integrantes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                Button(onClick = { message = "Casal: R$ 19,90 para até 2 pessoas. Família: R$ 34,90 para até 4 pessoas. Vaga adicional: R$ 4,90. Pagamento único, sem renovação automática. A compra será habilitada em breve." }, modifier = Modifier.fillMaxWidth()) { Text("Ver planos e valores") }
+                            }
+                        }
                         if (invites.isNotEmpty()) {
-                            Text("Convites pendentes", fontWeight = FontWeight.SemiBold)
+                            Text("Convites e indicações", fontWeight = FontWeight.SemiBold)
                             invites.forEach { invite ->
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
-                                        Text(invite.invitedEmail ?: "Link compartilhável")
-                                        Text("Expira: " + invite.expiresAt.take(10), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(invite.invitedEmail ?: if (invite.status == "registered") "Indicação registrada • usuário ${invite.acceptedBy?.take(8) ?: "confirmado"}" else "Link compartilhável")
+                                        Text(if (invite.status == "registered") "Aguardando vaga no plano" else "Expira: " + invite.expiresAt.take(10), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (invite.status == "registered" && isAdmin) {
+                                            TextButton(onClick = {
+                                                scope.launch {
+                                                    try {
+                                                        repository.approveHouseholdReferral(invite.id)
+                                                        members.clear(); members.addAll(repository.loadHouseholdMembers(household!!.id))
+                                                        invites.clear(); invites.addAll(repository.loadHouseholdInvites(household!!.id))
+                                                        message = "Indicação aprovada. Integrante adicionado à residência."
+                                                    } catch (_: Throwable) { message = "Ainda não há vaga disponível neste plano." }
+                                                }
+                                            }) { Text("Adicionar à família") }
+                                        }
                                     }
-                                    TextButton(onClick = {
+                                    if (invite.status == "pending") TextButton(onClick = {
                                         scope.launch {
                                             try {
                                                 repository.revokeInvite(invite.id)
@@ -612,6 +664,8 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
 private fun SettingsScreen(
     themeMode: String,
     onThemeChange: (String) -> Unit,
+    paletteMode: String,
+    onPaletteChange: (String) -> Unit,
     biometricEnabled: Boolean,
     onBiometricChange: (Boolean) -> Unit,
     shortcuts: Set<String>,
@@ -636,10 +690,30 @@ private fun SettingsScreen(
                     Icon(Icons.Default.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(10.dp))
                     Column {
-                        Text("Aparência", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("Escolha como o Nossa Casa será exibido.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Alterar tema", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Escolha a identidade visual do seu aplicativo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+                listOf("feminino" to "Feminino", "masculino" to "Masculino", "neutro" to "Neutro").forEach { (value, label) ->
+                    Row(Modifier.fillMaxWidth().clickable { onPaletteChange(value) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = paletteMode == value, onClick = { onPaletteChange(value) })
+                        Text(label, modifier = Modifier.weight(1f), fontWeight = if (paletteMode == value) FontWeight.SemiBold else FontWeight.Normal)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val swatches = when (value) {
+                                "masculino" -> listOf(Color(0xFF416B8E), Color(0xFF6F9FCA), Color(0xFFDCEAF4))
+                                "neutro" -> listOf(Color(0xFF77736E), Color(0xFFA9A39A), Color(0xFFE7E3DC))
+                                else -> listOf(Color(0xFFAD647B), Color(0xFFE9A5A8), Color(0xFFDDD5EC))
+                            }
+                            swatches.forEach { swatch -> Surface(color = swatch, shape = RoundedCornerShape(50), modifier = Modifier.size(17.dp)) {} }
+                        }
+                    }
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Modo de exibição", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Defina se o aplicativo usa cores claras ou escuras.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 listOf("system" to "Automático", "light" to "Claro", "dark" to "Escuro").forEach { (value, label) ->
                     Row(Modifier.fillMaxWidth().clickable { onThemeChange(value) }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = themeMode == value, onClick = { onThemeChange(value) })
@@ -699,36 +773,88 @@ private fun SettingsScreen(
 @Composable
 private fun HomeScreen(tasks: List<HouseTask>, shortcuts: Set<String>, displayName: String, openTasks: () -> Unit, openShopping: () -> Unit, openAgenda: () -> Unit) {
     val done = completedTaskCount(tasks)
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(if (displayName.isBlank()) "Bom ter você em casa! 👋" else "Bom ter você em casa, " + displayName.trim() + "! 👋", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("Veja o que está acontecendo por aqui.")
+    val progress = if (tasks.isEmpty()) 0f else done.toFloat() / tasks.size.toFloat()
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("SEU CANTINHO", style = MaterialTheme.typography.labelSmall, color = CasaPalette.Rose, fontWeight = FontWeight.Bold)
+                Text(if (displayName.isBlank()) "Bom ter você em casa! 💗" else "Bom ter você em casa, " + displayName.trim() + " 💗", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                Text("Vamos deixar tudo em ordem?", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.Default.Home, contentDescription = null, tint = CasaPalette.Rose, modifier = Modifier.size(42.dp))
+        }
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = Forest)
+            shape = RoundedCornerShape(26.dp),
+            colors = CardDefaults.cardColors(containerColor = CasaPalette.Coral)
         ) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Tarefas da casa", color = Color.White)
-                Text("$done de ${tasks.size} concluídas", color = Color.White,
-                    style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("Cada pequena ação ajuda a casa a funcionar melhor.", color = Color.White)
-                Button(onClick = openTasks) { Text("Ver tarefas") }
+            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("CUIDADO COM A CASA", style = MaterialTheme.typography.labelSmall, color = CasaPalette.Plum, fontWeight = FontWeight.Bold)
+                    Text("Um passo de cada vez ✨", style = MaterialTheme.typography.titleLarge, color = CasaPalette.Plum, fontWeight = FontWeight.Bold)
+                    Text("$done de ${tasks.size} tarefas concluídas", color = CasaPalette.Plum)
+                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = CasaPalette.Plum, trackColor = Color(0xFFFFD8D5))
+                    Text("Cada pequena ação faz diferença.", color = CasaPalette.Plum, style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = openTasks, colors = ButtonDefaults.buttonColors(containerColor = CasaPalette.Plum, contentColor = Color.White)) {
+                        Text("Ver tarefas")
+                    }
+                }
+                Icon(Icons.Default.Favorite, contentDescription = null, tint = Color(0xFFFFF5EC), modifier = Modifier.size(48.dp))
             }
         }
-        Text("Acesso rápido", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        if ("tasks" in shortcuts) QuickCard("✓ Tarefas", "Organizem a rotina da casa.", openTasks)
-        if ("shopping" in shortcuts) QuickCard("🛒 Lista de compras", "Confira o que está faltando em casa.", openShopping)
-        if ("agenda" in shortcuts) QuickCard("📅 Agenda", "Compromissos e lembretes em um só lugar.", openAgenda)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            HomeSummaryCard("Tarefas", tasks.size.toString(), "na sua lista", Icons.Default.CheckCircle, CasaPalette.Peach, Modifier.weight(1f))
+            HomeSummaryCard("Concluídas", done.toString(), "bom trabalho!", Icons.Default.AutoAwesome, CasaPalette.Lavender, Modifier.weight(1f))
+        }
+        Text("Seu dia, do seu jeito", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("Acesso rápido para cuidar de tudo sem complicação.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        if ("tasks" in shortcuts) QuickCard("Tarefas", "Organize pequenas atividades da casa.", "✓", CasaPalette.Peach, openTasks)
+        if ("shopping" in shortcuts) QuickCard("Lista de compras", "Anote o que está faltando.", "🛒", CasaPalette.Sage, openShopping)
+        if ("agenda" in shortcuts) QuickCard("Agenda", "Compromissos e lembretes em um só lugar.", "📅", CasaPalette.Lavender, openAgenda)
         if (shortcuts.isEmpty()) Text("Adicione atalhos em Configurações.")
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFF8E2E0)), shape = RoundedCornerShape(22.dp)) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Favorite, contentDescription = null, tint = CasaPalette.Rose, modifier = Modifier.size(28.dp))
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("Um lar, muitas histórias", color = CasaPalette.Plum, fontWeight = FontWeight.Bold)
+                    Text("Organizar juntos deixa a rotina mais leve.", color = CasaPalette.Plum, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun QuickCard(title: String, subtitle: String, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.padding(16.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+private fun HomeSummaryCard(title: String, value: String, detail: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color, modifier: Modifier = Modifier) {
+    Card(modifier = modifier, shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = color)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Icon(icon, contentDescription = null, tint = CasaPalette.Plum)
+            Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = CasaPalette.Plum)
+            Text(title, fontWeight = FontWeight.SemiBold, color = CasaPalette.Plum)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = CasaPalette.Plum)
+        }
+    }
+}
+
+@Composable
+private fun QuickCard(title: String, subtitle: String, emoji: String, color: Color, onClick: () -> Unit) {
+    Card(
+        Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = color)
+    ) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(emoji, style = MaterialTheme.typography.headlineMedium)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, fontWeight = FontWeight.Bold, color = CasaPalette.Plum)
+                Text(subtitle, color = CasaPalette.Plum, style = MaterialTheme.typography.bodySmall)
+            }
+            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = CasaPalette.Plum)
         }
     }
 }
@@ -805,7 +931,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
                                     message = "Não foi possível remover. Tente novamente."
                                 }
                             }
-                        }) { Icon(Icons.Default.Delete, contentDescription = "Excluir tarefa", tint = Forest) }
+                        }) { Icon(Icons.Default.Delete, contentDescription = "Excluir tarefa", tint = CasaPalette.Rose) }
                     }
                 }
             }
@@ -855,7 +981,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
         items.forEach { item ->
             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.ListAlt, contentDescription = null, tint = Forest)
+                    Icon(Icons.Default.ListAlt, contentDescription = null, tint = CasaPalette.Rose)
                     Text(item.title, Modifier.weight(1f).padding(start = 12.dp))
                     IconButton(onClick = {
                         if (item.id.startsWith("pending-")) {
@@ -871,7 +997,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                                 message = "Não foi possível remover. Tente novamente."
                             }
                         }
-                    }) { Icon(Icons.Default.Delete, contentDescription = "Remover item", tint = Forest) }
+                    }) { Icon(Icons.Default.Delete, contentDescription = "Remover item", tint = CasaPalette.Rose) }
                 }
             }
         }
@@ -923,7 +1049,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
             events.forEach { event ->
                 Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = Forest)
+                        Icon(Icons.Default.CalendarMonth, contentDescription = null, tint = CasaPalette.Rose)
                         Text(event.title, Modifier.weight(1f).padding(start = 12.dp))
                         IconButton(onClick = {
                             if (event.id.startsWith("pending-")) {
@@ -939,7 +1065,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                                     message = "Não foi possível remover o compromisso. Tente novamente."
                                 }
                             }
-                        }) { Icon(Icons.Default.Delete, contentDescription = "Remover compromisso", tint = Forest) }
+                        }) { Icon(Icons.Default.Delete, contentDescription = "Remover compromisso", tint = CasaPalette.Rose) }
                     }
                 }
             }
