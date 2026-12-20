@@ -612,7 +612,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text("Traga mais gente para o Nossa Casa", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                 Text("Conheça os planos Casal e Família para compartilhar a organização da casa e liberar vagas para novos integrantes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                Button(onClick = { message = "Planos Casal e Família: pagamento único, sem renovação automática. A contratação será habilitada na próxima etapa." }, modifier = Modifier.fillMaxWidth()) { Text("Conhecer planos") }
+                                Button(onClick = { message = "Casal: R$ 19,90 para até 2 pessoas. Família: R$ 34,90 para até 4 pessoas. Vaga adicional: R$ 4,90. Pagamento único, sem renovação automática. A compra será habilitada em breve." }, modifier = Modifier.fillMaxWidth()) { Text("Ver planos e valores") }
                             }
                         }
                         if (invites.isNotEmpty()) {
