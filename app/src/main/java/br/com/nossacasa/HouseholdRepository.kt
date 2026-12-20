@@ -169,6 +169,9 @@ internal data class HouseholdInviteDto(
 internal data class InviteAcceptanceResultDto(val result: String)
 
 @Serializable
+internal data class InviteCodeDto(val code: String)
+
+@Serializable
 internal data class HouseholdMemberDto(
     @SerialName("user_id") val userId: String,
     val role: String,
@@ -237,10 +240,30 @@ internal class HouseholdRepository {
         return result.firstOrNull() ?: error("Não foi possível criar o convite.")
     }
 
-    suspend fun sendEmailInvite(householdId: String, email: String): String {
+    suspend fun loadMyInviteCode(): String {
+        return client.postgrest.rpc("get_my_household_invite_code").decodeSingle<InviteCodeDto>().code
+    }
+
+    suspend fun joinHouseholdByInviteCode(code: String): String {
+        return client.postgrest.rpc("join_household_by_invite_code", buildJsonObject {
+            put("invite_code_input", code)
+        }).decodeSingle<InviteAcceptanceResultDto>().result
+    }
+
+    suspend fun sendAppIntroEmail(email: String): String {
+        val response = client.functions.invoke("nossa-casa-app-intro-email", body = buildJsonObject {
+            put("email", email)
+        })
+        val body = response.bodyAsText()
+        if (response.status.value !in 200..299) error(body.ifBlank { "email_provider_not_configured" })
+        return body
+    }
+
+    suspend fun sendEmailInvite(householdId: String, email: String, inviteCode: String): String {
         val response = client.functions.invoke("nossa-casa-household-invite-email", body = buildJsonObject {
             put("household_id", householdId)
             put("email", email)
+            put("invite_code", inviteCode)
         })
         val body = response.bodyAsText()
         if (response.status.value !in 200..299) {

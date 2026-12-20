@@ -475,6 +475,9 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
     val invites = remember { mutableStateListOf<HouseholdInviteDto>() }
     val members = remember { mutableStateListOf<HouseholdMemberDto>() }
     var emailDraft by remember { mutableStateOf("") }
+    var inviteCode by remember { mutableStateOf<String?>(null) }
+    var joinCodeDraft by remember { mutableStateOf("") }
+    var inviteDialogStep by remember { mutableStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -488,6 +491,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
             invites.addAll(repository.loadHouseholdInvites(summary.id))
             members.clear()
             members.addAll(repository.loadHouseholdMembers(summary.id))
+            inviteCode = repository.loadMyInviteCode()
         } catch (_: Throwable) {
             message = "Não foi possível carregar os dados da conta."
         } finally { loading = false }
@@ -502,6 +506,45 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Conta conectada", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(currentEmail.ifBlank { "E-mail não disponível" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Meu código de convite", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Compartilhe este código para que alguém solicite entrada na sua residência.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(inviteCode ?: "Gerando código…", modifier = Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    IconButton(enabled = !inviteCode.isNullOrBlank(), onClick = {
+                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Código Nossa Casa", inviteCode))
+                        message = "Código copiado."
+                    }) { Icon(Icons.Default.ContentCopy, contentDescription = "Copiar código") }
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Entrar em uma família", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                OutlinedTextField(value = joinCodeDraft, onValueChange = { joinCodeDraft = it.uppercase().take(5) }, label = { Text("Código de 5 caracteres") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Button(enabled = !busy && joinCodeDraft.length == 5, onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            val result = repository.joinHouseholdByInviteCode(joinCodeDraft)
+                            message = if (result == "joined") "Você entrou na residência!" else "Solicitação registrada. O responsável poderá adicionar você quando houver vaga."
+                            joinCodeDraft = ""
+                            val refreshed = repository.loadHouseholdSummary()
+                            household = refreshed
+                            members.clear(); members.addAll(repository.loadHouseholdMembers(refreshed.id))
+                        } catch (error: Throwable) {
+                            message = when {
+                                error.message?.contains("member_blocked_requires_owner_email_invite", true) == true -> "Sua entrada foi bloqueada. Peça ao responsável que envie um novo convite por e-mail."
+                                error.message?.contains("invite_code_not_found", true) == true -> "Código não encontrado. Confira os cinco caracteres."
+                                else -> "Não foi possível usar este código. Verifique e tente novamente."
+                            }
+                        } finally { busy = false }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Verificando…" else "Usar código") }
             }
         }
         if (loading) {
@@ -553,7 +596,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                                             message = "Integrante removido da residência."
                                         } catch (_: Throwable) { message = "Não foi possível remover este integrante." }
                                     }
-                                }) { Text("Remover") }
+                                }) { Text("Bloquear e excluir") }
                             }
                         }
                     }
@@ -569,22 +612,9 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                         )
                         Button(
                             enabled = !busy && android.util.Patterns.EMAIL_ADDRESS.matcher(emailDraft.trim()).matches(),
-                            onClick = {
-                                busy = true
-                                scope.launch {
-                                    try {
-                                        repository.sendEmailInvite(household!!.id, emailDraft.trim())
-                                        message = "Convite enviado por e-mail."
-                                        emailDraft = ""
-                                        invites.clear()
-                                        invites.addAll(repository.loadHouseholdInvites(household!!.id))
-                                    } catch (error: Throwable) {
-                                        message = inviteFailureMessage(error, household?.planCode ?: "individual")
-                                    } finally { busy = false }
-                                }
-                            },
+                            onClick = { inviteDialogStep = 1 },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (busy) "Enviando…" else "Convidar por e-mail") }
+                        ) { Text("Convidar por e-mail") }
                         OutlinedButton(
                             enabled = !busy,
                             onClick = {
@@ -650,6 +680,54 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                     }
                 }
             }
+        }
+        if (inviteDialogStep == 1) {
+            AlertDialog(
+                onDismissRequest = { if (!busy) inviteDialogStep = 0 },
+                title = { Text("Essa pessoa terá acesso à sua família?") },
+                text = { Text("Escolha se o e-mail será apenas um convite para conhecer o aplicativo ou se dará acesso à sua residência.") },
+                confirmButton = { TextButton(enabled = !busy, onClick = {
+                    inviteDialogStep = 0
+                    busy = true
+                    scope.launch {
+                        try {
+                            repository.sendAppIntroEmail(emailDraft.trim())
+                            emailDraft = ""
+                            message = "Pronto, seu convite foi enviado!"
+                            delay(5000)
+                            if (message == "Pronto, seu convite foi enviado!") message = null
+                        } catch (_: Throwable) {
+                            message = "Não foi possível enviar o convite de apresentação. O serviço de e-mail precisa estar configurado."
+                        } finally { busy = false }
+                    }
+                }) { Text("Não") } },
+                dismissButton = { TextButton(enabled = !busy, onClick = { inviteDialogStep = 2 }) { Text("Sim") } }
+            )
+        }
+        if (inviteDialogStep == 2) {
+            AlertDialog(
+                onDismissRequest = { if (!busy) inviteDialogStep = 1 },
+                title = { Text("Tem certeza?") },
+                text = { Text("Este convite permitirá que a pessoa solicite entrada na sua família usando o código de convite.") },
+                confirmButton = { TextButton(enabled = !busy, onClick = {
+                    inviteDialogStep = 0
+                    busy = true
+                    scope.launch {
+                        try {
+                            repository.sendEmailInvite(household!!.id, emailDraft.trim(), inviteCode.orEmpty())
+                            emailDraft = ""
+                            invites.clear()
+                            invites.addAll(repository.loadHouseholdInvites(household!!.id))
+                            message = "Pronto, seu convite foi enviado!"
+                            delay(5000)
+                            if (message == "Pronto, seu convite foi enviado!") message = null
+                        } catch (error: Throwable) {
+                            message = inviteFailureMessage(error, household?.planCode ?: "individual")
+                        } finally { busy = false }
+                    }
+                }) { Text("Sim") } },
+                dismissButton = { TextButton(enabled = !busy, onClick = { inviteDialogStep = 1 }) { Text("Não") } }
+            )
         }
         if (message != null) Text(message!!, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
