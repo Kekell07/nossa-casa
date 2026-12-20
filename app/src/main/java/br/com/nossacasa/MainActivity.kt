@@ -268,17 +268,20 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
     val homePrefs = remember { context.getSharedPreferences("nossa_casa_names", Context.MODE_PRIVATE) }
     var homeDisplayName by remember { mutableStateOf(homePrefs.getString("name_$pendingOwnerId", "") ?: "") }
     var householdPlan by remember { mutableStateOf("individual") }
-    LaunchedEffect(pendingOwnerId) {
+    LaunchedEffect(pendingOwnerId, pendingInviteToken) {
         homeDisplayName = homePrefs.getString("name_$pendingOwnerId", "") ?: ""
-        runCatching { householdPlan = repository.loadHouseholdSummary().planCode }
+        if (pendingInviteToken.isNullOrBlank()) {
+            runCatching { householdPlan = repository.loadHouseholdSummary().planCode }
+        }
     }
 
     LaunchedEffect(pendingInviteToken) {
         val token = pendingInviteToken
         if (!token.isNullOrBlank()) {
             try {
-                repository.acceptInvite(token)
-                Toast.makeText(context, "Convite aceito. Bem-vindo à residência!", Toast.LENGTH_LONG).show()
+                val acceptance = repository.acceptInvite(token)
+                val notice = if (acceptance == "joined") "Convite aceito. Você já faz parte da residência!" else "Cadastro confirmado! Sua indicação foi registrada. Você poderá entrar na residência quando houver uma vaga no plano."
+                Toast.makeText(context, notice, Toast.LENGTH_LONG).show()
                 onInviteAccepted()
             } catch (_: Throwable) {
                 Toast.makeText(context, "Não foi possível aceitar o convite. Verifique se ele ainda está válido e pertence a este e-mail.", Toast.LENGTH_LONG).show()
@@ -619,8 +622,20 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                             invites.forEach { invite ->
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
-                                        Text(invite.invitedEmail ?: "Link compartilhável")
-                                        Text("Expira: " + invite.expiresAt.take(10), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(invite.invitedEmail ?: if (invite.status == "registered") "Indicação registrada • usuário ${invite.acceptedBy?.take(8) ?: "confirmado"}" else "Link compartilhável")
+                                        Text(if (invite.status == "registered") "Aguardando vaga no plano" else "Expira: " + invite.expiresAt.take(10), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (invite.status == "registered" && isAdmin) {
+                                            TextButton(onClick = {
+                                                scope.launch {
+                                                    try {
+                                                        repository.approveHouseholdReferral(invite.id)
+                                                        members.clear(); members.addAll(repository.loadHouseholdMembers(household!!.id))
+                                                        invites.clear(); invites.addAll(repository.loadHouseholdInvites(household!!.id))
+                                                        message = "Indicação aprovada. Integrante adicionado à residência."
+                                                    } catch (_: Throwable) { message = "Ainda não há vaga disponível neste plano." }
+                                                }
+                                            }) { Text("Adicionar à família") }
+                                        }
                                     }
                                     TextButton(onClick = {
                                         scope.launch {
