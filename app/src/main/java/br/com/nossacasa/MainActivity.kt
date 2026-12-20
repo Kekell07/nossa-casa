@@ -35,8 +35,16 @@ import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val Rose = Color(0xFF9B6675)
-private val Nude = Color(0xFFFAF5F2)
+internal object CasaPalette {
+    val Rose = Color(0xFFAD647B)
+    val Nude = Color(0xFFFFF4F0)
+    val Coral = Color(0xFFE9A5A8)
+    val Peach = Color(0xFFF6D9C9)
+    val Lavender = Color(0xFFDDD5EC)
+    val Sage = Color(0xFFDCE9DD)
+    val Plum = Color(0xFF49313E)
+    val Muted = Color(0xFF806C76)
+}
 
 class MainActivity : FragmentActivity() {
     private var biometricUnlocked by mutableStateOf(false)
@@ -92,7 +100,7 @@ class MainActivity : FragmentActivity() {
                 WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = !darkTheme
                 WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightNavigationBars = !darkTheme
             }
-            MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(primary = Color(0xFFE0B7C2), onPrimary = Color(0xFF3A2029), secondary = Color(0xFFD7B9AE), onSecondary = Color(0xFF392A27), tertiary = Color(0xFFC9A6B2), background = Color(0xFF1D171A), surface = Color(0xFF292125), surfaceVariant = Color(0xFF403039), onSurface = Color(0xFFF5EDF0), onSurfaceVariant = Color(0xFFD3C2C9), onBackground = Color(0xFFF5EDF0), outline = Color(0xFF927985)) else lightColorScheme(primary = Rose, onPrimary = Color.White, secondary = Color(0xFFB98791), onSecondary = Color(0xFF2F2024), tertiary = Color(0xFF9B7B70), background = Nude, surface = Color(0xFFFFFCFA), surfaceVariant = Color(0xFFF0E3E2), onSurface = Color(0xFF30262A), onSurfaceVariant = Color(0xFF716168), onBackground = Color(0xFF30262A), outline = Color(0xFFD7C5C7))) {
+            MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(primary = Color(0xFFF0C3CE), onPrimary = Color(0xFF49313E), secondary = Color(0xFFF2C7B7), onSecondary = Color(0xFF49313E), tertiary = Color(0xFFD8C8EB), background = Color(0xFF241B22), surface = Color(0xFF33252F), surfaceVariant = Color(0xFF49313E), onSurface = Color(0xFFFFF3F5), onSurfaceVariant = Color(0xFFE4CBD4), onBackground = Color(0xFFF5EDF0), outline = Color(0xFFAC8997)) else lightColorScheme(primary = Rose, onPrimary = Color.White, secondary = Color(0xFFE09A9F), onSecondary = Color(0xFF49313E), tertiary = Color(0xFFB78A78), background = Nude, surface = Color(0xFFFFFBF9), surfaceVariant = Color(0xFFF8E2E0), onSurface = Color(0xFF49313E), onSurfaceVariant = Color(0xFF806C76), onBackground = Color(0xFF30262A), outline = Color(0xFFE7C9CD))) {
                 AuthGate(recoveryMode = recoveryMode, onRecoveryFinished = { recoveryMode = false }, sessionRefreshKey = authRefreshKey) { signOut ->
                     val prefs = getSharedPreferences("nossa_casa_auth", MODE_PRIVATE)
                     val biometricEnabled = prefs.getBoolean("biometric_enabled", false)
@@ -699,36 +707,88 @@ private fun SettingsScreen(
 @Composable
 private fun HomeScreen(tasks: List<HouseTask>, shortcuts: Set<String>, displayName: String, openTasks: () -> Unit, openShopping: () -> Unit, openAgenda: () -> Unit) {
     val done = completedTaskCount(tasks)
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(if (displayName.isBlank()) "Bom ter você em casa! 👋" else "Bom ter você em casa, " + displayName.trim() + "! 👋", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("Veja o que está acontecendo por aqui.")
+    val progress = if (tasks.isEmpty()) 0f else done.toFloat() / tasks.size.toFloat()
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("SEU CANTINHO", style = MaterialTheme.typography.labelSmall, color = CasaPalette.Rose, fontWeight = FontWeight.Bold)
+                Text(if (displayName.isBlank()) "Bom ter você em casa! 💗" else "Bom ter você em casa, " + displayName.trim() + " 💗", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                Text("Vamos deixar tudo em ordem?", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.Default.Home, contentDescription = null, tint = CasaPalette.Rose, modifier = Modifier.size(42.dp))
+        }
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = Forest)
+            shape = RoundedCornerShape(26.dp),
+            colors = CardDefaults.cardColors(containerColor = CasaPalette.Coral)
         ) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Tarefas da casa", color = Color.White)
-                Text("$done de ${tasks.size} concluídas", color = Color.White,
-                    style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("Cada pequena ação ajuda a casa a funcionar melhor.", color = Color.White)
-                Button(onClick = openTasks) { Text("Ver tarefas") }
+            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("CUIDADO COM A CASA", style = MaterialTheme.typography.labelSmall, color = CasaPalette.Plum, fontWeight = FontWeight.Bold)
+                    Text("Um passo de cada vez ✨", style = MaterialTheme.typography.titleLarge, color = CasaPalette.Plum, fontWeight = FontWeight.Bold)
+                    Text("$done de ${tasks.size} tarefas concluídas", color = CasaPalette.Plum)
+                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = CasaPalette.Plum, trackColor = Color(0xFFFFD8D5))
+                    Text("Cada pequena ação faz diferença.", color = CasaPalette.Plum, style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = openTasks, colors = ButtonDefaults.buttonColors(containerColor = CasaPalette.Plum, contentColor = Color.White)) {
+                        Text("Ver tarefas")
+                    }
+                }
+                Icon(Icons.Default.Favorite, contentDescription = null, tint = Color(0xFFFFF5EC), modifier = Modifier.size(48.dp))
             }
         }
-        Text("Acesso rápido", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        if ("tasks" in shortcuts) QuickCard("✓ Tarefas", "Organizem a rotina da casa.", openTasks)
-        if ("shopping" in shortcuts) QuickCard("🛒 Lista de compras", "Confira o que está faltando em casa.", openShopping)
-        if ("agenda" in shortcuts) QuickCard("📅 Agenda", "Compromissos e lembretes em um só lugar.", openAgenda)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            HomeSummaryCard("Tarefas", tasks.size.toString(), "na sua lista", Icons.Default.CheckCircle, CasaPalette.Peach, Modifier.weight(1f))
+            HomeSummaryCard("Concluídas", done.toString(), "bom trabalho!", Icons.Default.AutoAwesome, CasaPalette.Lavender, Modifier.weight(1f))
+        }
+        Text("Seu dia, do seu jeito", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("Acesso rápido para cuidar de tudo sem complicação.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        if ("tasks" in shortcuts) QuickCard("Tarefas", "Organize pequenas atividades da casa.", "✓", CasaPalette.Peach, openTasks)
+        if ("shopping" in shortcuts) QuickCard("Lista de compras", "Anote o que está faltando.", "🛒", CasaPalette.Sage, openShopping)
+        if ("agenda" in shortcuts) QuickCard("Agenda", "Compromissos e lembretes em um só lugar.", "📅", CasaPalette.Lavender, openAgenda)
         if (shortcuts.isEmpty()) Text("Adicione atalhos em Configurações.")
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFF8E2E0)), shape = RoundedCornerShape(22.dp)) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Favorite, contentDescription = null, tint = CasaPalette.Rose, modifier = Modifier.size(28.dp))
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("Um lar, muitas histórias", color = CasaPalette.Plum, fontWeight = FontWeight.Bold)
+                    Text("Organizar juntos deixa a rotina mais leve.", color = CasaPalette.Plum, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun QuickCard(title: String, subtitle: String, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-        Column(Modifier.padding(16.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+private fun HomeSummaryCard(title: String, value: String, detail: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color, modifier: Modifier = Modifier) {
+    Card(modifier = modifier, shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = color)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Icon(icon, contentDescription = null, tint = CasaPalette.Plum)
+            Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = CasaPalette.Plum)
+            Text(title, fontWeight = FontWeight.SemiBold, color = CasaPalette.Plum)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = CasaPalette.Plum)
+        }
+    }
+}
+
+@Composable
+private fun QuickCard(title: String, subtitle: String, emoji: String, color: Color, onClick: () -> Unit) {
+    Card(
+        Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = color)
+    ) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(emoji, style = MaterialTheme.typography.headlineMedium)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, fontWeight = FontWeight.Bold, color = CasaPalette.Plum)
+                Text(subtitle, color = CasaPalette.Plum, style = MaterialTheme.typography.bodySmall)
+            }
+            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = CasaPalette.Plum)
         }
     }
 }
