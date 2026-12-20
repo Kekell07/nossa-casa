@@ -26,7 +26,7 @@ begin
   for i in 1..20 loop
     candidate:='';
     for j in 1..5 loop
-      candidate:=candidate||substr(alphabet,(get_byte(gen_random_bytes(1),0)%length(alphabet))+1,1);
+      candidate:=candidate||substr(alphabet,(floor(random()*length(alphabet))::integer)+1,1);
     end loop;
     begin
       update public.profiles set invite_code=candidate,updated_at=now()
