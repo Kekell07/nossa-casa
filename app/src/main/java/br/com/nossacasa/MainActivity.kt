@@ -477,7 +477,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
     var emailDraft by remember { mutableStateOf("") }
     var inviteCode by remember { mutableStateOf<String?>(null) }
     var joinCodeDraft by remember { mutableStateOf("") }
-    var inviteDialogStep by remember { mutableIntStateOf(0) }
+    var inviteDialogStep by remember { mutableStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
