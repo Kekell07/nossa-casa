@@ -680,9 +680,14 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Integrante adicional", fontWeight = FontWeight.SemiBold)
-                    Text("R$ 4,90 por pessoa, pagamento único. Sem renovação automática.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Cada vaga adicional amplia o limite de integrantes da residência.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = { purchaseTarget = "Integrante adicional" }, modifier = Modifier.align(Alignment.End)) { Text("Comprar +1 integrante") }
+                    if (household!!.planCode == "individual") {
+                        Text("A vaga adicional está disponível para os planos Casal e Família.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = { purchaseTarget = "Casal" }, modifier = Modifier.align(Alignment.End)) { Text("Ver planos compartilhados") }
+                    } else {
+                        Text("R$ 4,90 por pessoa, pagamento único. Sem renovação automática.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Cada vaga adicional amplia o limite de integrantes da residência.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = { purchaseTarget = "Integrante adicional" }, modifier = Modifier.align(Alignment.End)) { Text("Comprar +1 integrante") }
+                    }
                 }
             }
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
