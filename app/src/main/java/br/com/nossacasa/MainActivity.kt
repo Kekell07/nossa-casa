@@ -654,7 +654,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email)
                         )
                         Button(
-                            enabled = !busy && android.util.PatternS.EMAIL_ADDRESS.matcher(emailDraft.trim()).matches(),
+                            enabled = !busy && android.util.Patterns.EMAIL_ADDRESS.matcher(emailDraft.trim()).matches(),
                             onClick = {
                                 busy = true
                                 scope.launch {
