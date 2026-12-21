@@ -477,6 +477,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
     var emailDraft by remember { mutableStateOf("") }
     var inviteCode by remember { mutableStateOf<String?>(null) }
     var joinCodeDraft by remember { mutableStateOf("") }
+    var joinCodeMessage by remember { mutableStateOf<String?>(null) }
     var inviteDialogStep by remember { mutableStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
@@ -525,19 +526,23 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Entrar em uma família", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                OutlinedTextField(value = joinCodeDraft, onValueChange = { joinCodeDraft = it.uppercase().take(5) }, label = { Text("Código de 5 caracteres") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = joinCodeDraft, onValueChange = { joinCodeDraft = it.uppercase().take(5); joinCodeMessage = null }, label = { Text("Código de 5 caracteres") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (joinCodeMessage != null) {
+                    Text(joinCodeMessage!!, color = if (joinCodeMessage!!.contains("entrou") || joinCodeMessage!!.contains("Solicitação registrada")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
                 Button(enabled = !busy && joinCodeDraft.length == 5, onClick = {
                     busy = true
+                    joinCodeMessage = null
                     scope.launch {
                         try {
                             val result = repository.joinHouseholdByInviteCode(joinCodeDraft)
-                            message = if (result == "joined") "Você entrou na residência!" else "Solicitação registrada. O responsável poderá adicionar você quando houver vaga."
+                            joinCodeMessage = if (result == "joined") "Você entrou na residência!" else "Solicitação registrada. O responsável poderá adicionar você quando houver vaga."
                             joinCodeDraft = ""
                             val refreshed = repository.loadHouseholdSummary()
                             household = refreshed
                             members.clear(); members.addAll(repository.loadHouseholdMembers(refreshed.id))
                         } catch (error: Throwable) {
-                            message = when {
+                            joinCodeMessage = when {
                                 error.message?.contains("member_blocked_requires_owner_email_invite", true) == true -> "Sua entrada foi bloqueada. Peça ao responsável que envie um novo convite por e-mail."
                                 error.message?.contains("invite_code_not_found", true) == true -> "Código não encontrado. Confira os cinco caracteres."
                                 else -> "Não foi possível usar este código. Verifique e tente novamente."
@@ -558,13 +563,38 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                 Triple("Casal", "R$ 19,90 • pagamento único • até 2 pessoas", household!!.planCode == "casal"),
                 Triple("Família", "R$ 34,90 • pagamento único • até 4 pessoas", household!!.planCode == "familia")
             ).forEach { (name, details, isCurrent) ->
+                val premium = name != "Individual"
+                val benefits = when (name) {
+                    "Individual" -> listOf(
+                        "1 modelo de divisão: cada pessoa assume contas específicas",
+                        "Organização de tarefas, compras, agenda e rotina",
+                        "Acesso individual ao aplicativo"
+                    )
+                    "Casal" -> listOf(
+                        "Todos os 5 modelos de divisão de contas",
+                        "Compartilhamento da organização da casa",
+                        "Até 2 pessoas na residência"
+                    )
+                    else -> listOf(
+                        "Todos os 5 modelos de divisão de contas",
+                        "Compartilhamento da organização da casa",
+                        "Até 4 pessoas na residência"
+                    )
+                }
                 Card(colors = CardDefaults.cardColors(containerColor = planCardColor), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                            if (premium) {
+                                Icon(Icons.Default.WorkspacePremium, contentDescription = "Plano Premium", tint = Color(0xFFC69A35), modifier = Modifier.size(23.dp))
+                                Spacer(Modifier.width(6.dp))
+                            }
                             if (isCurrent) Text("Plano atual", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         }
                         Text(details, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                        benefits.forEach { benefit ->
+                            Text("•  $benefit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         if (name == "Individual") Text("Com anúncios", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
