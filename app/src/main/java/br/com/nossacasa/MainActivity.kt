@@ -1024,7 +1024,7 @@ private fun HomeScreen(tasks: List<HouseTask>, shortcuts: Set<String>, displayNa
                     Text("$done de ${tasks.size} tarefas concluídas", color = MaterialTheme.colorScheme.onSurface)
                     LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurface, trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
                     Text("Cada pequena ação faz diferença.", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodySmall)
-                    Button(onClick = openTasks, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface, contentColor = Color.White)) {
+                    Button(onClick = openTasks, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)) {
                         Text("Ver tarefas")
                     }
                 }
@@ -1141,7 +1141,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
                                 }
                             }
                         })
-                        Text(task.title, Modifier.weight(1f), color = if (task.done) Color.Gray else MaterialTheme.colorScheme.onSurface)
+                        Text(task.title, Modifier.weight(1f), color = if (task.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
                         IconButton(onClick = {
                             val remoteId = task.remoteId ?: return@IconButton
                             if (remoteId.startsWith("pending-")) {
@@ -1270,7 +1270,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
         if (message != null) Text(message!!, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(12.dp))
         if (events.isEmpty()) {
-            Text("Nenhum compromisso cadastrado.", color = Color.Gray)
+            Text("Nenhum compromisso cadastrado.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             events.forEach { event ->
                 Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
