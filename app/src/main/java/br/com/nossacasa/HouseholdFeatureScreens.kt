@@ -178,7 +178,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(expense.title, fontWeight = FontWeight.SemiBold)
-                        Text(expense.category + " • " + expense.expenseDate, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                        Text(expense.category + " • " + expense.expenseDate, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(formatMoney(expense.amountMinor), fontWeight = FontWeight.Bold)
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -277,7 +277,7 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(habit.title, fontWeight = FontWeight.SemiBold)
-                        Text(when (habit.frequency) { "weekly" -> "Semanal"; "monthly" -> "Mensal"; else -> "Diário" }, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                        Text(when (habit.frequency) { "weekly" -> "Semanal"; "monthly" -> "Mensal"; else -> "Diário" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = { editingHabitId = habit.id; title = habit.title; frequency = habit.frequency }) { Icon(Icons.Default.Edit, contentDescription = "Editar rotina") }
                     IconButton(onClick = {
