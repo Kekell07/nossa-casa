@@ -721,16 +721,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                         )
                         Button(
                             enabled = !busy && android.util.Patterns.EMAIL_ADDRESS.matcher(emailDraft.trim()).matches(),
-                            onClick = {
-                                busy = true
-                                scope.launch {
-                                    try {
-                                        val capacity = repository.loadHouseholdCapacity(household!!.id)
-                                        if (capacity.availableSeats <= 0) showSeatPurchaseDialog = true else inviteDialogStep = 1
-                                    } catch (_: Throwable) { message = "Não foi possível verificar as vagas. Tente novamente." }
-                                    finally { busy = false }
-                                }
-                            },
+                            onClick = { inviteDialogStep = 1 },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Convidar por e-mail") }
                         OutlinedButton(
@@ -856,8 +847,19 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
             AlertDialog(
                 onDismissRequest = { showSeatPurchaseDialog = false },
                 title = { Text("Limite de integrantes atingido") },
-                text = { Text("O plano ${household?.planCode ?: ""} já está com todas as vagas ocupadas. Para convidar mais uma pessoa, adicione 1 integrante por R$ 4,90, em pagamento único.") },
-                confirmButton = { TextButton(onClick = { showSeatPurchaseDialog = false; purchaseTarget = "Integrante adicional" }) { Text("Continuar para compra") } },
+                text = {
+                    if (household?.planCode == "individual") {
+                        Text("O plano Gratuito é individual. Para compartilhar a residência, escolha o plano Casal ou Família.")
+                    } else {
+                        Text("Todas as vagas do plano ${household?.planCode ?: ""} estão ocupadas. Para convidar mais uma pessoa, adicione 1 integrante por R$ 4,90, em pagamento único.")
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showSeatPurchaseDialog = false
+                        purchaseTarget = if (household?.planCode == "individual") "Casal" else "Integrante adicional"
+                    }) { Text(if (household?.planCode == "individual") "Ver planos" else "Continuar para compra") }
+                },
                 dismissButton = { TextButton(onClick = { showSeatPurchaseDialog = false }) { Text("Agora não") } }
             )
         }
@@ -1298,7 +1300,8 @@ private fun inviteFailureMessage(error: Throwable, planCode: String): String {
     val planLimit = when (planCode) { "casal" -> "2 pessoas"; "familia" -> "4 pessoas"; else -> "1 pessoa" }
     return when {
         "household_capacity_reached" in detail || "capacity" in detail ->
-            "Todas as vagas do plano (" + planLimit + ") estão ocupadas. Para adicionar outra pessoa, compre +1 integrante por R$ 4,90."
+            if (planCode == "individual") "O plano Gratuito permite 1 pessoa. Escolha Casal ou Família para compartilhar a residência."
+            else "Todas as vagas do plano (" + planLimit + ") estão ocupadas. Para adicionar outra pessoa, compre +1 integrante por R$ 4,90."
         "admin_required" in detail || "not allowed" in detail ->
             "Somente o administrador da residência pode enviar convites."
         "pending_invite_exists" in detail ->
