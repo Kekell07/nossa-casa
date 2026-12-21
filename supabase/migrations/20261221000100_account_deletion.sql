@@ -1,17 +1,19 @@
 -- Account deletion for Nossa Casa only. Other products sharing this Supabase project are untouched.
-create or replace function private.delete_nossa_casa_user_data(p_user_id uuid)
+create or replace function public.delete_my_nossa_casa_data()
 returns void
 language plpgsql
 security definer
-set search_path = public, private
+set search_path = public, private, auth
 as $$
 declare
+  p_user_id uuid;
   owned record;
   successor uuid;
   has_financial_history boolean;
   deleted_owner constant uuid := '00000000-0000-0000-0000-000000000000';
 begin
-  if p_user_id is null then raise exception 'user_id_required'; end if;
+  p_user_id := auth.uid();
+  if p_user_id is null then raise exception 'authentication_required'; end if;
 
   for owned in select id from public.households where owner_user_id = p_user_id loop
     successor := null;
@@ -40,6 +42,7 @@ begin
         delete from public.household_budgets where household_id = owned.id;
         delete from public.household_invites where household_id = owned.id;
         delete from public.household_member_blocks where household_id = owned.id;
+        delete from public.household_members where household_id = owned.id;
         update public.households set owner_user_id = deleted_owner, name = 'Residência encerrada',
           plan_code = 'individual', updated_at = now() where id = owned.id;
       else
@@ -68,5 +71,5 @@ begin
 end;
 $$;
 
-revoke all on function private.delete_nossa_casa_user_data(uuid) from public, anon, authenticated;
-grant execute on function private.delete_nossa_casa_user_data(uuid) to service_role;
+revoke all on function public.delete_my_nossa_casa_data() from public, anon;
+grant execute on function public.delete_my_nossa_casa_data() to authenticated;
