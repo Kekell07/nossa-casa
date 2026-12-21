@@ -250,6 +250,15 @@ internal class HouseholdRepository {
         }).decodeSingle<InviteAcceptanceResultDto>().result
     }
 
+    suspend fun deleteMyAccount(): String {
+        val response = client.functions.invoke("nossa-casa-account-delete", body = buildJsonObject {})
+        val body = response.bodyAsText()
+        if (response.status.value !in 200..299) {
+            error(body.ifBlank { "Não foi possível excluir a conta. Tente novamente ou procure o suporte." })
+        }
+        return body
+    }
+
     suspend fun sendAppIntroEmail(email: String): String {
         val response = client.functions.invoke("nossa-casa-app-intro-email", body = buildJsonObject {
             put("email", email)
