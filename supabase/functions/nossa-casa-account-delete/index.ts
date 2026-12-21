@@ -35,9 +35,7 @@ Deno.serve(async (req: Request) => {
     return Response.json({ error: "invalid_session" }, { status: 401, headers: cors });
   }
 
-  const { error: cleanupError } = await adminClient.rpc("delete_nossa_casa_user_data", {
-    p_user_id: user.id,
-  });
+  const { error: cleanupError } = await userClient.rpc("delete_my_nossa_casa_data");
   if (cleanupError) {
     console.error("Nossa Casa account cleanup failed", cleanupError);
     return Response.json({ error: "account_cleanup_failed", message: "Não foi possível preparar a exclusão. Nenhuma conta foi removida." }, { status: 500, headers: cors });
