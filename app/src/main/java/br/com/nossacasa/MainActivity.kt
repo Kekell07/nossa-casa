@@ -481,6 +481,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var showDeleteAccountDialog by remember { mutableStateOf(false) }
     val isAdmin = household?.ownerUserId == currentUserId
 
     LaunchedEffect(Unit) {
@@ -730,6 +731,52 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
             )
         }
         if (message != null) Text(message!!, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Privacidade e dados", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Você pode solicitar a exclusão definitiva da sua conta e dos dados pessoais do Nossa Casa. Informações compartilhadas podem permanecer para os demais integrantes da residência, e registros financeiros mínimos podem ser mantidos quando a lei exigir.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(
+                    enabled = !busy,
+                    onClick = { showDeleteAccountDialog = true },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Icon(Icons.Default.DeleteForever, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Excluir minha conta")
+                }
+            }
+        }
+        if (showDeleteAccountDialog) {
+            AlertDialog(
+                onDismissRequest = { if (!busy) showDeleteAccountDialog = false },
+                title = { Text("Excluir sua conta definitivamente?") },
+                text = { Text("Essa ação remove seu acesso ao Nossa Casa e não pode ser desfeita. Se você administra uma residência compartilhada, a administração será transferida a outro integrante ativo. Dados compartilhados podem continuar disponíveis aos demais integrantes.") },
+                confirmButton = {
+                    TextButton(
+                        enabled = !busy,
+                        onClick = {
+                            showDeleteAccountDialog = false
+                            busy = true
+                            scope.launch {
+                                try {
+                                    repository.deleteMyAccount()
+                                    Toast.makeText(context, "Conta excluída.", Toast.LENGTH_LONG).show()
+                                    onSignOut()
+                                } catch (_: Throwable) {
+                                    message = "Não foi possível excluir a conta. Tente novamente ou procure o suporte."
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    ) { Text(if (busy) "Excluindo…" else "Excluir definitivamente") }
+                },
+                dismissButton = {
+                    TextButton(enabled = !busy, onClick = { showDeleteAccountDialog = false }) { Text("Cancelar") }
+                }
+            )
+        }
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Logout, contentDescription = null)
             Spacer(Modifier.width(8.dp))
