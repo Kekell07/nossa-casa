@@ -178,6 +178,32 @@ internal data class HouseholdMemberDto(
     val status: String
 )
 
+
+@Serializable
+internal data class ChatMessageDto(
+    val id: String,
+    @SerialName("household_id") val householdId: String,
+    @SerialName("sender_id") val senderId: String,
+    val body: String,
+    @SerialName("created_at") val createdAt: String
+)
+
+@Serializable
+internal data class ChatMessageInsertDto(
+    @SerialName("household_id") val householdId: String,
+    @SerialName("sender_id") val senderId: String,
+    val body: String
+)
+
+@Serializable
+internal data class HouseholdCapacityDto(
+    @SerialName("plan_code") val planCode: String,
+    @SerialName("base_seats") val baseSeats: Int,
+    @SerialName("extra_seats") val extraSeats: Int,
+    @SerialName("occupied_seats") val occupiedSeats: Int,
+    @SerialName("available_seats") val availableSeats: Int
+)
+
 internal class HouseholdRepository {
     private val client get() = SupabaseProvider.client
 
@@ -288,6 +314,30 @@ internal class HouseholdRepository {
         client.postgrest.rpc("approve_household_referral", buildJsonObject {
             put("target_invite", inviteId)
         })
+    }
+
+
+    suspend fun loadHouseholdCapacity(householdId: String): HouseholdCapacityDto {
+        return client.postgrest.rpc("get_household_capacity", buildJsonObject {
+            put("target_household", householdId)
+        }).decodeList<HouseholdCapacityDto>().firstOrNull()
+            ?: error("Não foi possível consultar as vagas da residência.")
+    }
+
+    suspend fun loadChatMessages(): List<ChatMessageDto> {
+        val (householdId, _) = householdContext()
+        return client.postgrest["household_messages"].select {
+            filter { eq("household_id", householdId) }
+        }.decodeList<ChatMessageDto>().sortedBy { it.createdAt }
+    }
+
+    suspend fun sendChatMessage(body: String) {
+        val cleanBody = body.trim()
+        require(cleanBody.isNotEmpty() && cleanBody.length <= 1000) { "A mensagem deve ter entre 1 e 1000 caracteres." }
+        val (householdId, userId) = householdContext()
+        client.postgrest["household_messages"].insert(
+            ChatMessageInsertDto(householdId = householdId, senderId = userId, body = cleanBody)
+        )
     }
 
     suspend fun loadExpenses(): List<ExpenseDto> {
