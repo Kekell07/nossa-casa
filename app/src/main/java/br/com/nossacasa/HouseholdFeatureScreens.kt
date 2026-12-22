@@ -117,28 +117,119 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 }
             }
         }
-        Text("Modelo de divisão", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Cada pessoa assume contas específicas", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                Text("Modelo gratuito • Individual", color = MaterialTheme.colorScheme.onPrimaryContainer)
-                Text("Cada morador fica responsável pelas despesas que foram combinadas para ele.", color = MaterialTheme.colorScheme.onPrimaryContainer)
-                Text(if (financeModel == "assigned_bills") "Modelo atualmente selecionado" else "Modelo gratuito disponível", color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.labelMedium)
-                Button(enabled = financeModel != "assigned_bills", onClick = {
-                    scope.launch {
-                        try { repository.saveFinanceModel("assigned_bills"); financeModel = "assigned_bills"; message = "Modelo gratuito selecionado." }
-                        catch (error: Throwable) { message = error.message ?: "Não foi possível alterar o modelo." }
-                    }
-                }) { Text("Usar este modelo") }
-            }
+        var financePlan by remember { mutableStateOf("individual") }
+        var financeSection by remember { mutableStateOf("models") }
+        var selectedExpenseId by remember { mutableStateOf("") }
+        var allocationInputs by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+        val premiumFinance = financePlan.lowercase() in setOf("casal", "familia")
+        LaunchedEffect(Unit) { runCatching { financePlan = repository.loadHouseholdSummary().planCode.lowercase() } }
+        Text("Organização financeira", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = financeSection == "models", onClick = { financeSection = "models" }, label = { Text("Modelos") })
+            FilterChip(selected = financeSection == "allocations", onClick = { financeSection = "allocations" }, label = { Text("Divisão das contas") })
         }
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Modelos de divisão Casal e Família", fontWeight = FontWeight.Bold)
-                Text("Os planos compartilhados liberam os cinco modelos. Os quatro modelos adicionais e seus cards dependem da recuperação dos nomes e regras originais já definidos, para não apresentar opções incorretas.")
+        if (financeSection == "models") {
+            Text("Escolha como a residência vai organizar as despesas.", style = MaterialTheme.typography.bodyMedium)
+            val models = listOf(
+                Triple("assigned_bills", "Contas separadas", "Cada pessoa assume contas específicas. Modelo gratuito para uso individual."),
+                Triple("joint_pool", "Caixa conjunto", "Todos juntam o valor disponível, pagam as despesas da casa e dividem o saldo restante."),
+                Triple("equal_split", "Divisão igual", "O valor das despesas é repartido igualmente entre os integrantes."),
+                Triple("proportional_split", "Divisão proporcional", "Cada integrante contribui conforme o valor que disponibiliza para a casa."),
+                Triple("custom_split", "Divisão personalizada", "Os integrantes definem valores ou percentuais próprios para cada despesa.")
+            )
+            models.forEach { item ->
+                val selected = financeModel == item.first
+                val locked = item.first != "assigned_bills" && !premiumFinance
+                Card(colors = CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(item.second, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                            if (selected) Text("Selecionado", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                            else if (locked) Text("Premium", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelMedium)
+                        }
+                        Text(item.third, style = MaterialTheme.typography.bodySmall)
+                        Button(enabled = !locked && !selected, onClick = {
+                            scope.launch {
+                                try {
+                                    repository.saveFinanceModel(item.first)
+                                    financeModel = item.first
+                                    message = "Modelo " + item.second + " selecionado."
+                                } catch (error: Throwable) { message = error.message ?: "Não foi possível selecionar o modelo." }
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (selected) "Modelo em uso" else if (locked) "Disponível no Casal e Família" else "Selecionar modelo")
+                        }
+                    }
+                }
+            }
+            if (!premiumFinance) Text("O plano Gratuito continua completo para uma pessoa. Os quatro modelos adicionais são liberados ao ampliar a residência para Casal ou Família.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            Text("Defina quanto cada integrante pagará em cada despesa. Os valores ficam salvos para toda a residência.", style = MaterialTheme.typography.bodyMedium)
+            if (!premiumFinance && financeModel != "assigned_bills") {
+                Text("A divisão compartilhada exige o plano Casal ou Família.")
+            } else if (expenses.isEmpty()) {
+                Text("Cadastre uma despesa primeiro para configurar a divisão.")
+            } else {
+                expenses.forEach { expense ->
+                    FilterChip(selected = selectedExpenseId == expense.id, onClick = {
+                        selectedExpenseId = expense.id
+                        scope.launch {
+                            try {
+                                val saved = repository.loadExpenseAllocations(expense.id)
+                                allocationInputs = saved.associate { it.userId to String.format(java.util.Locale.US, "%.2f", it.amountMinor / 100.0) }
+                            } catch (_: Throwable) { message = "Não foi possível carregar a divisão desta conta." }
+                        }
+                    }, label = { Text(expense.title + " • " + formatMoney(expense.amountMinor)) })
+                }
+                val selectedExpense = expenses.firstOrNull { it.id == selectedExpenseId }
+                if (selectedExpense != null) {
+                    Text("Responsabilidade por: " + selectedExpense.title, fontWeight = FontWeight.Bold)
+                    financeProfiles.forEach { profile ->
+                        val memberName = financeNames[profile.userId] ?: "Morador"
+                        OutlinedTextField(value = allocationInputs[profile.userId] ?: "", onValueChange = { value ->
+                            allocationInputs = allocationInputs + (profile.userId to value)
+                        }, modifier = Modifier.fillMaxWidth(), label = { Text(memberName + " pagará (R$)") }, singleLine = true)
+                    }
+                    val suggestedAmounts = run {
+                        val members = financeProfiles
+                        val totalAvailable = members.sumOf { it.distributableIncomeMinor }
+                        when (financeModel) {
+                            "equal_split" -> if (members.isNotEmpty()) {
+                                val each = selectedExpense.amountMinor / members.size
+                                members.mapIndexed { index, p -> p.userId to (if (index == members.lastIndex) selectedExpense.amountMinor - each * (members.size - 1) else each) }.toMap()
+                            } else emptyMap()
+                            "proportional_split" -> if (totalAvailable > 0L) {
+                                var assigned = 0L
+                                members.mapIndexed { index, p ->
+                                    val share = if (index == members.lastIndex) selectedExpense.amountMinor - assigned
+                                    else (selectedExpense.amountMinor.toDouble() * p.distributableIncomeMinor / totalAvailable).toLong().also { assigned += it }
+                                    p.userId to share
+                                }.toMap()
+                            } else emptyMap()
+                            else -> emptyMap()
+                        }
+                    }
+                    if (financeModel == "equal_split" || financeModel == "proportional_split") {
+                        Button(onClick = {
+                            if (suggestedAmounts.isEmpty()) message = "Cadastre o valor disponível dos moradores antes de calcular."
+                            else allocationInputs = suggestedAmounts.mapValues { String.format(java.util.Locale.US, "%.2f", it.value / 100.0) }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Calcular divisão sugerida") }
+                    }
+                    val parsedAllocations = allocationInputs.mapValues { (_, value) ->
+                        value.trim().replace(",", ".").toBigDecimalOrNull()?.let { runCatching { it.movePointRight(2).longValueExact() }.getOrNull() } ?: 0L
+                    }
+                    val allocatedTotal = parsedAllocations.values.sum()
+                    Text("Total distribuído: " + formatMoney(allocatedTotal) + " de " + formatMoney(selectedExpense.amountMinor), fontWeight = FontWeight.SemiBold)
+                    Button(onClick = {
+                        if (allocatedTotal != selectedExpense.amountMinor) message = "A soma das partes precisa ser exatamente igual ao valor da despesa."
+                        else scope.launch {
+                            try {
+                                repository.saveExpenseAllocations(selectedExpense.id, parsedAllocations)
+                                message = "Divisão da conta salva."
+                            } catch (error: Throwable) { message = error.message ?: "Não foi possível salvar a divisão." }
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Salvar divisão desta conta") }
+                } else Text("Selecione uma despesa para configurar os pagamentos.")
             }
         }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
