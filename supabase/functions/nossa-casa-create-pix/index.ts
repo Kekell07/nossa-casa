@@ -15,8 +15,9 @@ Deno.serve(async(req:Request)=>{
   const jwt=(req.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"");
   if(!jwt) return out({error:"authentication_required"},401);
   const userClient=createClient(url,pub,{global:{headers:{Authorization:"Bearer "+jwt}},auth:{persistSession:false,autoRefreshToken:false}});
-  const {data,error}=await userClient.auth.getUser(jwt);
-  if(error||!data.user?.email) return out({error:"invalid_session"},401);
+  const authResult=await userClient.auth.getUser(jwt);
+  const authenticatedUser=authResult.data?.user;
+  if(authResult.error||!authenticatedUser?.email) return out({error:"invalid_session"},401);
   const admin=createClient(url,sec,{auth:{persistSession:false,autoRefreshToken:false}});
   const b=await req.json();
   const householdId=String(b.household_id||"");
@@ -25,7 +26,7 @@ Deno.serve(async(req:Request)=>{
   const doc=String(b.document||"").replace(/\D/g,"");
   const idem=String(b.idempotency_key||"");
   if(!/^[0-9a-f-]{36}$/i.test(householdId)||!/^[0-9a-f-]{36}$/i.test(idem)||!productId||name.length<3||!(doc.length===11||doc.length===14)) return out({error:"invalid_checkout_data"},400);
-  const {data:member}=await admin.from("household_members").select("role,status").eq("household_id",householdId).eq("user_id",data.user.id).maybeSingle();
+  const {data:member}=await admin.from("household_members").select("role,status").eq("household_id",householdId).eq("user_id",authenticatedUser.id).maybeSingle();
   if(!member||member.role!=="admin"||member.status!=="active") return out({error:"household_admin_required"},403);
   const {data:house}=await admin.from("households").select("id,plan_code").eq("id",householdId).maybeSingle();
   const {data:p}=await admin.from("store_products").select("id,plan_code,store,active,product_kind,seats_included,amount_minor,currency").eq("id",productId).maybeSingle();
@@ -35,13 +36,13 @@ Deno.serve(async(req:Request)=>{
   if(p.product_kind==="plan"&&house.plan_code==="familia"&&p.plan_code==="casal") return out({error:"plan_downgrade_not_allowed"},409);
   const {data:old}=await admin.from("payment_attempts").select("id,user_id,household_id,product_id,status,provider_order_id,provider_charge_id,pix_copy_paste,pix_qr_code_png_base64,expires_at").eq("idempotency_key",idem).maybeSingle();
   if(old){
-   if(old.user_id!==data.user.id||old.household_id!==householdId||old.product_id!==productId) return out({error:"idempotency_conflict"},409);
+   if(old.user_id!==authenticatedUser.id||old.household_id!==householdId||old.product_id!==productId) return out({error:"idempotency_conflict"},409);
    if(old.provider_order_id&&old.pix_copy_paste) return out({payment_attempt_id:old.id,order_id:old.provider_order_id,charge_id:old.provider_charge_id,pix_copy_paste:old.pix_copy_paste,qr_code_png_base64:old.pix_qr_code_png_base64,expires_at:old.expires_at,status:old.status});
    return out({error:"payment_processing"},409);
   }
   const {data:pending}=await admin.from("payment_attempts")
    .select("id,user_id,household_id,product_id,status,provider_order_id,provider_charge_id,pix_copy_paste,pix_qr_code_png_base64,expires_at")
-   .eq("user_id",data.user.id).eq("household_id",householdId).eq("product_id",productId)
+   .eq("user_id",authenticatedUser.id).eq("household_id",householdId).eq("product_id",productId)
    .eq("store","web_pix").eq("status","pending").gt("expires_at",new Date().toISOString())
    .not("provider_order_id","is",null).order("created_at",{ascending:false}).limit(1).maybeSingle();
   if(pending?.provider_order_id&&pending.pix_copy_paste) return out({
@@ -49,15 +50,20 @@ Deno.serve(async(req:Request)=>{
    pix_copy_paste:pending.pix_copy_paste,qr_code_png_base64:pending.pix_qr_code_png_base64,
    expires_at:pending.expires_at,status:pending.status,environment:"sandbox"
   });
-  const {data:attempt,error:insErr}=await admin.from("payment_attempts").insert({user_id:data.user.id,household_id:householdId,store:"web_pix",product_id:productId,status:"pending",idempotency_key:idem}).select("id").single();
+  const {data:attempt,error:insErr}=await admin.from("payment_attempts").insert({user_id:authenticatedUser.id,household_id:householdId,store:"web_pix",product_id:productId,status:"pending",idempotency_key:idem}).select("id").single();
   if(insErr||!attempt) return out({error:"payment_attempt_failed"},500);
   const reference="NC-"+attempt.id;
   const expiration=new Date(Date.now()+30*60*1000).toISOString();
   const label=p.product_kind==="seat_addon"?"Integrante adicional - Nossa Casa":p.plan_code==="familia"?"Plano Família - Nossa Casa":"Plano Casal - Nossa Casa";
-  const orderBody={reference_id:reference,customer:{name,email:data.user.email,tax_id:doc},items:[{reference_id:p.id,name:label,quantity:1,unit_amount:p.amount_minor}],charges:[{reference_id:reference,description:label,amount:{value:p.amount_minor,currency:"BRL"},payment_method:{type:"PIX",pix:{expiration_date:expiration}}}],notification_urls:[url+"/functions/v1/nossa-casa-pagbank-webhook"]};
+  const orderBody={reference_id:reference,customer:{name,email:authenticatedUser.email,tax_id:doc},items:[{reference_id:p.id,name:label,quantity:1,unit_amount:p.amount_minor}],charges:[{reference_id:reference,description:label,amount:{value:p.amount_minor,currency:"BRL"},payment_method:{type:"PIX",pix:{expiration_date:expiration}}}],notification_urls:[url+"/functions/v1/nossa-casa-pagbank-webhook"]};
   const response=await fetch(API+"/orders",{method:"POST",headers:{Authorization:"Bearer "+token,Accept:"application/json","Content-Type":"application/json"},body:JSON.stringify(orderBody)});
   const order=await response.json().catch(()=>({}));
-  if(!response.ok){await admin.from("payment_attempts").update({status:"rejected"}).eq("id",attempt.id);return out({error:"pagbank_order_failed",provider_status:response.status},502);}
+  if(!response.ok){
+   const providerCode=Array.isArray(order.error_messages)?String(order.error_messages[0]?.code||""):String(order.error_code||order.code||"");
+   console.error("PagBank order rejected",JSON.stringify({status:response.status,code:providerCode||"not_provided"}));
+   await admin.from("payment_attempts").update({status:"rejected"}).eq("id",attempt.id);
+   return out({error:"pagbank_order_failed",provider_status:response.status,provider_code:providerCode||null},502);
+  }
   const charge=Array.isArray(order.charges)?order.charges[0]:null;
   const pix=charge?.qr_code?.text;
   if(!order.id||order.reference_id!==reference||!charge?.id||!pix||Number(charge.amount?.value)!==Number(p.amount_minor)||charge.amount?.currency!=="BRL"||charge.payment_method?.type!=="PIX"){
@@ -67,5 +73,5 @@ Deno.serve(async(req:Request)=>{
   const {error:saveErr}=await admin.from("payment_attempts").update({provider_order_id:order.id,provider_charge_id:charge.id,provider_reference_id:reference,pix_copy_paste:pix,expires_at:charge.payment_method?.pix?.expiration_date||expiration,updated_at:new Date().toISOString()}).eq("id",attempt.id);
   if(saveErr){await admin.from("payment_attempts").update({status:"review_required"}).eq("id",attempt.id);return out({error:"order_save_failed"},500);}
   return out({payment_attempt_id:attempt.id,order_id:order.id,charge_id:charge.id,pix_copy_paste:pix,expires_at:charge.payment_method?.pix?.expiration_date||expiration,status:charge.status||"WAITING",environment:"sandbox"});
- } catch(e){console.error("create pix error",e instanceof Error?e.message:"unknown");return out({error:"internal_error"},500);}
+ } catch(e){console.error("create pix error",e instanceof Error?(e.stack||e.message):String(e));return out({error:"internal_error"},500);}
 });
