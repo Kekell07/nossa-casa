@@ -481,9 +481,12 @@ internal class HouseholdRepository {
 
     suspend fun loadMemberFinanceProfiles(): List<MemberFinanceProfileDto> {
         val (householdId, _) = householdContext()
-        return client.postgrest["household_member_financial_profiles"].select {
+        val saved = client.postgrest["household_member_financial_profiles"].select {
             filter { eq("household_id", householdId) }
-        }.decodeList()
+        }.decodeList<MemberFinanceProfileDto>().associateBy { it.userId }
+        return loadHouseholdMembers(householdId).map { member ->
+            saved[member.userId] ?: MemberFinanceProfileDto(householdId, member.userId, 0L, 0L)
+        }
     }
 
     suspend fun loadMemberFinanceNames(): Map<String, String> {
