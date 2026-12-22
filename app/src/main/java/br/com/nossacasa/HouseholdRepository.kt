@@ -531,6 +531,18 @@ internal class HouseholdRepository {
         )
     }
 
+    suspend fun undoHabitCompletion(habitId: String) {
+        val (_, userId) = householdContext()
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        client.postgrest["household_habit_completions"].delete {
+            filter {
+                eq("habit_id", habitId)
+                eq("completed_on", today)
+                eq("completed_by", userId)
+            }
+        }
+    }
+
     suspend fun loadTasks(): List<TaskDto> {
         val (householdId, _) = householdContext()
         return client.postgrest["household_tasks"].select {
