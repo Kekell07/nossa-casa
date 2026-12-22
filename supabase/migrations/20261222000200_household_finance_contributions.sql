@@ -107,7 +107,7 @@ create policy "members update household expense allocations"
     private.is_household_member(household_id)
     and exists (
       select 1 from public.household_expenses e
-      where e.id = expense_id and e.household_id = household_id
+      where e.id = expense_id and e.household_id = household_expense_allocations.household_id
     )
   );
 create policy "members delete household expense allocations"
