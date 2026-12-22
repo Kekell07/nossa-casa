@@ -36,7 +36,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal object CasaPalette {
-    val Rose = Color(0xFFAD647B)
+    val Rose = Color(0xFF9B6878)
     val Nude = Color(0xFFFFF4F0)
     val Coral = Color(0xFFE9A5A8)
     val Peach = Color(0xFFF6D9C9)
@@ -44,7 +44,7 @@ internal object CasaPalette {
     val Sage = Color(0xFFDCE9DD)
     val Plum = Color(0xFF49313E)
     val Muted = Color(0xFF806C76)
-    val Blue = Color(0xFF416B8E)
+    val Blue = Color(0xFF557A96)
     val BlueLight = Color(0xFFDCEAF4)
     val BluePale = Color(0xFFF0F6FA)
     val BlueDark = Color(0xFF243B50)
@@ -915,19 +915,43 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
             }
             AlertDialog(
                 onDismissRequest = { if (!paymentBusy) purchaseTarget = null },
-                title = { Text(if (pixPayment == null) "Finalizar compra: $target" else "Pagamento Pix: $target") },
+                shape = RoundedCornerShape(28.dp),
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 4.dp,
+                title = {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(if (pixPayment == null) "Finalizar compra" else "Pagamento Pix")
+                        Text("$target • $price", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    }
+                },
                 text = {
                     Column(
                         Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         if (pixPayment == null) {
-                            Text("$target • $price • pagamento único, sem renovação automática.")
-                            Text("O PagBank exige nome completo e CPF/CNPJ para gerar a cobrança Pix. Esse documento é enviado ao PagBank e não é salvo no cadastro do Nossa Casa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                shape = RoundedCornerShape(18.dp)
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(target, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                        Text("Pagamento único • sem mensalidade", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Text(price, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                            Text("O PagBank solicita nome completo e CPF/CNPJ para gerar o Pix. O documento é enviado ao PagBank e não fica salvo no cadastro do Nossa Casa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             OutlinedTextField(
                                 value = checkoutName,
                                 onValueChange = { checkoutName = it.take(120); paymentError = null },
                                 label = { Text("Nome completo") },
+                                shape = RoundedCornerShape(14.dp),
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -935,6 +959,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                                 value = checkoutDocument,
                                 onValueChange = { checkoutDocument = it.filter { ch -> ch.isDigit() }.take(14); paymentError = null },
                                 label = { Text("CPF ou CNPJ") },
+                                shape = RoundedCornerShape(14.dp),
                                 singleLine = true,
                                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                                 modifier = Modifier.fillMaxWidth()
@@ -974,7 +999,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                     }
                 },
                 confirmButton = {
-                    TextButton(
+                    Button(
                         enabled = !paymentBusy && if (pixPayment == null) checkoutName.trim().length >= 3 && (checkoutDocument.length == 11 || checkoutDocument.length == 14) else true,
                         onClick = {
                             paymentBusy = true
