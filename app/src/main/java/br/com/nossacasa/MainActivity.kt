@@ -251,7 +251,11 @@ internal fun stablePendingRemoteId(ownerId: String, localId: String): String =
 
 internal object PendingSyncGuard {
     private val inFlight = mutableSetOf<String>()
-    @Synchronized fun begin(id: String) { inFlight.add(id) }
+    @Synchronized fun tryBegin(id: String): Boolean {
+        if (id in inFlight) return false
+        inFlight.add(id)
+        return true
+    }
     @Synchronized fun finish(id: String) { inFlight.remove(id) }
     @Synchronized fun isInFlight(id: String): Boolean = id in inFlight
 }
@@ -268,7 +272,7 @@ private suspend fun syncPendingEntries(
     budgets: MutableList<BudgetDto>
 ) {
     PendingLocalStore.all(context, ownerId).forEach { pending ->
-        if (PendingSyncGuard.isInFlight(pending.id)) return@forEach
+        if (!PendingSyncGuard.tryBegin(pending.id)) return@forEach
         try {
             when (pending.type) {
                 "task" -> {
@@ -305,6 +309,8 @@ private suspend fun syncPendingEntries(
             PendingLocalStore.remove(context, pending.id)
         } catch (_: Throwable) {
             // Keep the durable local entry for the next synchronization attempt.
+        } finally {
+            PendingSyncGuard.finish(pending.id)
         }
     }
 }
