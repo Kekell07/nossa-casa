@@ -4,8 +4,11 @@
 A área financeira deve funcionar com residências de 1, 2, 3, 4 ou mais moradores. A estrutura de dados não deve impor um limite fixo de pessoas; os limites comerciais de cada plano continuam sendo controlados separadamente pelo sistema de planos e convites.
 
 ## Dados registrados
-- Cada morador registra sua própria renda líquida mensal.
-- A residência consulta a soma das rendas cadastradas.
+- Cada morador registra sua renda mensal recebida (valor de referência, que não será automaticamente tratado como dinheiro disponível para a casa).
+- Cada morador informa o valor que pretende disponibilizar para as despesas da residência depois de pagar suas contas pessoais. Esse valor pode ser menor que a renda recebida.
+- Exemplo: renda recebida de R$ 3.500, contas pessoais de R$ 1.500 e valor disponível para a casa de R$ 2.000.
+- A residência consulta a soma dos valores efetivamente disponibilizados, separadamente da soma das rendas recebidas.
+- Os modelos de divisão que usam proporção devem calcular a participação com base no valor disponibilizado por cada morador, nunca no salário total.
 - As despesas continuam sendo registradas uma única vez na residência.
 - Cada despesa pode receber alocações individuais em valores monetários, permitindo registrar quem assume aquela conta e quanto.
 - As configurações de divisão ficam vinculadas à residência e podem guardar regras personalizadas sem apagar o histórico anterior.
