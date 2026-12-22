@@ -1101,9 +1101,9 @@ private fun SettingsScreen(
                         Text(label, modifier = Modifier.weight(1f), fontWeight = if (paletteMode == value) FontWeight.SemiBold else FontWeight.Normal)
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             val swatches = when (value) {
-                                "masculino" -> listOf(Color(0xFF416B8E), Color(0xFF6F9FCA), Color(0xFFDCEAF4))
+                                "masculino" -> listOf(Color(0xFF557A96), Color(0xFF6F9FCA), Color(0xFFDCEAF4))
                                 "neutro" -> listOf(Color(0xFF77736E), Color(0xFFA9A39A), Color(0xFFE7E3DC))
-                                else -> listOf(Color(0xFFAD647B), Color(0xFFE9A5A8), Color(0xFFDDD5EC))
+                                else -> listOf(Color(0xFF9B6878), Color(0xFFE9A5A8), Color(0xFFDDD5EC))
                             }
                             swatches.forEach { swatch -> Surface(color = swatch, shape = RoundedCornerShape(50), modifier = Modifier.size(17.dp)) {} }
                         }
