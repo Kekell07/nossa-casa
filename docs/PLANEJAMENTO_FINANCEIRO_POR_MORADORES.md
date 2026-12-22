@@ -34,3 +34,13 @@ A área financeira deve funcionar com residências de 1, 2, 3, 4 ou mais morador
 
 ## Rotina
 O botão de conclusão de hábito é alternável: ao tocar em “Feito” novamente, o app remove a conclusão do usuário no dia atual e atualiza o estado compartilhado. Uma conclusão feita por outro morador não deve ser apagada.
+
+
+## Vagas, upgrades e acessos adicionais
+- O plano Gratuito deve ser um produto individual completo e útil para uma única pessoa. A cobrança começa quando o usuário precisa ampliar o uso para incluir outros moradores.
+- O plano Casal inclui até 2 moradores; o plano Família inclui até 4 moradores.
+- Vagas adicionais compradas separadamente são permanentes e cumulativas. A troca ou upgrade de plano não pode apagar, substituir, consumir ou cobrar novamente por uma vaga adicional já adquirida.
+- A capacidade total é calculada somando as vagas incluídas no plano atual às vagas adicionais já compradas.
+- Exemplo obrigatório: uma conta no plano Casal (2 vagas) compra uma vaga adicional e passa a ter 3. Se depois fizer upgrade para Família (4 vagas), mantém a vaga adicional, totalizando 5 vagas.
+- O sistema deve manter o histórico de compras e a origem de cada vaga, separando vagas incluídas no plano das vagas adicionais adquiridas. Downgrade ou troca de plano também não deve remover vagas adicionais.
+- O limite de moradores é uma regra comercial de acesso, separada do modelo de dados, que deve continuar suportando residências com mais de 4 moradores.
