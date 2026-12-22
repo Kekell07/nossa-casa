@@ -77,7 +77,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                     try {
                         if (targetId == null) {
                             val tempId = "pending-" + System.nanoTime()
-                            PendingSyncGuard.begin(tempId)
+                            PendingSyncGuard.tryBegin(tempId)
                             val monthStart = java.text.SimpleDateFormat("yyyy-MM-01", java.util.Locale.US).format(java.util.Date())
                             budgets.add(0, BudgetDto(tempId, "", cleanCategory, monthStart, cents))
                             PendingLocalStore.put(context, PendingLocalEntry("budget", tempId, cleanCategory, cents, cleanCategory), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
@@ -148,7 +148,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
             } else {
                 busy = true
                 val tempId = "pending-" + System.nanoTime()
-                PendingSyncGuard.begin(tempId)
+                PendingSyncGuard.tryBegin(tempId)
                 val cleanTitle = title.trim()
                 val cleanCategory = category.trim()
                 val expenseDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
@@ -248,7 +248,7 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
                             message = "Rotina atualizada."
                         } else {
                             val tempId = "pending-" + System.nanoTime()
-                            PendingSyncGuard.begin(tempId)
+                            PendingSyncGuard.tryBegin(tempId)
                             habits.add(0, HabitDto(tempId, "", cleanTitle, frequency, true))
                             PendingLocalStore.put(context, PendingLocalEntry("habit", tempId, cleanTitle, frequency = frequency), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
                             try {
