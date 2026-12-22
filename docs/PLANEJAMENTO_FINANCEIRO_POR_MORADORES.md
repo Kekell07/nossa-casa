@@ -49,3 +49,32 @@ O botão de conclusão de hábito é alternável: ao tocar em “Feito” novame
 - Exemplo obrigatório: uma conta no plano Casal (2 vagas) compra uma vaga adicional e passa a ter 3. Se depois fizer upgrade para Família (4 vagas), mantém a vaga adicional, totalizando 5 vagas.
 - O sistema deve manter o histórico de compras e a origem de cada vaga, separando vagas incluídas no plano das vagas adicionais adquiridas. Downgrade ou troca de plano também não deve remover vagas adicionais.
 - O limite de moradores é uma regra comercial de acesso, separada do modelo de dados, que deve continuar suportando residências com mais de 4 moradores.
+
+
+## Experiência da área Finanças
+
+A área deve ser organizada como um painel de controle, priorizando leitura rápida, ações diretas e pouca rolagem. Evitar formulários longos e controles repetidos. Agrupar conteúdo por finalidade e usar navegação interna para que o usuário não precise percorrer todos os lançamentos para encontrar configurações.
+
+### Hierarquia da tela
+1. **Visão geral** no topo: total de despesas registradas, valor em aberto e total disponibilizado para a residência.
+2. **Gráfico de disponibilidade por morador** próximo ao resumo. Deve ser simples, legível e adequado ao plano Gratuito. O gráfico representa o valor que cada pessoa declarou poder disponibilizar, não o valor efetivamente pago.
+3. **Relatório de colaboração** imediatamente próximo ao gráfico, acessível por um único botão. Abrir em uma janela de leitura simplificada, sem navegar para outra área.
+4. **Organização financeira**: modelos de divisão e configuração das contas em área interna própria.
+5. **Lançamentos e planejamento**: despesas, faturamento/limites e pagamentos agrupados, com formulários compactos e ações contextualizadas.
+
+### Relatório de colaboração
+- O relatório deve somar as alocações efetivamente salvas em cada despesa por integrante.
+- Exibir valor colaborado e percentual do total distribuído.
+- Não confundir disponibilidade declarada com contribuição registrada.
+- Gratuito: resumo essencial por pessoa, total distribuído e percentual.
+- Premium Casal/Família: além do resumo, exibir quantidade de despesas em que cada pessoa participou, disponibilidade declarada, diferença entre disponibilidade e divisão registrada e comparativos da residência.
+- As análises Premium devem crescer de acordo com o número de integrantes, sem exibir gráficos vazios ou métricas sem significado quando houver poucos dados.
+- Deixar claro quando uma despesa ainda não tem divisão salva. Não interpretar ausência de alocação como contribuição zero definitiva.
+
+### Diretrizes de praticidade e visual
+- Cards compactos com números principais em destaque e descrições curtas.
+- Evitar colocar o mesmo total em vários pontos da tela.
+- Ações principais visíveis sem rolagem longa; ações secundárias próximas ao conteúdo que alteram.
+- Usar navegação interna por seções, mantendo contexto ao alternar entre visão geral, organização, lançamentos e planejamento.
+- Relatórios devem abrir e fechar sem perder o estado ou a posição da tela.
+- O gráfico deve usar valores reais disponíveis, ter legenda textual e continuar compreensível sem depender apenas de cores.
