@@ -24,7 +24,6 @@ internal data class ExpenseDto(
 
 @Serializable
 internal data class ExpenseAllocationDto(
-    @SerialName("id") val id: String? = null,
     @SerialName("household_id") val householdId: String,
     @SerialName("expense_id") val expenseId: String,
     @SerialName("user_id") val userId: String,
