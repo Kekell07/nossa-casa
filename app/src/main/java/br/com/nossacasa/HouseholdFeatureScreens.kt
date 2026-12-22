@@ -172,11 +172,10 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                         Text("Total disponibilizado: " + formatMoney(totalHouseholdAvailable))
                         Text("Despesas registradas: " + formatMoney(expensesTotal))
                         Text("Saldo estimado: " + formatMoney(cashBalance), fontWeight = FontWeight.Bold)
-                        if (financeProfiles.isNotEmpty()) Text("Saldo por integrante: " + formatMoney(cashBalance / financeProfiles.size), fontWeight = FontWeight.SemiBold)
                         financeProfiles.forEach { profile ->
                             Text((financeNames[profile.userId] ?: "Morador") + " coloca no caixa: " + formatMoney(profile.distributableIncomeMinor), style = MaterialTheme.typography.bodySmall)
                         }
-                        Text("Estimativa baseada nos valores disponíveis informados e nas despesas cadastradas. O saldo é dividido igualmente entre os integrantes.", style = MaterialTheme.typography.bodySmall)
+                        Text("Estimativa baseada nos valores disponíveis informados e nas despesas cadastradas. O saldo restante fica disponível para divisão entre os integrantes, conforme combinado.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
