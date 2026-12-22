@@ -1,0 +1,1 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts"; Deno.serve(() => Response.json({ ok: true, environment: "sandbox", pagbank_token_configured: Boolean(Deno.env.get("PAGBANK_ACCESS_TOKEN")), supabase_url_configured: Boolean(Deno.env.get("SUPABASE_URL")), service_key_configured: Boolean(Deno.env.get("SUPABASE_SECRET_KEYS") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")) }));
