@@ -720,7 +720,18 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                         }
                         if (name == "Individual") Text("Com anúncios", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if ((name == "Casal" || name == "Família") && !isCurrent) {
-                            TextButton(onClick = { purchaseTarget = name }, modifier = Modifier.align(Alignment.End)) { Text("Selecionar plano") }
+                            val currentRank = when (household!!.planCode) { "familia" -> 2; "casal" -> 1; else -> 0 }
+                            val targetRank = when (name) { "Família" -> 2; "Casal" -> 1; else -> 0 }
+                            if (targetRank < currentRank) {
+                                Text("Não é possível voltar para um plano anterior nesta conta. O plano já adquirido foi pago em valor único e não pode ser rebaixado.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                Text("Plano inferior indisponível", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.End))
+                            } else {
+                                TextButton(onClick = {
+                                    val latestRank = when (household?.planCode) { "familia" -> 2; "casal" -> 1; else -> 0 }
+                                    if (targetRank < latestRank) message = "Não é possível voltar para um plano anterior nesta conta. O plano já adquirido foi pago em valor único."
+                                    else purchaseTarget = name
+                                }, modifier = Modifier.align(Alignment.End)) { Text("Selecionar plano") }
+                            }
                         }
                     }
                 }
@@ -1049,7 +1060,10 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                                         }
                                     }
                                 } catch (error: Throwable) {
-                                    paymentError = error.message ?: "Não foi possível concluir esta etapa."
+                                    val detail = error.message.orEmpty()
+                                    paymentError = if (detail.contains("plan_downgrade_not_allowed", ignoreCase = true)) {
+                                        "Não é possível voltar para um plano anterior nesta conta. O plano já adquirido foi pago em valor único e não pode ser rebaixado."
+                                    } else error.message ?: "Não foi possível concluir esta etapa."
                                 } finally { paymentBusy = false }
                             }
                         }
