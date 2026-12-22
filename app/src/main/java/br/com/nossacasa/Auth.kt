@@ -181,17 +181,25 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            BrandMark()
-            Text("Nossa Casa", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            Text("Sua casa, organizada em conjunto.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-                when (mode) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                BrandMark()
+                Text("Nossa Casa", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text("Sua casa, organizada em conjunto.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    when (mode) {
                     AuthMode.SIGN_IN -> "Entre para acessar sua casa."
                     AuthMode.SIGN_UP -> "Crie sua conta. Vamos enviar um e-mail de confirmação."
                     AuthMode.RESET -> "Informe seu e-mail para receber o link de recuperação."
-                },
-                style = MaterialTheme.typography.bodyMedium
-            )
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
             OutlinedTextField(
                 value = email,
                 onValueChange = { email = it.trim(); message = null },
