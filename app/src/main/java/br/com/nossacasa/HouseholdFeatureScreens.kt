@@ -251,110 +251,236 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 }
                 Text("Total no caixa: " + formatMoney(totalHouseholdAvailable), fontWeight = FontWeight.Bold)
                 Text("Cadastre as despesas normalmente e marque-as como pagas quando forem quitadas pelo caixa comum.")
+            } else if (!premiumFinance && financeModel == "assigned_bills") {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("Responsabilidade individual", fontWeight = FontWeight.Bold)
+                        Text("No plano Gratuito, você é a única pessoa da casa e assume 100% de cada despesa. Marque como paga ou toque novamente para desfazer.")
+                    }
+                }
+                if (expenses.isEmpty()) {
+                    Text("Nenhuma despesa cadastrada. Adicione uma em Lançamentos.")
+                } else {
+                    expenses.forEach { expense ->
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(expense.title, fontWeight = FontWeight.SemiBold)
+                                    Text(expense.category + " • " + expense.expenseDate, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(formatMoney(expense.amountMinor) + " • 100% sua responsabilidade", style = MaterialTheme.typography.bodyMedium)
+                                }
+                                TextButton(
+                                    enabled = !expense.id.startsWith("pending-"),
+                                    onClick = {
+                                        val nextPaid = !expense.isPaid
+                                        scope.launch {
+                                            try {
+                                                repository.setExpensePaid(expense.id, nextPaid)
+                                                val index = expenses.indexOfFirst { it.id == expense.id }
+                                                if (index >= 0) expenses[index] = expenses[index].copy(isPaid = nextPaid)
+                                                message = if (nextPaid) "Despesa marcada como paga." else "Marcação desfeita. Despesa pendente."
+                                            } catch (_: Throwable) {
+                                                message = "Não foi possível atualizar o pagamento. Tente novamente."
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    Text(if (expense.isPaid) "✓ Pago" else "Marcar pago")
+                                }
+                            }
+                        }
+                    }
+                }
             } else if (expenses.isEmpty()) {
                 Text("Cadastre uma despesa primeiro para configurar a divisão.")
             } else {
+                Text(
+                    when (financeModel) {
+                        "assigned_bills" -> "Abra uma despesa e informe quanto cada integrante pagará. A soma precisa fechar o valor total."
+                        "equal_split" -> "Abra uma despesa para conferir a divisão automática em partes iguais."
+                        "proportional_split" -> "Abra uma despesa para conferir a divisão calculada conforme o valor disponível de cada integrante."
+                        "custom_split" -> "Abra uma despesa para definir valores ou percentuais personalizados."
+                        else -> "Selecione uma despesa para ver os detalhes."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 expenses.forEach { expense ->
-                    FilterChip(selected = selectedExpenseId == expense.id, onClick = {
-                        selectedExpenseId = expense.id
-                        scope.launch {
-                            try {
-                                val saved = repository.loadExpenseAllocations(expense.id)
-                                allocationInputs = if (saved.isEmpty()) emptyMap() else {
-                                    val savedByUser = saved.associate { it.userId to it.amountMinor }
-                                    financeProfiles.associate { profile ->
-                                        profile.userId to String.format(
-                                            java.util.Locale.US,
-                                            "%.2f",
-                                            (savedByUser[profile.userId] ?: 0L) / 100.0
+                    val expanded = selectedExpenseId == expense.id
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (expanded) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(expense.title, fontWeight = FontWeight.SemiBold)
+                                    Text(expense.category + " • " + expense.expenseDate, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(formatMoney(expense.amountMinor), fontWeight = FontWeight.Bold)
+                                }
+                                TextButton(onClick = {
+                                    if (expanded) {
+                                        selectedExpenseId = ""
+                                    } else {
+                                        selectedExpenseId = expense.id
+                                        allocationInputs = emptyMap()
+                                        scope.launch {
+                                            try {
+                                                val saved = repository.loadExpenseAllocations(expense.id)
+                                                val savedByUser = saved.associate { it.userId to it.amountMinor }
+                                                allocationInputs = financeProfiles.associate { profile ->
+                                                    profile.userId to String.format(
+                                                        java.util.Locale.US,
+                                                        "%.2f",
+                                                        (savedByUser[profile.userId] ?: 0L) / 100.0
+                                                    )
+                                                }
+                                            } catch (_: Throwable) {
+                                                message = "Não foi possível carregar a divisão desta conta."
+                                            }
+                                        }
+                                    }
+                                }) { Text(if (expanded) "Fechar" else "Configurar") }
+                            }
+                            if (expanded) {
+                                if (financeModel == "custom_split") {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FilterChip(selected = !allocationAsPercent, onClick = { allocationAsPercent = false }, label = { Text("Valores em R$") })
+                                        FilterChip(selected = allocationAsPercent, onClick = { allocationAsPercent = true }, label = { Text("Percentuais") })
+                                    }
+                                }
+                                val suggestedAmounts = run {
+                                    val members = financeProfiles
+                                    val totalAvailable = members.sumOf { it.distributableIncomeMinor }
+                                    when (financeModel) {
+                                        "equal_split" -> if (members.isNotEmpty()) {
+                                            val each = expense.amountMinor / members.size
+                                            members.mapIndexed { index, p ->
+                                                p.userId to (if (index == members.lastIndex) expense.amountMinor - each * (members.size - 1) else each)
+                                            }.toMap()
+                                        } else emptyMap()
+                                        "proportional_split" -> if (totalAvailable > 0L) {
+                                            val base = members.associate { member ->
+                                                member.userId to expense.amountMinor.toBigDecimal()
+                                                    .multiply(member.distributableIncomeMinor.toBigDecimal())
+                                                    .divide(totalAvailable.toBigDecimal(), 0, java.math.RoundingMode.DOWN)
+                                                    .toLong()
+                                            }
+                                            val remainder = expense.amountMinor - base.values.sum()
+                                            val remainderUser = members.maxByOrNull { it.distributableIncomeMinor }?.userId
+                                            base.mapValues { (memberId, amount) -> amount + if (memberId == remainderUser) remainder else 0L }
+                                        } else emptyMap()
+                                        else -> emptyMap()
+                                    }
+                                }
+                                LaunchedEffect(financeProfiles, financeModel, selectedExpenseId) {
+                                    if ((financeModel == "equal_split" || financeModel == "proportional_split") && suggestedAmounts.isNotEmpty()) {
+                                        allocationInputs = suggestedAmounts.mapValues { String.format(java.util.Locale.US, "%.2f", it.value / 100.0) }
+                                    }
+                                }
+                                if (financeModel == "equal_split" || financeModel == "proportional_split") {
+                                    if (suggestedAmounts.isEmpty()) {
+                                        Text("Informe os valores disponíveis dos moradores para calcular a divisão.")
+                                    } else {
+                                        financeProfiles.forEach { profile ->
+                                            val amountForMember = suggestedAmounts[profile.userId] ?: 0L
+                                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                                Text(financeNames[profile.userId] ?: "Morador", modifier = Modifier.weight(1f))
+                                                Text(formatMoney(amountForMember), fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                    }
+                                    Button(
+                                        enabled = suggestedAmounts.isNotEmpty(),
+                                        onClick = {
+                                            if (suggestedAmounts.isEmpty()) message = "Cadastre o valor disponível dos moradores antes de calcular."
+                                            else allocationInputs = suggestedAmounts.mapValues { String.format(java.util.Locale.US, "%.2f", it.value / 100.0) }
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) { Text("Atualizar cálculo") }
+                                } else {
+                                    financeProfiles.forEach { profile ->
+                                        val memberName = financeNames[profile.userId] ?: "Morador"
+                                        OutlinedTextField(
+                                            value = allocationInputs[profile.userId] ?: "",
+                                            onValueChange = { value -> allocationInputs = allocationInputs + (profile.userId to value) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            label = {
+                                                Text(
+                                                    if (financeModel == "custom_split" && allocationAsPercent) "$memberName (%)"
+                                                    else "$memberName pagará (R$)"
+                                                )
+                                            },
+                                            singleLine = true
                                         )
                                     }
                                 }
-                            } catch (_: Throwable) { message = "Não foi possível carregar a divisão desta conta." }
-                        }
-                    }, label = { Text(expense.title + " • " + formatMoney(expense.amountMinor)) })
-                }
-                val selectedExpense = expenses.firstOrNull { it.id == selectedExpenseId }
-                if (selectedExpense != null) {
-                    Text("Responsabilidade por: " + selectedExpense.title, fontWeight = FontWeight.Bold)
-                    if (financeModel == "custom_split") {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = !allocationAsPercent, onClick = { allocationAsPercent = false }, label = { Text("Valores em R$") })
-                            FilterChip(selected = allocationAsPercent, onClick = { allocationAsPercent = true }, label = { Text("Percentuais") })
-                        }
-                    }
-                    financeProfiles.forEach { profile ->
-                        val memberName = financeNames[profile.userId] ?: "Morador"
-                        OutlinedTextField(value = allocationInputs[profile.userId] ?: "", onValueChange = { value ->
-                            allocationInputs = allocationInputs + (profile.userId to value)
-                        }, modifier = Modifier.fillMaxWidth(), label = { Text(memberName + if (allocationAsPercent) " (%)" else " pagará (R$)") }, singleLine = true)
-                    }
-                    val suggestedAmounts = run {
-                        val members = financeProfiles
-                        val totalAvailable = members.sumOf { it.distributableIncomeMinor }
-                        when (financeModel) {
-                            "equal_split" -> if (members.isNotEmpty()) {
-                                val each = selectedExpense.amountMinor / members.size
-                                members.mapIndexed { index, p -> p.userId to (if (index == members.lastIndex) selectedExpense.amountMinor - each * (members.size - 1) else each) }.toMap()
-                            } else emptyMap()
-                            "proportional_split" -> if (totalAvailable > 0L) {
-                                val base = members.associate { member ->
-                                    member.userId to selectedExpense.amountMinor.toBigDecimal()
-                                        .multiply(member.distributableIncomeMinor.toBigDecimal())
-                                        .divide(totalAvailable.toBigDecimal(), 0, java.math.RoundingMode.DOWN)
-                                        .toLong()
+                                val parsedInputs = allocationInputs.mapValues { (_, value) -> value.trim().replace(",", ".").toBigDecimalOrNull() }
+                                val allInputsValid = parsedInputs.keys == financeProfiles.map { it.userId }.toSet() &&
+                                    parsedInputs.values.all { it != null && it >= java.math.BigDecimal.ZERO }
+                                val parsedAllocations = if (!allInputsValid) emptyMap() else if (allocationAsPercent && financeModel == "custom_split") {
+                                    val values = parsedInputs.values.filterNotNull()
+                                    val totalPercent = values.fold(java.math.BigDecimal.ZERO) { acc, value -> acc + value }
+                                    if (values.size != financeProfiles.size || values.any { it < java.math.BigDecimal.ZERO } ||
+                                        totalPercent.compareTo(java.math.BigDecimal("100")) != 0
+                                    ) emptyMap()
+                                    else {
+                                        val base = financeProfiles.associate { profile ->
+                                            val percent = parsedInputs[profile.userId] ?: java.math.BigDecimal.ZERO
+                                            profile.userId to expense.amountMinor.toBigDecimal()
+                                                .multiply(percent)
+                                                .divide(java.math.BigDecimal("100"), 0, java.math.RoundingMode.DOWN)
+                                                .toLong()
+                                        }
+                                        val remainder = expense.amountMinor - base.values.sum()
+                                        val remainderUser = financeProfiles.maxByOrNull { parsedInputs[it.userId] ?: java.math.BigDecimal.ZERO }?.userId
+                                        base.mapValues { (memberId, amount) -> amount + if (memberId == remainderUser) remainder else 0L }
+                                    }
+                                } else parsedInputs.mapValues { (_, value) ->
+                                    value?.let { runCatching { it.movePointRight(2).longValueExact() }.getOrNull() } ?: 0L
                                 }
-                                val remainder = selectedExpense.amountMinor - base.values.sum()
-                                val remainderUser = members.maxByOrNull { it.distributableIncomeMinor }?.userId
-                                base.mapValues { (memberId, amount) -> amount + if (memberId == remainderUser) remainder else 0L }
-                            } else emptyMap()
-                            else -> emptyMap()
-                        }
-                    }
-                    LaunchedEffect(financeProfiles, financeModel, selectedExpenseId) {
-                        if ((financeModel == "equal_split" || financeModel == "proportional_split") && suggestedAmounts.isNotEmpty()) {
-                            allocationInputs = suggestedAmounts.mapValues { String.format(java.util.Locale.US, "%.2f", it.value / 100.0) }
-                        }
-                    }
-                    if (financeModel == "equal_split" || financeModel == "proportional_split") {
-                        Button(onClick = {
-                            if (suggestedAmounts.isEmpty()) message = "Cadastre o valor disponível dos moradores antes de calcular."
-                            else allocationInputs = suggestedAmounts.mapValues { String.format(java.util.Locale.US, "%.2f", it.value / 100.0) }
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Recalcular divisão") }
-                    }
-                    val parsedInputs = allocationInputs.mapValues { (_, value) -> value.trim().replace(",", ".").toBigDecimalOrNull() }
-                    val allInputsValid = parsedInputs.keys == financeProfiles.map { it.userId }.toSet() && parsedInputs.values.all { it != null && it >= java.math.BigDecimal.ZERO }
-                    val parsedAllocations = if (!allInputsValid) emptyMap() else if (allocationAsPercent && financeModel == "custom_split") {
-                        val values = parsedInputs.values.filterNotNull()
-                        val totalPercent = values.fold(java.math.BigDecimal.ZERO) { acc, value -> acc + value }
-                        if (values.size != financeProfiles.size || values.any { it < java.math.BigDecimal.ZERO } || totalPercent.compareTo(java.math.BigDecimal("100")) != 0) emptyMap()
-                        else {
-                            val base = financeProfiles.associate { profile ->
-                                val percent = parsedInputs[profile.userId] ?: java.math.BigDecimal.ZERO
-                                profile.userId to selectedExpense.amountMinor.toBigDecimal()
-                                    .multiply(percent)
-                                    .divide(java.math.BigDecimal("100"), 0, java.math.RoundingMode.DOWN)
-                                    .toLong()
+                                val allocatedTotal = parsedAllocations.values.sum()
+                                Text(
+                                    if (allocationAsPercent && financeModel == "custom_split") {
+                                        "Percentuais devem somar 100%. Total calculado: " + formatMoney(allocatedTotal)
+                                    } else {
+                                        "Total distribuído: " + formatMoney(allocatedTotal) + " de " + formatMoney(expense.amountMinor)
+                                    },
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Button(
+                                    enabled = allInputsValid && allocatedTotal == expense.amountMinor && parsedAllocations.isNotEmpty() &&
+                                        (financeModel != "proportional_split" && financeModel != "equal_split" || suggestedAmounts.isNotEmpty()),
+                                    onClick = {
+                                        if (!allInputsValid || allocatedTotal != expense.amountMinor || parsedAllocations.isEmpty()) {
+                                            message = if (allocationAsPercent && financeModel == "custom_split") {
+                                                "Informe percentuais válidos que somem 100%."
+                                            } else {
+                                                "Preencha valores válidos para todos os integrantes e confira se a soma é igual ao valor da despesa."
+                                            }
+                                        } else scope.launch {
+                                            try {
+                                                repository.saveExpenseAllocations(expense.id, parsedAllocations)
+                                                message = "Divisão da conta salva."
+                                            } catch (error: Throwable) {
+                                                message = error.message ?: "Não foi possível salvar a divisão."
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Salvar divisão desta conta") }
                             }
-                            val remainder = selectedExpense.amountMinor - base.values.sum()
-                            val remainderUser = financeProfiles.maxByOrNull { parsedInputs[it.userId] ?: java.math.BigDecimal.ZERO }?.userId
-                            base.mapValues { (memberId, amount) -> amount + if (memberId == remainderUser) remainder else 0L }
                         }
-                    } else parsedInputs.mapValues { (_, value) ->
-                        value?.let { runCatching { it.movePointRight(2).longValueExact() }.getOrNull() } ?: 0L
                     }
-                    val allocatedTotal = parsedAllocations.values.sum()
-                    Text(if (allocationAsPercent && financeModel == "custom_split") "Percentuais devem somar 100%. Total calculado: " + formatMoney(allocatedTotal) else "Total distribuído: " + formatMoney(allocatedTotal) + " de " + formatMoney(selectedExpense.amountMinor), fontWeight = FontWeight.SemiBold)
-                    Button(onClick = {
-                        if (!allInputsValid || allocatedTotal != selectedExpense.amountMinor || parsedAllocations.isEmpty()) message = if (allocationAsPercent && financeModel == "custom_split") "Informe percentuais válidos que somem 100%." else "Preencha valores válidos para todos os integrantes e confira se a soma é igual ao valor da despesa."
-                        else scope.launch {
-                            try {
-                                repository.saveExpenseAllocations(selectedExpense.id, parsedAllocations)
-                                message = "Divisão da conta salva."
-                            } catch (error: Throwable) { message = error.message ?: "Não foi possível salvar a divisão." }
-                        }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Salvar divisão desta conta") }
-                } else Text("Selecione uma despesa para configurar os pagamentos.")
+                }
             }
         }
         }
