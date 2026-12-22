@@ -11,6 +11,7 @@ import io.github.jan.supabase.auth.handleDeeplinks
 import android.content.Context
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -96,7 +97,7 @@ class MainActivity : FragmentActivity() {
         })
         setContent {
             val prefs = getSharedPreferences("nossa_casa_auth", MODE_PRIVATE)
-            var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", "system") ?: "system") }
+            var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", "light") ?: "light") }
             var paletteMode by remember { mutableStateOf(prefs.getString("palette_mode", "feminino") ?: "feminino") }
             val darkTheme = when (themeMode) {
                 "dark" -> true
@@ -322,6 +323,16 @@ internal fun nextTaskId(tasks: List<HouseTask>): Int = (tasks.maxOfOrNull { it.i
 @Composable
 internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Unit, onDisableBiometric: () -> Unit, onSignOut: () -> Unit, pendingInviteToken: String?, onInviteAccepted: () -> Unit, themeMode: String, onThemeChange: (String) -> Unit, paletteMode: String, onPaletteChange: (String) -> Unit) {
     var tab by remember { mutableStateOf(Tab.HOME) }
+    val tabHistory = remember { mutableStateListOf<Tab>() }
+    fun navigateTo(destination: Tab) {
+        if (destination != tab) {
+            tabHistory.add(tab)
+            tab = destination
+        }
+    }
+    BackHandler(enabled = tab != Tab.HOME || tabHistory.isNotEmpty()) {
+        if (tabHistory.isNotEmpty()) tab = tabHistory.removeAt(tabHistory.lastIndex) else navigateTo(Tab.HOME)
+    }
     var biometricUiEnabled by remember { mutableStateOf(biometricEnabled) }
     val context = LocalContext.current
     val pendingOwnerId = SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty()
@@ -483,16 +494,16 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    if (tab == Tab.SETTINGS || tab == Tab.USER || tab == Tab.CHAT) IconButton(onClick = { tab = Tab.HOME }) { Icon(Icons.Default.ArrowBack, contentDescription = "Voltar") }
+                    if (tab == Tab.SETTINGS || tab == Tab.USER || tab == Tab.CHAT) IconButton(onClick = { navigateTo(Tab.HOME) }) { Icon(Icons.Default.ArrowBack, contentDescription = "Voltar") }
                 },
                 actions = {
                     if (tab != Tab.SETTINGS && tab != Tab.USER && tab != Tab.CHAT) {
-                        IconButton(onClick = { tab = Tab.USER }) { Icon(Icons.Default.Person, contentDescription = "Usuário") }
-                        IconButton(onClick = { tab = Tab.CHAT }) { Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Conversa da casa") }
-                        IconButton(onClick = { tab = Tab.SETTINGS }) { Icon(Icons.Default.Settings, contentDescription = "Configurações") }
+                        IconButton(onClick = { navigateTo(Tab.USER) }) { Icon(Icons.Default.Person, contentDescription = "Usuário") }
+                        IconButton(onClick = { navigateTo(Tab.CHAT) }) { Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Conversa da casa") }
+                        IconButton(onClick = { navigateTo(Tab.SETTINGS) }) { Icon(Icons.Default.Settings, contentDescription = "Configurações") }
                     } else if (tab == Tab.CHAT) {
-                        IconButton(onClick = { tab = Tab.USER }) { Icon(Icons.Default.Person, contentDescription = "Usuário") }
-                        IconButton(onClick = { tab = Tab.SETTINGS }) { Icon(Icons.Default.Settings, contentDescription = "Configurações") }
+                        IconButton(onClick = { navigateTo(Tab.USER) }) { Icon(Icons.Default.Person, contentDescription = "Usuário") }
+                        IconButton(onClick = { navigateTo(Tab.SETTINGS) }) { Icon(Icons.Default.Settings, contentDescription = "Configurações") }
                     }
                 },
                 title = {
@@ -517,7 +528,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                 Tab.entries.filter { it != Tab.SETTINGS && it != Tab.USER && it != Tab.CHAT }.forEach { item ->
                     NavigationBarItem(
                         selected = tab == item,
-                        onClick = { tab = item },
+                        onClick = { navigateTo(item) },
                         icon = {
                             Icon(when (item) {
                                 Tab.HOME -> Icons.Default.Home
@@ -541,7 +552,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
             Column {
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 when (tab) {
-                    Tab.HOME -> HomeScreen(tasks, shortcuts, homeDisplayName, { tab = Tab.TASKS }, { tab = Tab.SHOP }, { tab = Tab.AGENDA })
+                    Tab.HOME -> HomeScreen(tasks, shortcuts, homeDisplayName, { navigateTo(Tab.TASKS) }, { navigateTo(Tab.SHOP) }, { navigateTo(Tab.AGENDA) })
                     Tab.TASKS -> TasksScreen(tasks, repository)
                     Tab.SHOP -> ShoppingScreen(shopping, repository)
                     Tab.AGENDA -> AgendaScreen(events, repository)
@@ -1095,7 +1106,7 @@ private fun SettingsScreen(
                         Text("Escolha a identidade visual do seu aplicativo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                listOf("feminino" to "Feminino", "masculino" to "Azul", "neutro" to "Cinza").forEach { (value, label) ->
+                listOf("feminino" to "Rosa", "neutro" to "Neutro", "masculino" to "Azul").forEach { (value, label) ->
                     Row(Modifier.fillMaxWidth().clickable { onPaletteChange(value) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = paletteMode == value, onClick = { onPaletteChange(value) })
                         Text(label, modifier = Modifier.weight(1f), fontWeight = if (paletteMode == value) FontWeight.SemiBold else FontWeight.Normal)
@@ -1115,7 +1126,7 @@ private fun SettingsScreen(
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Modo de exibição", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text("Defina se o aplicativo usa cores claras ou escuras.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                listOf("system" to "Automático", "light" to "Claro", "dark" to "Escuro").forEach { (value, label) ->
+                listOf("light" to "Claro", "system" to "Automático", "dark" to "Escuro").forEach { (value, label) ->
                     Row(Modifier.fillMaxWidth().clickable { onThemeChange(value) }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = themeMode == value, onClick = { onThemeChange(value) })
                         Text(label)
