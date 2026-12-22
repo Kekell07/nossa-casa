@@ -55,7 +55,18 @@ create policy "members read household finance settings"
 create policy "members manage household finance settings"
   on public.household_finance_settings for all to authenticated
   using (private.is_household_member(household_id))
-  with check (private.is_household_member(household_id) and updated_by = (select auth.uid()));
+  with check (
+    private.is_household_member(household_id)
+    and updated_by = (select auth.uid())
+    and (
+      division_model_key = 'assigned_bills'
+      or exists (
+        select 1 from public.households h
+        where h.id = household_finance_settings.household_id
+          and h.plan_code in ('casal', 'familia')
+      )
+    )
+  );
 
 create table if not exists public.household_expense_allocations (
   id uuid primary key default gen_random_uuid(),
@@ -86,7 +97,7 @@ create policy "members create household expense allocations"
     and created_by = (select auth.uid())
     and exists (
       select 1 from public.household_expenses e
-      where e.id = expense_id and e.household_id = household_id
+      where e.id = expense_id and e.household_id = household_expense_allocations.household_id
     )
   );
 create policy "members update household expense allocations"
