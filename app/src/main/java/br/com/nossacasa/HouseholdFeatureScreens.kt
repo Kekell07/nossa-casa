@@ -71,7 +71,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
         var reportLoading by remember { mutableStateOf(false) }
         var reportTotals by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
         var reportCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
-        var reportExpenseTotal by remember { mutableStateOf(0L) }
+        var reportExpenseCount by remember { mutableStateOf(0) }
         LaunchedEffect(Unit) {
             try {
                 currentFinanceUser = SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty()
@@ -172,18 +172,19 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                         try {
                             val totals = mutableMapOf<String, Long>()
                             val counts = mutableMapOf<String, Int>()
-                            var sum = 0L
-                            expenses.filterNot { it.id.startsWith("pending-") }.forEach { expense ->
+                            var expenseCount = 0
+                            val currentMonth = java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US).format(java.util.Date())
+                            expenses.filter { !it.id.startsWith("pending-") && it.expenseDate.startsWith(currentMonth) }.forEach { expense ->
                                 val allocations = repository.loadExpenseAllocations(expense.id)
+                                if (allocations.isNotEmpty()) expenseCount += 1
                                 allocations.forEach { allocation ->
                                     totals[allocation.userId] = (totals[allocation.userId] ?: 0L) + allocation.amountMinor
                                     counts[allocation.userId] = (counts[allocation.userId] ?: 0) + 1
-                                    sum += allocation.amountMinor
                                 }
                             }
                             reportTotals = totals
                             reportCounts = counts
-                            reportExpenseTotal = sum
+                            reportExpenseCount = expenseCount
                             reportOpen = true
                         } catch (error: Throwable) {
                             message = error.message ?: "Não foi possível montar o relatório."
@@ -515,7 +516,8 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Total distribuído: " + formatMoney(reportTotal), fontWeight = FontWeight.Bold)
-                        Text("Despesas consideradas: " + expenses.count { !it.id.startsWith("pending-") })
+                        Text("Período: mês atual • Despesas com divisão: " + reportExpenseCount)
+                        if (reportTotal == 0L) Text("Ainda não há divisões salvas neste mês. Configure a divisão das contas para alimentar este relatório.", style = MaterialTheme.typography.bodySmall)
                         if (financeProfiles.isEmpty()) Text("Ainda não há moradores cadastrados.")
                         financeProfiles.forEach { profile ->
                             val contributed = reportTotals[profile.userId] ?: 0L
