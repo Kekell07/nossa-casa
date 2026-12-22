@@ -223,13 +223,14 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 }
             }
             if (financeModel == "joint_pool") {
-                val expensesTotal = expenses.sumOf { it.amountMinor }
+                val currentMonth = java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US).format(java.util.Date())
+                val expensesTotal = expenses.filter { it.expenseDate.startsWith(currentMonth) }.sumOf { it.amountMinor }
                 val cashBalance = totalHouseholdAvailable - expensesTotal
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text("Resumo do caixa conjunto", fontWeight = FontWeight.Bold)
                         Text("Total disponibilizado: " + formatMoney(totalHouseholdAvailable))
-                        Text("Despesas registradas: " + formatMoney(expensesTotal))
+                        Text("Despesas do mês: " + formatMoney(expensesTotal))
                         Text("Saldo estimado: " + formatMoney(cashBalance), fontWeight = FontWeight.Bold)
                         financeProfiles.forEach { profile ->
                             Text((financeNames[profile.userId] ?: "Morador") + " coloca no caixa: " + formatMoney(profile.distributableIncomeMinor), style = MaterialTheme.typography.bodySmall)
@@ -259,7 +260,16 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                         scope.launch {
                             try {
                                 val saved = repository.loadExpenseAllocations(expense.id)
-                                allocationInputs = saved.associate { it.userId to String.format(java.util.Locale.US, "%.2f", it.amountMinor / 100.0) }
+                                allocationInputs = if (saved.isEmpty()) emptyMap() else {
+                                    val savedByUser = saved.associate { it.userId to it.amountMinor }
+                                    financeProfiles.associate { profile ->
+                                        profile.userId to String.format(
+                                            java.util.Locale.US,
+                                            "%.2f",
+                                            (savedByUser[profile.userId] ?: 0L) / 100.0
+                                        )
+                                    }
+                                }
                             } catch (_: Throwable) { message = "Não foi possível carregar a divisão desta conta." }
                         }
                     }, label = { Text(expense.title + " • " + formatMoney(expense.amountMinor)) })
