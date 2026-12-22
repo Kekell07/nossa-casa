@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +58,89 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
     Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Finanças da casa", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Acompanhe despesas e pagamentos da residência.")
+
+        var monthlyIncome by remember { mutableStateOf("") }
+        var distributableIncome by remember { mutableStateOf("") }
+        var financeProfiles by remember { mutableStateOf<List<MemberFinanceProfileDto>>(emptyList()) }
+        var financeNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+        var currentFinanceUser by remember { mutableStateOf("") }
+        var financeModel by remember { mutableStateOf("assigned_bills") }
+        var financeLoading by remember { mutableStateOf(true) }
+        LaunchedEffect(Unit) {
+            try {
+                currentFinanceUser = SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty()
+                financeProfiles = repository.loadMemberFinanceProfiles()
+                financeNames = repository.loadMemberFinanceNames()
+                val mine = financeProfiles.firstOrNull { it.userId == currentFinanceUser }
+                monthlyIncome = if (mine == null || mine.monthlyIncomeMinor == 0L) "" else String.format(java.util.Locale.US, "%.2f", mine.monthlyIncomeMinor / 100.0)
+                distributableIncome = if (mine == null || mine.distributableIncomeMinor == 0L) "" else String.format(java.util.Locale.US, "%.2f", mine.distributableIncomeMinor / 100.0)
+                financeModel = repository.loadFinanceSetting()?.divisionModelKey ?: "assigned_bills"
+            } catch (_: Throwable) {
+                message = "Não foi possível carregar os dados financeiros dos moradores."
+            } finally { financeLoading = false }
+        }
+        val monthlyCents = monthlyIncome.trim().replace(",", ".").toBigDecimalOrNull()?.let { runCatching { it.movePointRight(2).longValueExact() }.getOrNull() } ?: 0L
+        val distributableCents = distributableIncome.trim().replace(",", ".").toBigDecimalOrNull()?.let { runCatching { it.movePointRight(2).longValueExact() }.getOrNull() } ?: 0L
+        val totalHouseholdIncome = financeProfiles.sumOf { it.monthlyIncomeMinor }
+        val totalHouseholdAvailable = financeProfiles.sumOf { it.distributableIncomeMinor }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Renda e contribuição dos moradores", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Informe quanto você recebe e quanto realmente pode destinar à casa depois de pagar suas contas pessoais.")
+                OutlinedTextField(monthlyIncome, { monthlyIncome = it }, Modifier.fillMaxWidth(), label = { Text("Minha renda mensal recebida (R$)") }, singleLine = true)
+                OutlinedTextField(distributableIncome, { distributableIncome = it }, Modifier.fillMaxWidth(), label = { Text("Quanto posso disponibilizar para a casa (R$)") }, singleLine = true)
+                Text("Exemplo: recebe R$ 3.500, paga R$ 1.500 em contas pessoais e disponibiliza R$ 2.000.", style = MaterialTheme.typography.bodySmall)
+                Button(enabled = !financeLoading, onClick = {
+                    if (monthlyCents < 0 || distributableCents < 0 || distributableCents > monthlyCents) {
+                        message = "O valor disponível deve ser igual ou menor que a renda recebida."
+                    } else {
+                        scope.launch {
+                            try {
+                                repository.saveMyFinanceProfile(monthlyCents, distributableCents)
+                                financeProfiles = repository.loadMemberFinanceProfiles()
+                                financeNames = repository.loadMemberFinanceNames()
+                                message = "Seus valores foram salvos."
+                            } catch (error: Throwable) { message = error.message ?: "Não foi possível salvar seus valores." }
+                        }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Salvar meus valores") }
+                Text("Renda recebida da residência: " + formatMoney(totalHouseholdIncome), fontWeight = FontWeight.SemiBold)
+                Text("Disponível para as despesas da casa: " + formatMoney(totalHouseholdAvailable), fontWeight = FontWeight.Bold)
+                if (financeProfiles.isNotEmpty()) {
+                    Text("Por morador", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    financeProfiles.forEach { profile ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(financeNames[profile.userId] ?: "Morador", fontWeight = FontWeight.SemiBold)
+                            Text("Recebe: " + formatMoney(profile.monthlyIncomeMinor) + " • Disponibiliza: " + formatMoney(profile.distributableIncomeMinor), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        }
+        Text("Modelo de divisão", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Cada pessoa assume contas específicas", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text("Modelo gratuito • Individual", color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text("Cada morador fica responsável pelas despesas que foram combinadas para ele.", color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text(if (financeModel == "assigned_bills") "Modelo atualmente selecionado" else "Modelo gratuito disponível", color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.labelMedium)
+                Button(enabled = financeModel != "assigned_bills", onClick = {
+                    scope.launch {
+                        try { repository.saveFinanceModel("assigned_bills"); financeModel = "assigned_bills"; message = "Modelo gratuito selecionado." }
+                        catch (error: Throwable) { message = error.message ?: "Não foi possível alterar o modelo." }
+                    }
+                }) { Text("Usar este modelo") }
+            }
+        }
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Modelos de divisão Casal e Família", fontWeight = FontWeight.Bold)
+                Text("Os planos compartilhados liberam os cinco modelos. Os quatro modelos adicionais e seus cards dependem da recuperação dos nomes e regras originais já definidos, para não apresentar opções incorretas.")
+            }
+        }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Total registrado", color = MaterialTheme.colorScheme.onPrimaryContainer)
