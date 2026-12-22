@@ -163,6 +163,19 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                     }
                 }
             }
+            if (financeModel == "joint_pool") {
+                val expensesTotal = expenses.sumOf { it.amountMinor }
+                val cashBalance = totalHouseholdAvailable - expensesTotal
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("Resumo do caixa conjunto", fontWeight = FontWeight.Bold)
+                        Text("Total disponibilizado: " + formatMoney(totalHouseholdAvailable))
+                        Text("Despesas registradas: " + formatMoney(expensesTotal))
+                        Text("Saldo estimado: " + formatMoney(cashBalance), fontWeight = FontWeight.Bold)
+                        Text("Estimativa baseada nos valores disponíveis informados e nas despesas cadastradas.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
             if (!premiumFinance) Text("O plano Gratuito continua completo para uma pessoa. Os quatro modelos adicionais são liberados ao ampliar a residência para Casal ou Família.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             Text("Defina quanto cada integrante pagará em cada despesa. Os valores ficam salvos para toda a residência.", style = MaterialTheme.typography.bodyMedium)
