@@ -956,7 +956,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                 },
                 confirmButton = {
                     TextButton(
-                        enabled = !paymentBusy && if (pixPayment == null) checkoutName.trim().length >= 3 && checkoutDocument.length in 11..14 else true,
+                        enabled = !paymentBusy && if (pixPayment == null) checkoutName.trim().length >= 3 && (checkoutDocument.length == 11 || checkoutDocument.length == 14) else true,
                         onClick = {
                             paymentBusy = true
                             paymentError = null
