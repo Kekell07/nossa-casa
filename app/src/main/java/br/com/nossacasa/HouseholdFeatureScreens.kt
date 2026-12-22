@@ -121,6 +121,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
         var financeSection by remember { mutableStateOf("models") }
         var selectedExpenseId by remember { mutableStateOf("") }
         var allocationInputs by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+        var allocationAsPercent by remember { mutableStateOf(false) }
         val premiumFinance = financePlan.lowercase() in setOf("casal", "familia")
         LaunchedEffect(Unit) { runCatching { financePlan = repository.loadHouseholdSummary().planCode.lowercase() } }
         Text("Organização financeira", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -184,11 +185,17 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 val selectedExpense = expenses.firstOrNull { it.id == selectedExpenseId }
                 if (selectedExpense != null) {
                     Text("Responsabilidade por: " + selectedExpense.title, fontWeight = FontWeight.Bold)
+                    if (financeModel == "custom_split") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = !allocationAsPercent, onClick = { allocationAsPercent = false }, label = { Text("Valores em R$") })
+                            FilterChip(selected = allocationAsPercent, onClick = { allocationAsPercent = true }, label = { Text("Percentuais") })
+                        }
+                    }
                     financeProfiles.forEach { profile ->
                         val memberName = financeNames[profile.userId] ?: "Morador"
                         OutlinedTextField(value = allocationInputs[profile.userId] ?: "", onValueChange = { value ->
                             allocationInputs = allocationInputs + (profile.userId to value)
-                        }, modifier = Modifier.fillMaxWidth(), label = { Text(memberName + " pagará (R$)") }, singleLine = true)
+                        }, modifier = Modifier.fillMaxWidth(), label = { Text(memberName + if (allocationAsPercent) " (%)" else " pagará (R$)") }, singleLine = true)
                     }
                     val suggestedAmounts = run {
                         val members = financeProfiles
@@ -215,13 +222,27 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                             else allocationInputs = suggestedAmounts.mapValues { String.format(java.util.Locale.US, "%.2f", it.value / 100.0) }
                         }, modifier = Modifier.fillMaxWidth()) { Text("Calcular divisão sugerida") }
                     }
-                    val parsedAllocations = allocationInputs.mapValues { (_, value) ->
-                        value.trim().replace(",", ".").toBigDecimalOrNull()?.let { runCatching { it.movePointRight(2).longValueExact() }.getOrNull() } ?: 0L
+                    val parsedInputs = allocationInputs.mapValues { (_, value) -> value.trim().replace(",", ".").toBigDecimalOrNull() }
+                    val parsedAllocations = if (allocationAsPercent && financeModel == "custom_split") {
+                        val values = parsedInputs.values.filterNotNull()
+                        val totalPercent = values.fold(java.math.BigDecimal.ZERO) { acc, value -> acc + value }
+                        if (values.size != financeProfiles.size || values.any { it < java.math.BigDecimal.ZERO } || totalPercent.compareTo(java.math.BigDecimal("100")) != 0) emptyMap()
+                        else {
+                            var assigned = 0L
+                            financeProfiles.mapIndexed { index, profile ->
+                                val percent = parsedInputs[profile.userId] ?: java.math.BigDecimal.ZERO
+                                val share = if (index == financeProfiles.lastIndex) selectedExpense.amountMinor - assigned
+                                else (selectedExpense.amountMinor.toBigDecimal().multiply(percent).divide(java.math.BigDecimal("100"), 0, java.math.RoundingMode.DOWN).toLong()).also { assigned += it }
+                                profile.userId to share
+                            }.toMap()
+                        }
+                    } else parsedInputs.mapValues { (_, value) ->
+                        value?.let { runCatching { it.movePointRight(2).longValueExact() }.getOrNull() } ?: 0L
                     }
                     val allocatedTotal = parsedAllocations.values.sum()
-                    Text("Total distribuído: " + formatMoney(allocatedTotal) + " de " + formatMoney(selectedExpense.amountMinor), fontWeight = FontWeight.SemiBold)
+                    Text(if (allocationAsPercent && financeModel == "custom_split") "Percentuais devem somar 100%. Total calculado: " + formatMoney(allocatedTotal) else "Total distribuído: " + formatMoney(allocatedTotal) + " de " + formatMoney(selectedExpense.amountMinor), fontWeight = FontWeight.SemiBold)
                     Button(onClick = {
-                        if (allocatedTotal != selectedExpense.amountMinor) message = "A soma das partes precisa ser exatamente igual ao valor da despesa."
+                        if (allocatedTotal != selectedExpense.amountMinor || parsedAllocations.isEmpty()) message = if (allocationAsPercent && financeModel == "custom_split") "Informe percentuais válidos que somem 100%." else "A soma das partes precisa ser exatamente igual ao valor da despesa."
                         else scope.launch {
                             try {
                                 repository.saveExpenseAllocations(selectedExpense.id, parsedAllocations)
