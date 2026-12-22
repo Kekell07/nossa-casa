@@ -331,7 +331,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
         }
     }
     BackHandler(enabled = tab != Tab.HOME || tabHistory.isNotEmpty()) {
-        if (tabHistory.isNotEmpty()) tab = tabHistory.removeAt(tabHistory.lastIndex) else navigateTo(Tab.HOME)
+        if (tabHistory.isNotEmpty()) tab = tabHistory.removeAt(tabHistory.lastIndex) else tab = Tab.HOME
     }
     var biometricUiEnabled by remember { mutableStateOf(biometricEnabled) }
     val context = LocalContext.current
