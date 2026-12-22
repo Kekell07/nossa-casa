@@ -469,7 +469,9 @@ internal class HouseholdRepository {
 
     suspend fun loadMyDisplayName(): String {
         val userId = client.auth.currentUserOrNull()?.id ?: error("authentication_required")
-        return client.postgrest["profiles"].select {
+        return client.postgrest["profiles"].select(
+            columns = io.github.jan.supabase.postgrest.query.Columns.list("user_id", "display_name")
+        ) {
             filter { eq("user_id", userId) }
         }.decodeList<ProfileDisplayNameDto>().firstOrNull()?.displayName.orEmpty()
     }
