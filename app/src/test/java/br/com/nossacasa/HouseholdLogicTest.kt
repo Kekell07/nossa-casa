@@ -1,6 +1,8 @@
 package br.com.nossacasa
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HouseholdLogicTest {
@@ -28,4 +30,14 @@ class HouseholdLogicTest {
         )
         assertEquals(10, nextTaskId(tasks))
     }
+    @Test
+    fun pendingSyncGuardAllowsOnlyOneConcurrentSyncPerEntry() {
+        val id = "pending-sync-guard-test"
+        assertTrue(PendingSyncGuard.tryBegin(id))
+        assertFalse(PendingSyncGuard.tryBegin(id))
+        PendingSyncGuard.finish(id)
+        assertTrue(PendingSyncGuard.tryBegin(id))
+        PendingSyncGuard.finish(id)
+    }
+
 }
