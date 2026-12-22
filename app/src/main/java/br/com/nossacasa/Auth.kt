@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
@@ -167,24 +171,35 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().widthIn(max = 440.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.fillMaxWidth().widthIn(max = 440.dp)
+                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(28.dp))
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            BrandMark()
-            Text("Nossa Casa", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-            Text(
-                when (mode) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                BrandMark()
+                Text("Nossa Casa", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text("Sua casa, organizada em conjunto.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    when (mode) {
                     AuthMode.SIGN_IN -> "Entre para acessar sua casa."
                     AuthMode.SIGN_UP -> "Crie sua conta. Vamos enviar um e-mail de confirmação."
                     AuthMode.RESET -> "Informe seu e-mail para receber o link de recuperação."
-                },
-                style = MaterialTheme.typography.bodyMedium
-            )
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
             OutlinedTextField(
                 value = email,
                 onValueChange = { email = it.trim(); message = null },
@@ -276,7 +291,15 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                 }
             }
             if (message != null) {
-                Text(message!!, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    message!!,
+                    color = if (
+                        message!!.contains("incorret", true) ||
+                        message!!.contains("não foi", true) ||
+                        message!!.contains("sem conexão", true)
+                    ) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
             Button(
                 onClick = {

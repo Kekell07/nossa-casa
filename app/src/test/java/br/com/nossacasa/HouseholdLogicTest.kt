@@ -2,6 +2,7 @@ package br.com.nossacasa
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,6 +31,17 @@ class HouseholdLogicTest {
         )
         assertEquals(10, nextTaskId(tasks))
     }
+    @Test
+    fun pendingRemoteIdIsStableForSameOwnerAndLocalEntry() {
+        val first = stablePendingRemoteId("owner-a", "local-1")
+        val repeated = stablePendingRemoteId("owner-a", "local-1")
+        val differentEntry = stablePendingRemoteId("owner-a", "local-2")
+        val differentOwner = stablePendingRemoteId("owner-b", "local-1")
+        assertEquals(first, repeated)
+        assertNotEquals(first, differentEntry)
+        assertNotEquals(first, differentOwner)
+    }
+
     @Test
     fun pendingSyncGuardAllowsOnlyOneConcurrentSyncPerEntry() {
         val id = "pending-sync-guard-test"

@@ -11,6 +11,7 @@ import io.github.jan.supabase.auth.handleDeeplinks
 import android.content.Context
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -36,7 +37,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal object CasaPalette {
-    val Rose = Color(0xFFAD647B)
+    val Rose = Color(0xFF9B6878)
     val Nude = Color(0xFFFFF4F0)
     val Coral = Color(0xFFE9A5A8)
     val Peach = Color(0xFFF6D9C9)
@@ -44,7 +45,7 @@ internal object CasaPalette {
     val Sage = Color(0xFFDCE9DD)
     val Plum = Color(0xFF49313E)
     val Muted = Color(0xFF806C76)
-    val Blue = Color(0xFF416B8E)
+    val Blue = Color(0xFF557A96)
     val BlueLight = Color(0xFFDCEAF4)
     val BluePale = Color(0xFFF0F6FA)
     val BlueDark = Color(0xFF243B50)
@@ -96,7 +97,7 @@ class MainActivity : FragmentActivity() {
         })
         setContent {
             val prefs = getSharedPreferences("nossa_casa_auth", MODE_PRIVATE)
-            var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", "system") ?: "system") }
+            var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", "light") ?: "light") }
             var paletteMode by remember { mutableStateOf(prefs.getString("palette_mode", "feminino") ?: "feminino") }
             val darkTheme = when (themeMode) {
                 "dark" -> true
@@ -322,6 +323,16 @@ internal fun nextTaskId(tasks: List<HouseTask>): Int = (tasks.maxOfOrNull { it.i
 @Composable
 internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Unit, onDisableBiometric: () -> Unit, onSignOut: () -> Unit, pendingInviteToken: String?, onInviteAccepted: () -> Unit, themeMode: String, onThemeChange: (String) -> Unit, paletteMode: String, onPaletteChange: (String) -> Unit) {
     var tab by remember { mutableStateOf(Tab.HOME) }
+    val tabHistory = remember { mutableStateListOf<Tab>() }
+    fun navigateTo(destination: Tab) {
+        if (destination != tab) {
+            tabHistory.add(tab)
+            tab = destination
+        }
+    }
+    BackHandler(enabled = tab != Tab.HOME || tabHistory.isNotEmpty()) {
+        if (tabHistory.isNotEmpty()) tab = tabHistory.removeAt(tabHistory.lastIndex) else tab = Tab.HOME
+    }
     var biometricUiEnabled by remember { mutableStateOf(biometricEnabled) }
     val context = LocalContext.current
     val pendingOwnerId = SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty()
@@ -483,16 +494,16 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    if (tab == Tab.SETTINGS || tab == Tab.USER || tab == Tab.CHAT) IconButton(onClick = { tab = Tab.HOME }) { Icon(Icons.Default.ArrowBack, contentDescription = "Voltar") }
+                    if (tab == Tab.SETTINGS || tab == Tab.USER || tab == Tab.CHAT) IconButton(onClick = { navigateTo(Tab.HOME) }) { Icon(Icons.Default.ArrowBack, contentDescription = "Voltar") }
                 },
                 actions = {
                     if (tab != Tab.SETTINGS && tab != Tab.USER && tab != Tab.CHAT) {
-                        IconButton(onClick = { tab = Tab.USER }) { Icon(Icons.Default.Person, contentDescription = "Usuário") }
-                        IconButton(onClick = { tab = Tab.CHAT }) { Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Conversa da casa") }
-                        IconButton(onClick = { tab = Tab.SETTINGS }) { Icon(Icons.Default.Settings, contentDescription = "Configurações") }
+                        IconButton(onClick = { navigateTo(Tab.USER) }) { Icon(Icons.Default.Person, contentDescription = "Usuário") }
+                        IconButton(onClick = { navigateTo(Tab.CHAT) }) { Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Conversa da casa") }
+                        IconButton(onClick = { navigateTo(Tab.SETTINGS) }) { Icon(Icons.Default.Settings, contentDescription = "Configurações") }
                     } else if (tab == Tab.CHAT) {
-                        IconButton(onClick = { tab = Tab.USER }) { Icon(Icons.Default.Person, contentDescription = "Usuário") }
-                        IconButton(onClick = { tab = Tab.SETTINGS }) { Icon(Icons.Default.Settings, contentDescription = "Configurações") }
+                        IconButton(onClick = { navigateTo(Tab.USER) }) { Icon(Icons.Default.Person, contentDescription = "Usuário") }
+                        IconButton(onClick = { navigateTo(Tab.SETTINGS) }) { Icon(Icons.Default.Settings, contentDescription = "Configurações") }
                     }
                 },
                 title = {
@@ -517,7 +528,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                 Tab.entries.filter { it != Tab.SETTINGS && it != Tab.USER && it != Tab.CHAT }.forEach { item ->
                     NavigationBarItem(
                         selected = tab == item,
-                        onClick = { tab = item },
+                        onClick = { navigateTo(item) },
                         icon = {
                             Icon(when (item) {
                                 Tab.HOME -> Icons.Default.Home
@@ -541,7 +552,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
             Column {
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 when (tab) {
-                    Tab.HOME -> HomeScreen(tasks, shortcuts, homeDisplayName, { tab = Tab.TASKS }, { tab = Tab.SHOP }, { tab = Tab.AGENDA })
+                    Tab.HOME -> HomeScreen(tasks, shortcuts, homeDisplayName, { navigateTo(Tab.TASKS) }, { navigateTo(Tab.SHOP) }, { navigateTo(Tab.AGENDA) })
                     Tab.TASKS -> TasksScreen(tasks, repository)
                     Tab.SHOP -> ShoppingScreen(shopping, repository)
                     Tab.AGENDA -> AgendaScreen(events, repository)
@@ -915,19 +926,43 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
             }
             AlertDialog(
                 onDismissRequest = { if (!paymentBusy) purchaseTarget = null },
-                title = { Text(if (pixPayment == null) "Finalizar compra: $target" else "Pagamento Pix: $target") },
+                shape = RoundedCornerShape(28.dp),
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 4.dp,
+                title = {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(if (pixPayment == null) "Finalizar compra" else "Pagamento Pix")
+                        Text("$target • $price", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    }
+                },
                 text = {
                     Column(
                         Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         if (pixPayment == null) {
-                            Text("$target • $price • pagamento único, sem renovação automática.")
-                            Text("O PagBank exige nome completo e CPF/CNPJ para gerar a cobrança Pix. Esse documento é enviado ao PagBank e não é salvo no cadastro do Nossa Casa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                shape = RoundedCornerShape(18.dp)
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(target, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                        Text("Pagamento único • sem mensalidade", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Text(price, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                            Text("O PagBank solicita nome completo e CPF/CNPJ para gerar o Pix. O documento é enviado ao PagBank e não fica salvo no cadastro do Nossa Casa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             OutlinedTextField(
                                 value = checkoutName,
                                 onValueChange = { checkoutName = it.take(120); paymentError = null },
                                 label = { Text("Nome completo") },
+                                shape = RoundedCornerShape(14.dp),
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -935,6 +970,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                                 value = checkoutDocument,
                                 onValueChange = { checkoutDocument = it.filter { ch -> ch.isDigit() }.take(14); paymentError = null },
                                 label = { Text("CPF ou CNPJ") },
+                                shape = RoundedCornerShape(14.dp),
                                 singleLine = true,
                                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                                 modifier = Modifier.fillMaxWidth()
@@ -974,7 +1010,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                     }
                 },
                 confirmButton = {
-                    TextButton(
+                    Button(
                         enabled = !paymentBusy && if (pixPayment == null) checkoutName.trim().length >= 3 && (checkoutDocument.length == 11 || checkoutDocument.length == 14) else true,
                         onClick = {
                             paymentBusy = true
@@ -1070,15 +1106,15 @@ private fun SettingsScreen(
                         Text("Escolha a identidade visual do seu aplicativo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                listOf("feminino" to "Feminino", "masculino" to "Azul", "neutro" to "Cinza").forEach { (value, label) ->
+                listOf("feminino" to "Rosa", "neutro" to "Neutro", "masculino" to "Azul").forEach { (value, label) ->
                     Row(Modifier.fillMaxWidth().clickable { onPaletteChange(value) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = paletteMode == value, onClick = { onPaletteChange(value) })
                         Text(label, modifier = Modifier.weight(1f), fontWeight = if (paletteMode == value) FontWeight.SemiBold else FontWeight.Normal)
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             val swatches = when (value) {
-                                "masculino" -> listOf(Color(0xFF416B8E), Color(0xFF6F9FCA), Color(0xFFDCEAF4))
+                                "masculino" -> listOf(Color(0xFF557A96), Color(0xFF6F9FCA), Color(0xFFDCEAF4))
                                 "neutro" -> listOf(Color(0xFF77736E), Color(0xFFA9A39A), Color(0xFFE7E3DC))
-                                else -> listOf(Color(0xFFAD647B), Color(0xFFE9A5A8), Color(0xFFDDD5EC))
+                                else -> listOf(Color(0xFF9B6878), Color(0xFFE9A5A8), Color(0xFFDDD5EC))
                             }
                             swatches.forEach { swatch -> Surface(color = swatch, shape = RoundedCornerShape(50), modifier = Modifier.size(17.dp)) {} }
                         }
@@ -1090,7 +1126,7 @@ private fun SettingsScreen(
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Modo de exibição", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text("Defina se o aplicativo usa cores claras ou escuras.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                listOf("system" to "Automático", "light" to "Claro", "dark" to "Escuro").forEach { (value, label) ->
+                listOf("light" to "Claro", "system" to "Automático", "dark" to "Escuro").forEach { (value, label) ->
                     Row(Modifier.fillMaxWidth().clickable { onThemeChange(value) }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = themeMode == value, onClick = { onThemeChange(value) })
                         Text(label)
@@ -1253,7 +1289,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
                 if (title.isNotEmpty()) {
                     busy = true
                     val tempId = "pending-" + System.nanoTime()
-                    PendingSyncGuard.begin(tempId)
+                    PendingSyncGuard.tryBegin(tempId)
                     val pending = HouseTask(nextTaskId(tasks), title, false, tempId)
                     tasks.add(0, pending)
                     PendingLocalStore.put(context, PendingLocalEntry("task", tempId, title), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
@@ -1333,7 +1369,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                 if (value.isNotEmpty() && !busy) {
                     busy = true
                     val tempId = "pending-" + System.nanoTime()
-                    PendingSyncGuard.begin(tempId)
+                    PendingSyncGuard.tryBegin(tempId)
                     items.add(0, CloudEntry(tempId, value))
                     PendingLocalStore.put(context, PendingLocalEntry("shopping", tempId, value), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
                     draft = ""
@@ -1398,7 +1434,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                 if (value.isNotEmpty() && !busy) {
                     busy = true
                     val tempId = "pending-" + System.nanoTime()
-                    PendingSyncGuard.begin(tempId)
+                    PendingSyncGuard.tryBegin(tempId)
                     events.add(0, CloudEntry(tempId, value))
                     PendingLocalStore.put(context, PendingLocalEntry("event", tempId, value), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
                     draft = ""
