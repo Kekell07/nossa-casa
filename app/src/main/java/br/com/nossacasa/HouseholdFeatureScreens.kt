@@ -239,14 +239,20 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                             else -> emptyMap()
                         }
                     }
+                    LaunchedEffect(financeProfiles, financeModel, selectedExpenseId) {
+                        if ((financeModel == "equal_split" || financeModel == "proportional_split") && suggestedAmounts.isNotEmpty()) {
+                            allocationInputs = suggestedAmounts.mapValues { String.format(java.util.Locale.US, "%.2f", it.value / 100.0) }
+                        }
+                    }
                     if (financeModel == "equal_split" || financeModel == "proportional_split") {
                         Button(onClick = {
                             if (suggestedAmounts.isEmpty()) message = "Cadastre o valor disponível dos moradores antes de calcular."
                             else allocationInputs = suggestedAmounts.mapValues { String.format(java.util.Locale.US, "%.2f", it.value / 100.0) }
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Calcular divisão sugerida") }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Recalcular divisão") }
                     }
                     val parsedInputs = allocationInputs.mapValues { (_, value) -> value.trim().replace(",", ".").toBigDecimalOrNull() }
-                    val parsedAllocations = if (allocationAsPercent && financeModel == "custom_split") {
+                    val allInputsValid = parsedInputs.size == financeProfiles.size && parsedInputs.values.all { it != null && it >= java.math.BigDecimal.ZERO }
+                    val parsedAllocations = if (!allInputsValid) emptyMap() else if (allocationAsPercent && financeModel == "custom_split") {
                         val values = parsedInputs.values.filterNotNull()
                         val totalPercent = values.fold(java.math.BigDecimal.ZERO) { acc, value -> acc + value }
                         if (values.size != financeProfiles.size || values.any { it < java.math.BigDecimal.ZERO } || totalPercent.compareTo(java.math.BigDecimal("100")) != 0) emptyMap()
@@ -265,7 +271,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                     val allocatedTotal = parsedAllocations.values.sum()
                     Text(if (allocationAsPercent && financeModel == "custom_split") "Percentuais devem somar 100%. Total calculado: " + formatMoney(allocatedTotal) else "Total distribuído: " + formatMoney(allocatedTotal) + " de " + formatMoney(selectedExpense.amountMinor), fontWeight = FontWeight.SemiBold)
                     Button(onClick = {
-                        if (allocatedTotal != selectedExpense.amountMinor || parsedAllocations.isEmpty()) message = if (allocationAsPercent && financeModel == "custom_split") "Informe percentuais válidos que somem 100%." else "A soma das partes precisa ser exatamente igual ao valor da despesa."
+                        if (!allInputsValid || allocatedTotal != selectedExpense.amountMinor || parsedAllocations.isEmpty()) message = if (allocationAsPercent && financeModel == "custom_split") "Informe percentuais válidos que somem 100%." else "Preencha valores válidos para todos os integrantes e confira se a soma é igual ao valor da despesa."
                         else scope.launch {
                             try {
                                 repository.saveExpenseAllocations(selectedExpense.id, parsedAllocations)
