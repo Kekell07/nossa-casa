@@ -690,8 +690,8 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                             Text("•  $benefit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (name == "Individual") Text("Com anúncios", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (name == "Casal" || name == "Família") {
-                            TextButton(onClick = { purchaseTarget = name }, modifier = Modifier.align(Alignment.End)) { Text(if (isCurrent) "Ver opções de compra" else "Selecionar plano") }
+                        if ((name == "Casal" || name == "Família") && !isCurrent) {
+                            TextButton(onClick = { purchaseTarget = name }, modifier = Modifier.align(Alignment.End)) { Text("Selecionar plano") }
                         }
                     }
                 }
