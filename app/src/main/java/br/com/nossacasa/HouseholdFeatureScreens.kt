@@ -172,7 +172,11 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                         Text("Total disponibilizado: " + formatMoney(totalHouseholdAvailable))
                         Text("Despesas registradas: " + formatMoney(expensesTotal))
                         Text("Saldo estimado: " + formatMoney(cashBalance), fontWeight = FontWeight.Bold)
-                        Text("Estimativa baseada nos valores disponíveis informados e nas despesas cadastradas.", style = MaterialTheme.typography.bodySmall)
+                        if (financeProfiles.isNotEmpty()) Text("Saldo por integrante: " + formatMoney(cashBalance / financeProfiles.size), fontWeight = FontWeight.SemiBold)
+                        financeProfiles.forEach { profile ->
+                            Text((financeNames[profile.userId] ?: "Morador") + " coloca no caixa: " + formatMoney(profile.distributableIncomeMinor), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text("Estimativa baseada nos valores disponíveis informados e nas despesas cadastradas. O saldo é dividido igualmente entre os integrantes.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -181,6 +185,13 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
             Text("Defina quanto cada integrante pagará em cada despesa. Os valores ficam salvos para toda a residência.", style = MaterialTheme.typography.bodyMedium)
             if (!premiumFinance && financeModel != "assigned_bills") {
                 Text("A divisão compartilhada exige o plano Casal ou Família.")
+            } else if (financeModel == "joint_pool") {
+                Text("No Caixa conjunto, cada integrante coloca no caixa o valor que disponibilizou. As despesas são pagas pelo saldo comum.")
+                financeProfiles.forEach { profile ->
+                    Text((financeNames[profile.userId] ?: "Morador") + ": " + formatMoney(profile.distributableIncomeMinor))
+                }
+                Text("Total no caixa: " + formatMoney(totalHouseholdAvailable), fontWeight = FontWeight.Bold)
+                Text("Cadastre as despesas normalmente e marque-as como pagas quando forem quitadas pelo caixa comum.")
             } else if (expenses.isEmpty()) {
                 Text("Cadastre uma despesa primeiro para configurar a divisão.")
             } else {
