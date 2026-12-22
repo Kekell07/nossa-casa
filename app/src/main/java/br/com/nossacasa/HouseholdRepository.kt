@@ -3,6 +3,7 @@ package br.com.nossacasa
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.put
 import io.github.jan.supabase.functions.functions
 import io.ktor.client.statement.bodyAsText
@@ -541,19 +542,18 @@ internal class HouseholdRepository {
     suspend fun saveExpenseAllocations(expenseId: String, amountsByUser: Map<String, Long>) {
         val (householdId, userId) = householdContext()
         require(amountsByUser.values.all { it >= 0 }) { "Os valores não podem ser negativos." }
-        client.postgrest["household_expense_allocations"].delete {
-            filter { eq("household_id", householdId); eq("expense_id", expenseId) }
+        val allocations = buildJsonArray {
+            amountsByUser.forEach { (memberId, amount) ->
+                add(buildJsonObject {
+                    put("user_id", memberId)
+                    put("amount_minor", amount)
+                })
+            }
         }
-        val rows = amountsByUser.filterValues { it > 0 }.map { (memberId, amount) ->
-            ExpenseAllocationInsertDto(
-                householdId = householdId,
-                expenseId = expenseId,
-                userId = memberId,
-                amountMinor = amount,
-                createdBy = userId
-            )
-        }
-        if (rows.isNotEmpty()) client.postgrest["household_expense_allocations"].insert(rows)
+        client.postgrest.rpc("replace_household_expense_allocations", buildJsonObject {
+            put("p_expense_id", expenseId)
+            put("p_allocations", allocations)
+        })
     }
 
     suspend fun loadExpenses(): List<ExpenseDto> {
