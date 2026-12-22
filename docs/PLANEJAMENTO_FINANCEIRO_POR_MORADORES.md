@@ -15,7 +15,10 @@ A área financeira deve funcionar com residências de 1, 2, 3, 4 ou mais morador
 
 ## Plano gratuito e Premium
 - O modelo gratuito permanece com a chave técnica `assigned_bills`, correspondente ao comportamento já existente: cada pessoa assume contas específicas.
-- As demais opções de divisão não devem ser renomeadas nem recriadas. A lista original de cinco modelos precisa ser recuperada antes de implementar os rótulos e a seleção visual.
+- Os cinco modelos oficiais e seus rótulos são: **Contas separadas** (cada pessoa assume contas específicas), **Caixa conjunto** (todos juntam a renda, pagam as despesas e dividem o saldo restante), **Divisão igual** (despesas repartidas igualmente), **Divisão proporcional** (contribuição conforme o valor disponibilizado por cada integrante, após as contas pessoais) e **Divisão personalizada** (valores ou percentuais próprios).
+- O plano Gratuito mantém apenas Contas separadas e deve ser útil para uma pessoa. Os outros quatro modelos são Premium, liberados nos planos Casal e Família.
+- A seleção dos modelos deve aparecer em cards na aba Finanças, com indicação clara do modelo ativo e bloqueio dos modelos Premium para o plano Gratuito.
+- Uma área interna **Divisão das contas** permite selecionar uma despesa e configurar quanto cada integrante pagará. Divisão igual e proporcional oferecem cálculo sugerido; Divisão personalizada aceita valores em reais ou percentuais.
 - A alteração de modelo deve respeitar o plano Casal/Família no banco, não apenas esconder controles na interface.
 - Os valores de renda e alocação são armazenados em centavos (BRL), evitando erros de arredondamento.
 
@@ -25,12 +28,14 @@ A área financeira deve funcionar com residências de 1, 2, 3, 4 ou mais morador
 - As alocações de despesas são limitadas a despesas da mesma residência por políticas RLS.
 - Regras Premium são verificadas no banco para impedir que o plano Individual altere a chave de divisão gratuita.
 
-## Próximas etapas de interface
-1. Exibir renda líquida de cada morador e total consolidado.
-2. Permitir edição individual da própria renda.
-3. Exibir, em cada despesa, quem assume o valor e quanto cabe a cada pessoa.
-4. Integrar a seleção dos cinco modelos originais, depois de recuperar seus nomes e regras exatas.
-5. Preservar histórico e mostrar diferenças quando a residência mudar o modelo de divisão.
+## Regras operacionais da divisão
+- Cada integrante informa renda mensal recebida e valor disponível para a casa. A divisão proporcional usa exclusivamente o valor disponível.
+- A aba **Divisão das contas** salva alocações por despesa e integrante, em centavos de real.
+- A soma das alocações de uma despesa deve corresponder exatamente ao valor total da despesa.
+- Na divisão igual, o app sugere partes iguais e ajusta centavos residuais na última parte.
+- Na divisão proporcional, o app sugere partes de acordo com os valores disponíveis e ajusta centavos residuais na última parte.
+- Na divisão personalizada, o usuário pode definir valores em reais ou percentuais que somem 100%.
+- No Caixa conjunto, o resumo mostra o total disponibilizado, as despesas registradas e o saldo estimado. O saldo é uma estimativa baseada nos lançamentos existentes.
 
 ## Rotina
 O botão de conclusão de hábito é alternável: ao tocar em “Feito” novamente, o app remove a conclusão do usuário no dia atual e atualiza o estado compartilhado. Uma conclusão feita por outro morador não deve ser apagada.
