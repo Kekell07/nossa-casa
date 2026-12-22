@@ -142,6 +142,29 @@ internal data class EventInsertDto(
 )
 
 @Serializable
+internal data class MemberFinanceProfileDto(
+    @SerialName("household_id") val householdId: String,
+    @SerialName("user_id") val userId: String,
+    @SerialName("monthly_income_minor") val monthlyIncomeMinor: Long,
+    @SerialName("distributable_income_minor") val distributableIncomeMinor: Long,
+    @SerialName("currency_code") val currencyCode: String = "BRL"
+)
+
+@Serializable
+internal data class MemberFinanceDisplayDto(
+    @SerialName("user_id") val userId: String,
+    @SerialName("display_name") val displayName: String
+)
+
+@Serializable
+internal data class HouseholdFinanceSettingDto(
+    @SerialName("household_id") val householdId: String,
+    @SerialName("division_model_key") val divisionModelKey: String,
+    @SerialName("custom_rules") val customRules: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.buildJsonObject {},
+    @SerialName("updated_by") val updatedBy: String
+)
+
+@Serializable
 internal data class HouseholdSummaryDto(
     val id: String,
     val name: String,
@@ -433,6 +456,49 @@ internal class HouseholdRepository {
         val cleanName = name.trim().take(60)
         require(cleanName.isNotEmpty()) { "Informe um nome válido." }
         client.postgrest["profiles"].upsert(ProfileDisplayNameDto(userId, cleanName))
+    }
+
+    suspend fun loadMemberFinanceProfiles(): List<MemberFinanceProfileDto> {
+        val (householdId, _) = householdContext()
+        return client.postgrest["household_member_financial_profiles"].select {
+            filter { eq("household_id", householdId) }
+        }.decodeList()
+    }
+
+    suspend fun loadMemberFinanceNames(): Map<String, String> {
+        val (householdId, _) = householdContext()
+        val members = loadHouseholdMembers(householdId)
+        val names = client.postgrest["household_chat_profiles"].select()
+            .decodeList<MemberFinanceDisplayDto>().associate { it.userId to it.displayName }
+        return members.associate { it.userId to (names[it.userId] ?: "Morador") }
+    }
+
+    suspend fun saveMyFinanceProfile(monthlyIncomeMinor: Long, distributableIncomeMinor: Long) {
+        require(monthlyIncomeMinor >= 0 && distributableIncomeMinor >= 0)
+        val (householdId, userId) = householdContext()
+        require(distributableIncomeMinor <= monthlyIncomeMinor) {
+            "O valor disponível para a casa não pode superar a renda recebida."
+        }
+        client.postgrest["household_member_financial_profiles"].upsert(
+            MemberFinanceProfileDto(householdId, userId, monthlyIncomeMinor, distributableIncomeMinor)
+        ) { onConflict = "household_id,user_id" }
+    }
+
+    suspend fun loadFinanceSetting(): HouseholdFinanceSettingDto? {
+        val (householdId, _) = householdContext()
+        return client.postgrest["household_finance_settings"].select {
+            filter { eq("household_id", householdId) }
+        }.decodeList<HouseholdFinanceSettingDto>().firstOrNull()
+    }
+
+    suspend fun saveFinanceModel(modelKey: String) {
+        val (householdId, userId) = householdContext()
+        require(modelKey == "assigned_bills") {
+            "Os outros modelos exigem um plano Casal ou Família e a configuração correspondente."
+        }
+        client.postgrest["household_finance_settings"].upsert(
+            HouseholdFinanceSettingDto(householdId, modelKey, updatedBy = userId)
+        ) { onConflict = "household_id" }
     }
 
     suspend fun loadExpenses(): List<ExpenseDto> {
