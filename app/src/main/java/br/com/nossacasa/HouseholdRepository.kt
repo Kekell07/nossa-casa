@@ -24,6 +24,17 @@ internal data class ExpenseDto(
 
 @Serializable
 internal data class ExpenseAllocationDto(
+    val id: String,
+    @SerialName("household_id") val householdId: String,
+    @SerialName("expense_id") val expenseId: String,
+    @SerialName("user_id") val userId: String,
+    @SerialName("amount_minor") val amountMinor: Long,
+    @SerialName("allocation_note") val allocationNote: String? = null,
+    @SerialName("created_by") val createdBy: String
+)
+
+@Serializable
+internal data class ExpenseAllocationInsertDto(
     @SerialName("household_id") val householdId: String,
     @SerialName("expense_id") val expenseId: String,
     @SerialName("user_id") val userId: String,
@@ -530,7 +541,7 @@ internal class HouseholdRepository {
             filter { eq("household_id", householdId); eq("expense_id", expenseId) }
         }
         val rows = amountsByUser.filterValues { it > 0 }.map { (memberId, amount) ->
-            ExpenseAllocationDto(
+            ExpenseAllocationInsertDto(
                 householdId = householdId,
                 expenseId = expenseId,
                 userId = memberId,
