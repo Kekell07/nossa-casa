@@ -540,7 +540,7 @@ internal class HouseholdRepository {
     }
 
     suspend fun saveExpenseAllocations(expenseId: String, amountsByUser: Map<String, Long>) {
-        val (householdId, userId) = householdContext()
+        val (householdId, _) = householdContext()
         require(amountsByUser.values.all { it >= 0 }) { "Os valores não podem ser negativos." }
         val allocations = buildJsonArray {
             amountsByUser.forEach { (memberId, amount) ->
