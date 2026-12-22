@@ -734,7 +734,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                     } else {
                         Text("R$ 4,90 por pessoa, pagamento único. Sem renovação automática.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("Cada vaga adicional amplia o limite de integrantes da residência.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = { purchaseTarget = "Integrante adicional" }, modifier = Modifier.align(Alignment.End)) { Text("Comprar +1 Acesso") }
+                        TextButton(onClick = { purchaseTarget = "Integrante adicional" }, modifier = Modifier.align(Alignment.End)) { Text("Adquirir +1 Acesso") }
                     }
                 }
             }
@@ -810,7 +810,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                                     Button(onClick = { purchaseTarget = "Casal" }, modifier = Modifier.fillMaxWidth()) { Text("Ver planos e valores") }
                                 } else {
                                     Text("Sua residência já tem um plano compartilhado. Para ampliar o limite, adicione mais um integrante por R$ 4,90, em pagamento único.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                    Button(onClick = { purchaseTarget = "Integrante adicional" }, modifier = Modifier.fillMaxWidth()) { Text("Comprar +1 Acesso") }
+                                    Button(onClick = { purchaseTarget = "Integrante adicional" }, modifier = Modifier.fillMaxWidth()) { Text("Adquirir +1 Acesso") }
                                 }
                             }
                         }
