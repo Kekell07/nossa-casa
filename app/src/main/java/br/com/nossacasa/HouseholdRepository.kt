@@ -186,7 +186,14 @@ internal data class ChatMessageDto(
     @SerialName("household_id") val householdId: String,
     @SerialName("sender_id") val senderId: String,
     val body: String,
-    @SerialName("created_at") val createdAt: String
+    @SerialName("created_at") val createdAt: String,
+    val senderName: String = "Integrante"
+)
+
+@Serializable
+internal data class ChatMemberNameDto(
+    @SerialName("user_id") val userId: String,
+    @SerialName("display_name") val displayName: String
 )
 
 @Serializable
@@ -390,9 +397,13 @@ internal class HouseholdRepository {
 
     suspend fun loadChatMessages(): List<ChatMessageDto> {
         val (householdId, _) = householdContext()
-        return client.postgrest["household_messages"].select {
+        val messages = client.postgrest["household_messages"].select {
             filter { eq("household_id", householdId) }
         }.decodeList<ChatMessageDto>().sortedBy { it.createdAt }
+        val names = client.postgrest["household_chat_profiles"].select()
+            .decodeList<ChatMemberNameDto>()
+            .associate { it.userId to it.displayName }
+        return messages.map { it.copy(senderName = names[it.senderId] ?: "Integrante") }
     }
 
     suspend fun sendChatMessage(body: String) {
