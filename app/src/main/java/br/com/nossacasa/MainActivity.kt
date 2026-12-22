@@ -940,7 +940,8 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                                     }
                                 }
                             }
-                            Text("Validade informada pelo PagBank: \${pixPayment!!.expiresAt.replace("T", " ").take(16)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val pixExpirationLabel = pixPayment!!.expiresAt.replace('T', ' ').take(16)
+                            Text("Validade informada pelo PagBank: $pixExpirationLabel", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             val statusText = when (pixPaymentStatus ?: pixPayment!!.status.lowercase()) {
                                 "approved" -> "Pagamento confirmado"
                                 "pending", "waiting" -> "Aguardando pagamento"
