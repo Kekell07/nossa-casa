@@ -291,15 +291,24 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
                             } catch (_: Throwable) { message = "Não foi possível remover a rotina. Tente novamente." }
                         }
                     }) { Icon(Icons.Default.Delete, contentDescription = "Excluir rotina") }
-                    Button(enabled = !busy && habit.id !in completedToday && !habit.id.startsWith("pending-"), onClick = {
+                    Button(enabled = !busy && !habit.id.startsWith("pending-"), onClick = {
                         scope.launch {
+                            busy = true
                             try {
-                                repository.completeHabit(habit.id)
-                                completedToday.add(habit.id)
-                                message = "Hábito concluído hoje."
+                                if (habit.id in completedToday) {
+                                    repository.undoHabitCompletion(habit.id)
+                                    val refreshed = repository.loadCompletedHabitsToday()
+                                    completedToday.clear()
+                                    completedToday.addAll(refreshed.map { it.habitId }.distinct())
+                                    message = if (habit.id in completedToday) "Outra pessoa já concluiu este hábito hoje." else "Conclusão desfeita."
+                                } else {
+                                    repository.completeHabit(habit.id)
+                                    completedToday.add(habit.id)
+                                    message = "Hábito concluído hoje."
+                                }
                             } catch (error: Throwable) {
-                                message = if (error.message?.contains("duplicate", true) == true) "Este hábito já foi marcado hoje." else "Não foi possível marcar. Tente novamente."
-                            }
+                                message = if (error.message?.contains("duplicate", true) == true) "Este hábito já foi marcado hoje." else "Não foi possível atualizar. Tente novamente."
+                            } finally { busy = false }
                         }
                     }) { Text(if (habit.id in completedToday) "Feito" else "Concluir") }
                 }
