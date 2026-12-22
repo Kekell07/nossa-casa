@@ -557,7 +557,26 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     var showSeatPurchaseDialog by remember { mutableStateOf(false) }
     var purchaseTarget by remember { mutableStateOf<String?>(null) }
+    var paymentForTarget by remember { mutableStateOf<String?>(null) }
+    var checkoutName by remember { mutableStateOf("") }
+    var checkoutDocument by remember { mutableStateOf("") }
+    var checkoutIdempotencyKey by remember { mutableStateOf("") }
+    var pixPayment by remember { mutableStateOf<PixPaymentDto?>(null) }
+    var pixPaymentStatus by remember { mutableStateOf<String?>(null) }
+    var paymentBusy by remember { mutableStateOf(false) }
+    var paymentError by remember { mutableStateOf<String?>(null) }
     val isAdmin = household?.ownerUserId == currentUserId
+
+    LaunchedEffect(purchaseTarget) {
+        val target = purchaseTarget
+        if (target != null && paymentForTarget != target) {
+            paymentForTarget = target
+            checkoutIdempotencyKey = java.util.UUID.randomUUID().toString()
+            pixPayment = null
+            pixPaymentStatus = null
+            paymentError = null
+        }
+    }
 
     LaunchedEffect(Unit) {
         try {
@@ -758,7 +777,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text("Traga mais gente para o Nossa Casa", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                 Text("Conheça os planos Casal e Família para compartilhar a organização da casa e liberar vagas para novos integrantes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                Button(onClick = { message = "Casal: R$ 19,90 para até 2 pessoas. Família: R$ 34,90 para até 4 pessoas. Vaga adicional: R$ 4,90. Pagamento único, sem renovação automática. A compra será habilitada em breve." }, modifier = Modifier.fillMaxWidth()) { Text("Ver planos e valores") }
+                                Button(onClick = { purchaseTarget = "Casal" }, modifier = Modifier.fillMaxWidth()) { Text("Ver planos e valores") }
                             }
                         }
                         if (invites.isNotEmpty()) {
@@ -871,11 +890,123 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
         if (purchaseTarget != null) {
             val target = purchaseTarget!!
             val price = when (target) { "Casal" -> "R$ 19,90"; "Família" -> "R$ 34,90"; else -> "R$ 4,90" }
+            val productId = when (target) {
+                "Casal" -> "nossa_casa_casal_lifetime"
+                "Família" -> "nossa_casa_familia_lifetime"
+                else -> "nossa_casa_seat_addon_lifetime"
+            }
             AlertDialog(
-                onDismissRequest = { purchaseTarget = null },
-                title = { Text("Compra: $target") },
-                text = { Text("$target • $price • pagamento único, sem renovação automática. O checkout ainda não está integrado. Nenhuma cobrança será feita e nenhum acesso será liberado antes da confirmação segura do pagamento.") },
-                confirmButton = { TextButton(onClick = { purchaseTarget = null }) { Text("Entendi") } }
+                onDismissRequest = { if (!paymentBusy) purchaseTarget = null },
+                title = { Text(if (pixPayment == null) "Finalizar compra: $target" else "Pagamento Pix: $target") },
+                text = {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (pixPayment == null) {
+                            Text("$target • $price • pagamento único, sem renovação automática.")
+                            Text("O PagBank exige nome completo e CPF/CNPJ para gerar a cobrança Pix. Esse documento é enviado ao PagBank e não é salvo no cadastro do Nossa Casa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            OutlinedTextField(
+                                value = checkoutName,
+                                onValueChange = { checkoutName = it.take(120); paymentError = null },
+                                label = { Text("Nome completo") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = checkoutDocument,
+                                onValueChange = { checkoutDocument = it.filter { ch -> ch.isDigit() }.take(14); paymentError = null },
+                                label = { Text("CPF ou CNPJ") },
+                                singleLine = true,
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (paymentError != null) Text(paymentError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            Text("Ambiente de testes: nenhuma cobrança real será feita.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        } else {
+                            Text("Pix gerado. Abra o aplicativo do seu banco e use o código abaixo.")
+                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Pix copia e cola", fontWeight = FontWeight.SemiBold)
+                                    Text(pixPayment!!.pixCopyPaste, style = MaterialTheme.typography.bodySmall)
+                                    OutlinedButton(onClick = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Pix Nossa Casa", pixPayment!!.pixCopyPaste))
+                                        message = "Código Pix copiado."
+                                    }, modifier = Modifier.fillMaxWidth()) {
+                                        Icon(Icons.Default.ContentCopy, contentDescription = null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Copiar código Pix")
+                                    }
+                                }
+                            }
+                            Text("Validade informada pelo PagBank: \${pixPayment!!.expiresAt.replace("T", " ").take(16)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val statusText = when (pixPaymentStatus ?: pixPayment!!.status.lowercase()) {
+                                "approved" -> "Pagamento confirmado"
+                                "pending", "waiting" -> "Aguardando pagamento"
+                                "rejected" -> "Pagamento recusado"
+                                "cancelled" -> "Pagamento cancelado"
+                                "review_required" -> "Pagamento em análise"
+                                else -> pixPaymentStatus ?: pixPayment!!.status
+                            }
+                            Text("Status: $statusText", fontWeight = FontWeight.SemiBold, color = if (pixPaymentStatus == "approved") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                            if (paymentError != null) Text(paymentError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !paymentBusy && if (pixPayment == null) checkoutName.trim().length >= 3 && checkoutDocument.length in 11..14 else true,
+                        onClick = {
+                            paymentBusy = true
+                            paymentError = null
+                            scope.launch {
+                                try {
+                                    if (pixPayment == null) {
+                                        pixPayment = repository.createPixPayment(
+                                            householdId = household!!.id,
+                                            productId = productId,
+                                            customerName = checkoutName,
+                                            document = checkoutDocument,
+                                            idempotencyKey = checkoutIdempotencyKey
+                                        )
+                                        pixPaymentStatus = pixPayment?.status?.lowercase()
+                                    } else {
+                                        val status = repository.checkPixPayment(pixPayment!!.paymentAttemptId)
+                                        pixPaymentStatus = status
+                                        if (status == "approved") {
+                                            household = repository.loadHouseholdSummary()
+                                            members.clear()
+                                            members.addAll(repository.loadHouseholdMembers(household!!.id))
+                                            invites.clear()
+                                            invites.addAll(repository.loadHouseholdInvites(household!!.id))
+                                            message = "Pagamento confirmado! Seu plano foi atualizado."
+                                            pixPayment = null
+                                            paymentForTarget = null
+                                            purchaseTarget = null
+                                        } else {
+                                            paymentError = "O PagBank ainda não confirmou o pagamento. Tente verificar novamente em alguns instantes."
+                                        }
+                                    }
+                                } catch (error: Throwable) {
+                                    paymentError = error.message ?: "Não foi possível concluir esta etapa."
+                                } finally { paymentBusy = false }
+                            }
+                        }
+                    ) {
+                        Text(
+                            when {
+                                paymentBusy && pixPayment == null -> "Gerando Pix…"
+                                paymentBusy -> "Verificando…"
+                                pixPayment == null -> "Gerar Pix"
+                                else -> "Já paguei, verificar"
+                            }
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(enabled = !paymentBusy, onClick = { purchaseTarget = null }) { Text("Fechar") }
+                }
             )
         }
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
