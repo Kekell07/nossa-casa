@@ -67,6 +67,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
         var currentFinanceUser by remember { mutableStateOf("") }
         var financeModel by remember { mutableStateOf("assigned_bills") }
         var financeLoading by remember { mutableStateOf(true) }
+        var incomeDialogOpen by remember { mutableStateOf(false) }
         var reportOpen by remember { mutableStateOf(false) }
         var reportLoading by remember { mutableStateOf(false) }
         var reportTotals by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
@@ -103,98 +104,83 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
         val premiumFinance = financePlan.lowercase() in setOf("casal", "familia")
         LaunchedEffect(Unit) { runCatching { financePlan = repository.loadHouseholdSummary().planCode.lowercase() } }
         if (financeArea == "overview") {
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Renda e contribuição dos moradores", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("Informe quanto você recebe e quanto realmente pode destinar à casa depois de pagar suas contas pessoais.")
-                OutlinedTextField(monthlyIncome, { monthlyIncome = it }, Modifier.fillMaxWidth(), label = { Text("Minha renda mensal recebida (R$)") }, singleLine = true)
-                OutlinedTextField(distributableIncome, { distributableIncome = it }, Modifier.fillMaxWidth(), label = { Text("Quanto posso disponibilizar para a casa (R$)") }, singleLine = true)
-                Text("Exemplo: recebe R$ 3.500, paga R$ 1.500 em contas pessoais e disponibiliza R$ 2.000.", style = MaterialTheme.typography.bodySmall)
-                Button(enabled = !financeLoading, onClick = {
-                    if (monthlyCents < 0 || distributableCents < 0 || distributableCents > monthlyCents) {
-                        message = "O valor disponível deve ser igual ou menor que a renda recebida."
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Resumo da casa", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Despesas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text(formatMoney(total), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("Em aberto", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text(formatMoney(unpaid), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
+                    }
+                    androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.18f))
+                    Text("Disponível para a casa", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(formatMoney(totalHouseholdAvailable), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+            }
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("Disponibilidade por morador", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    if (financeLoading) {
+                        Text("Carregando dados dos moradores…", style = MaterialTheme.typography.bodySmall)
+                    } else if (financeProfiles.isEmpty()) {
+                        Text("Adicione moradores para acompanhar a disponibilidade da casa.", style = MaterialTheme.typography.bodySmall)
                     } else {
-                        scope.launch {
-                            try {
-                                repository.saveMyFinanceProfile(monthlyCents, distributableCents)
-                                financeProfiles = repository.loadMemberFinanceProfiles()
-                                financeNames = repository.loadMemberFinanceNames()
-                                message = "Seus valores foram salvos."
-                            } catch (error: Throwable) { message = error.message ?: "Não foi possível salvar seus valores." }
-                        }
-                    }
-                }, modifier = Modifier.fillMaxWidth()) { Text("Salvar meus valores") }
-                Text("Renda recebida da residência: " + formatMoney(totalHouseholdIncome), fontWeight = FontWeight.SemiBold)
-                Text("Disponível para as despesas da casa: " + formatMoney(totalHouseholdAvailable), fontWeight = FontWeight.Bold)
-                if (financeProfiles.isNotEmpty()) {
-                    Text("Por morador", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    financeProfiles.forEach { profile ->
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(financeNames[profile.userId] ?: "Morador", fontWeight = FontWeight.SemiBold)
-                            Text("Recebe: " + formatMoney(profile.monthlyIncomeMinor) + " • Disponibiliza: " + formatMoney(profile.distributableIncomeMinor), style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-            }
-        }
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Visão geral", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Despesas registradas", style = MaterialTheme.typography.labelSmall)
-                        Text(formatMoney(total), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text("Em aberto", style = MaterialTheme.typography.labelSmall)
-                        Text(formatMoney(unpaid), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    }
-                }
-                Text("Valor disponível para a casa", style = MaterialTheme.typography.labelMedium)
-                Text(formatMoney(totalHouseholdAvailable), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                if (financeProfiles.isNotEmpty()) {
-                    Text("Disponibilidade por morador", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    val maxAvailable = financeProfiles.maxOfOrNull { it.distributableIncomeMinor }?.coerceAtLeast(1L) ?: 1L
-                    financeProfiles.forEach { profile ->
-                        val share = profile.distributableIncomeMinor.toFloat() / maxAvailable.toFloat()
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(financeNames[profile.userId] ?: "Morador", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                                Text(formatMoney(profile.distributableIncomeMinor), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                            }
-                            androidx.compose.material3.LinearProgressIndicator(progress = { share }, modifier = Modifier.fillMaxWidth())
-                        }
-                    }
-                }
-                Button(enabled = !reportLoading, onClick = {
-                    scope.launch {
-                        reportLoading = true
-                        try {
-                            val totals = mutableMapOf<String, Long>()
-                            val counts = mutableMapOf<String, Int>()
-                            var expenseCount = 0
-                            val currentMonth = java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US).format(java.util.Date())
-                            expenses.filter { !it.id.startsWith("pending-") && it.expenseDate.startsWith(currentMonth) }.forEach { expense ->
-                                val allocations = repository.loadExpenseAllocations(expense.id)
-                                if (allocations.isNotEmpty()) expenseCount += 1
-                                allocations.forEach { allocation ->
-                                    totals[allocation.userId] = (totals[allocation.userId] ?: 0L) + allocation.amountMinor
-                                    counts[allocation.userId] = (counts[allocation.userId] ?: 0) + 1
+                        financeProfiles.forEach { profile ->
+                            val memberTotal = totalHouseholdAvailable.coerceAtLeast(1L)
+                            val share = (profile.distributableIncomeMinor.toFloat() / memberTotal.toFloat()).coerceIn(0f, 1f)
+                            val percent = if (totalHouseholdAvailable > 0L) (profile.distributableIncomeMinor * 100.0 / totalHouseholdAvailable).toInt() else 0
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(financeNames[profile.userId] ?: "Morador", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    Text(formatMoney(profile.distributableIncomeMinor) + " • " + percent + "%", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                                 }
+                                androidx.compose.material3.LinearProgressIndicator(progress = { share }, modifier = Modifier.fillMaxWidth())
                             }
-                            reportTotals = totals
-                            reportCounts = counts
-                            reportExpenseCount = expenseCount
-                            reportOpen = true
-                        } catch (error: Throwable) {
-                            message = error.message ?: "Não foi possível montar o relatório."
-                        } finally { reportLoading = false }
+                        }
                     }
-                }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (reportLoading) "Preparando relatório..." else "Ver relatório de colaboração")
+                    Button(enabled = !reportLoading, onClick = {
+                        scope.launch {
+                            reportLoading = true
+                            try {
+                                val totals = mutableMapOf<String, Long>()
+                                val counts = mutableMapOf<String, Int>()
+                                var expenseCount = 0
+                                val currentMonth = java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US).format(java.util.Date())
+                                expenses.filter { !it.id.startsWith("pending-") && it.expenseDate.startsWith(currentMonth) }.forEach { expense ->
+                                    val allocations = repository.loadExpenseAllocations(expense.id)
+                                    if (allocations.isNotEmpty()) expenseCount += 1
+                                    allocations.forEach { allocation ->
+                                        totals[allocation.userId] = (totals[allocation.userId] ?: 0L) + allocation.amountMinor
+                                        counts[allocation.userId] = (counts[allocation.userId] ?: 0) + 1
+                                    }
+                                }
+                                reportTotals = totals
+                                reportCounts = counts
+                                reportExpenseCount = expenseCount
+                                reportOpen = true
+                            } catch (error: Throwable) {
+                                message = error.message ?: "Não foi possível montar o relatório."
+                            } finally { reportLoading = false }
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (reportLoading) "Preparando relatório…" else "Relatório de colaboração")
+                    }
                 }
             }
-        }
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Minha renda e contribuição", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text("Recebida: " + formatMoney(monthlyCents) + "  •  Disponível: " + formatMoney(distributableCents), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = { incomeDialogOpen = true }) { Text("Editar") }
+                }
+            }
         }
         if (financeArea == "organization") {
         Text("Organização financeira", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -507,6 +493,39 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 }
             }
         }
+        }
+        if (incomeDialogOpen) {
+            AlertDialog(
+                onDismissRequest = { incomeDialogOpen = false },
+                title = { Text("Minha renda e contribuição") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(monthlyIncome, { monthlyIncome = it }, Modifier.fillMaxWidth(), label = { Text("Renda mensal recebida (R$)") }, singleLine = true)
+                        OutlinedTextField(distributableIncome, { distributableIncome = it }, Modifier.fillMaxWidth(), label = { Text("Quanto posso disponibilizar (R$)") }, singleLine = true)
+                        Text("Informe o valor que sobra depois das suas despesas pessoais.", style = MaterialTheme.typography.bodySmall)
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = !financeLoading, onClick = {
+                        if (monthlyCents < 0 || distributableCents < 0 || distributableCents > monthlyCents) {
+                            message = "O valor disponível deve ser igual ou menor que a renda recebida."
+                        } else {
+                            scope.launch {
+                                financeLoading = true
+                                try {
+                                    repository.saveMyFinanceProfile(monthlyCents, distributableCents)
+                                    financeProfiles = repository.loadMemberFinanceProfiles()
+                                    financeNames = repository.loadMemberFinanceNames()
+                                    incomeDialogOpen = false
+                                    message = "Seus valores foram salvos."
+                                } catch (error: Throwable) { message = error.message ?: "Não foi possível salvar seus valores." }
+                                finally { financeLoading = false }
+                            }
+                        }
+                    }) { Text("Salvar") }
+                },
+                dismissButton = { TextButton(onClick = { incomeDialogOpen = false }) { Text("Cancelar") } }
+            )
         }
         if (reportOpen) {
             val reportTotal = reportTotals.values.sum()
