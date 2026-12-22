@@ -339,12 +339,24 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
     var syncError by remember { mutableStateOf<String?>(null) }
     val homePrefs = remember { context.getSharedPreferences("nossa_casa_names", Context.MODE_PRIVATE) }
     var homeDisplayName by remember { mutableStateOf(homePrefs.getString("name_$pendingOwnerId", "") ?: "") }
+    var profileNameLoaded by remember(pendingOwnerId) { mutableStateOf(false) }
     var householdPlan by remember { mutableStateOf("individual") }
     LaunchedEffect(pendingOwnerId, pendingInviteToken) {
         homeDisplayName = homePrefs.getString("name_$pendingOwnerId", "") ?: ""
         if (pendingInviteToken.isNullOrBlank()) {
             runCatching { householdPlan = repository.loadHouseholdSummary().planCode }
+            val remoteName = runCatching { repository.loadMyDisplayName() }.getOrNull()
+            if (!remoteName.isNullOrBlank()) {
+                homeDisplayName = remoteName
+                homePrefs.edit().putString("name_$pendingOwnerId", remoteName).apply()
+            }
+            profileNameLoaded = true
         }
+    }
+    LaunchedEffect(pendingOwnerId, homeDisplayName, profileNameLoaded) {
+        if (!profileNameLoaded || homeDisplayName.isBlank()) return@LaunchedEffect
+        delay(800)
+        runCatching { repository.saveMyDisplayName(homeDisplayName) }
     }
 
     LaunchedEffect(pendingInviteToken) {
