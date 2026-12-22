@@ -288,12 +288,15 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                                 members.mapIndexed { index, p -> p.userId to (if (index == members.lastIndex) selectedExpense.amountMinor - each * (members.size - 1) else each) }.toMap()
                             } else emptyMap()
                             "proportional_split" -> if (totalAvailable > 0L) {
-                                var assigned = 0L
-                                members.mapIndexed { index, p ->
-                                    val share = if (index == members.lastIndex) selectedExpense.amountMinor - assigned
-                                    else (selectedExpense.amountMinor.toDouble() * p.distributableIncomeMinor / totalAvailable).toLong().also { assigned += it }
-                                    p.userId to share
-                                }.toMap()
+                                val base = members.associate { member ->
+                                    member.userId to selectedExpense.amountMinor.toBigDecimal()
+                                        .multiply(member.distributableIncomeMinor.toBigDecimal())
+                                        .divide(totalAvailable.toBigDecimal(), 0, java.math.RoundingMode.DOWN)
+                                        .toLong()
+                                }
+                                val remainder = selectedExpense.amountMinor - base.values.sum()
+                                val remainderUser = members.maxByOrNull { it.distributableIncomeMinor }?.userId
+                                base.mapValues { (memberId, amount) -> amount + if (memberId == remainderUser) remainder else 0L }
                             } else emptyMap()
                             else -> emptyMap()
                         }
@@ -310,19 +313,22 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                         }, modifier = Modifier.fillMaxWidth()) { Text("Recalcular divisão") }
                     }
                     val parsedInputs = allocationInputs.mapValues { (_, value) -> value.trim().replace(",", ".").toBigDecimalOrNull() }
-                    val allInputsValid = parsedInputs.size == financeProfiles.size && parsedInputs.values.all { it != null && it >= java.math.BigDecimal.ZERO }
+                    val allInputsValid = parsedInputs.keys == financeProfiles.map { it.userId }.toSet() && parsedInputs.values.all { it != null && it >= java.math.BigDecimal.ZERO }
                     val parsedAllocations = if (!allInputsValid) emptyMap() else if (allocationAsPercent && financeModel == "custom_split") {
                         val values = parsedInputs.values.filterNotNull()
                         val totalPercent = values.fold(java.math.BigDecimal.ZERO) { acc, value -> acc + value }
                         if (values.size != financeProfiles.size || values.any { it < java.math.BigDecimal.ZERO } || totalPercent.compareTo(java.math.BigDecimal("100")) != 0) emptyMap()
                         else {
-                            var assigned = 0L
-                            financeProfiles.mapIndexed { index, profile ->
+                            val base = financeProfiles.associate { profile ->
                                 val percent = parsedInputs[profile.userId] ?: java.math.BigDecimal.ZERO
-                                val share = if (index == financeProfiles.lastIndex) selectedExpense.amountMinor - assigned
-                                else (selectedExpense.amountMinor.toBigDecimal().multiply(percent).divide(java.math.BigDecimal("100"), 0, java.math.RoundingMode.DOWN).toLong()).also { assigned += it }
-                                profile.userId to share
-                            }.toMap()
+                                profile.userId to selectedExpense.amountMinor.toBigDecimal()
+                                    .multiply(percent)
+                                    .divide(java.math.BigDecimal("100"), 0, java.math.RoundingMode.DOWN)
+                                    .toLong()
+                            }
+                            val remainder = selectedExpense.amountMinor - base.values.sum()
+                            val remainderUser = financeProfiles.maxByOrNull { parsedInputs[it.userId] ?: java.math.BigDecimal.ZERO }?.userId
+                            base.mapValues { (memberId, amount) -> amount + if (memberId == remainderUser) remainder else 0L }
                         }
                     } else parsedInputs.mapValues { (_, value) ->
                         value?.let { runCatching { it.movePointRight(2).longValueExact() }.getOrNull() } ?: 0L
