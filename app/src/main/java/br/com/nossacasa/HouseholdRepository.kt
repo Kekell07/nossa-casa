@@ -168,7 +168,8 @@ internal data class MemberFinanceProfileDto(
     @SerialName("user_id") val userId: String,
     @SerialName("monthly_income_minor") val monthlyIncomeMinor: Long,
     @SerialName("distributable_income_minor") val distributableIncomeMinor: Long,
-    @SerialName("currency_code") val currencyCode: String = "BRL"
+    @SerialName("currency_code") val currencyCode: String = "BRL",
+    @SerialName("updated_by") val updatedBy: String? = null
 )
 
 @Serializable
@@ -504,7 +505,7 @@ internal class HouseholdRepository {
             "O valor disponível para a casa não pode superar a renda recebida."
         }
         client.postgrest["household_member_financial_profiles"].upsert(
-            MemberFinanceProfileDto(householdId, userId, monthlyIncomeMinor, distributableIncomeMinor)
+            MemberFinanceProfileDto(householdId, userId, monthlyIncomeMinor, distributableIncomeMinor, updatedBy = userId)
         ) { onConflict = "household_id,user_id" }
     }
 
