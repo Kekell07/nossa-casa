@@ -191,8 +191,8 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
         if (financeSection == "models") {
             Text("Escolha como a residência vai organizar as despesas.", style = MaterialTheme.typography.bodyMedium)
             val models = listOf(
-                Triple("assigned_bills", "Contas separadas", "Cada pessoa assume contas específicas. Modelo gratuito para uso individual."),
-                Triple("joint_pool", "Caixa conjunto", "Todos juntam o valor disponível, pagam as despesas da casa e dividem o saldo restante."),
+                Triple("assigned_bills", "Contas separadas", "Gratuito: o único usuário assume 100% das contas. Casal e Família: definem quanto cada integrante paga em cada despesa."),
+                Triple("joint_pool", "Caixa conjunto", "Cada integrante contribui para um caixa comum, e as despesas da casa são pagas com esse saldo."),
                 Triple("equal_split", "Divisão igual", "O valor das despesas é repartido igualmente entre os integrantes."),
                 Triple("proportional_split", "Divisão proporcional", "Cada integrante contribui conforme o valor que disponibiliza para a casa."),
                 Triple("custom_split", "Divisão personalizada", "Os integrantes definem valores ou percentuais próprios para cada despesa.")
