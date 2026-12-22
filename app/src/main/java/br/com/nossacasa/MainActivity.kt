@@ -1278,7 +1278,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
                 if (title.isNotEmpty()) {
                     busy = true
                     val tempId = "pending-" + System.nanoTime()
-                    PendingSyncGuard.begin(tempId)
+                    PendingSyncGuard.tryBegin(tempId)
                     val pending = HouseTask(nextTaskId(tasks), title, false, tempId)
                     tasks.add(0, pending)
                     PendingLocalStore.put(context, PendingLocalEntry("task", tempId, title), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
@@ -1358,7 +1358,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                 if (value.isNotEmpty() && !busy) {
                     busy = true
                     val tempId = "pending-" + System.nanoTime()
-                    PendingSyncGuard.begin(tempId)
+                    PendingSyncGuard.tryBegin(tempId)
                     items.add(0, CloudEntry(tempId, value))
                     PendingLocalStore.put(context, PendingLocalEntry("shopping", tempId, value), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
                     draft = ""
@@ -1423,7 +1423,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                 if (value.isNotEmpty() && !busy) {
                     busy = true
                     val tempId = "pending-" + System.nanoTime()
-                    PendingSyncGuard.begin(tempId)
+                    PendingSyncGuard.tryBegin(tempId)
                     events.add(0, CloudEntry(tempId, value))
                     PendingLocalStore.put(context, PendingLocalEntry("event", tempId, value), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
                     draft = ""
