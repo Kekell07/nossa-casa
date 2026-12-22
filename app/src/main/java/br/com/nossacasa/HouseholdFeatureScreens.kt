@@ -89,6 +89,20 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
         val distributableCents = distributableIncome.trim().replace(",", ".").toBigDecimalOrNull()?.let { runCatching { it.movePointRight(2).longValueExact() }.getOrNull() } ?: 0L
         val totalHouseholdIncome = financeProfiles.sumOf { it.monthlyIncomeMinor }
         val totalHouseholdAvailable = financeProfiles.sumOf { it.distributableIncomeMinor }
+        var financeArea by remember { mutableStateOf("overview") }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            FilterChip(selected = financeArea == "overview", onClick = { financeArea = "overview" }, label = { Text("Visão geral") })
+            FilterChip(selected = financeArea == "organization", onClick = { financeArea = "organization" }, label = { Text("Organização") })
+            FilterChip(selected = financeArea == "transactions", onClick = { financeArea = "transactions" }, label = { Text("Lançamentos") })
+        }
+        var financePlan by remember { mutableStateOf("individual") }
+        var financeSection by remember { mutableStateOf("models") }
+        var selectedExpenseId by remember { mutableStateOf("") }
+        var allocationInputs by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+        var allocationAsPercent by remember { mutableStateOf(false) }
+        val premiumFinance = financePlan.lowercase() in setOf("casal", "familia")
+        LaunchedEffect(Unit) { runCatching { financePlan = repository.loadHouseholdSummary().planCode.lowercase() } }
+        if (financeArea == "overview") {
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Renda e contribuição dos moradores", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -180,13 +194,8 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 }
             }
         }
-        var financePlan by remember { mutableStateOf("individual") }
-        var financeSection by remember { mutableStateOf("models") }
-        var selectedExpenseId by remember { mutableStateOf("") }
-        var allocationInputs by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-        var allocationAsPercent by remember { mutableStateOf(false) }
-        val premiumFinance = financePlan.lowercase() in setOf("casal", "familia")
-        LaunchedEffect(Unit) { runCatching { financePlan = repository.loadHouseholdSummary().planCode.lowercase() } }
+        }
+        if (financeArea == "organization") {
         Text("Organização financeira", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = financeSection == "models", onClick = { financeSection = "models" }, label = { Text("Modelos") })
@@ -345,6 +354,8 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 } else Text("Selecione uma despesa para configurar os pagamentos.")
             }
         }
+        }
+        if (financeArea == "transactions") {
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Total registrado", color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -458,39 +469,6 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 }
             }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Salvando..." else "Adicionar despesa") }
-        if (reportOpen) {
-            val reportTotal = reportTotals.values.sum()
-            AlertDialog(
-                onDismissRequest = { reportOpen = false },
-                title = { Text("Relatório de colaboração") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Total distribuído: " + formatMoney(reportTotal), fontWeight = FontWeight.Bold)
-                        Text("Despesas consideradas: " + expenses.count { !it.id.startsWith("pending-") })
-                        if (financeProfiles.isEmpty()) Text("Ainda não há moradores cadastrados.")
-                        financeProfiles.forEach { profile ->
-                            val contributed = reportTotals[profile.userId] ?: 0L
-                            val percent = if (reportTotal > 0L) contributed.toDouble() * 100.0 / reportTotal else 0.0
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(financeNames[profile.userId] ?: "Morador", fontWeight = FontWeight.SemiBold)
-                                Text("Colaboração registrada: " + formatMoney(contributed) + " (" + String.format(java.util.Locale("pt", "BR"), "%.1f", percent) + "%)")
-                                if (premiumFinance) {
-                                    Text("Despesas em que participou: " + (reportCounts[profile.userId] ?: 0), style = MaterialTheme.typography.bodySmall)
-                                    Text("Disponibilizou para a casa: " + formatMoney(profile.distributableIncomeMinor), style = MaterialTheme.typography.bodySmall)
-                                    Text("Diferença entre disponibilidade e divisão: " + formatMoney(profile.distributableIncomeMinor - contributed), style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                        }
-                        if (premiumFinance) {
-                            Text("O relatório considera somente divisões salvas por despesa. Valores disponíveis são informados pelos próprios moradores.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        } else {
-                            Text("O relatório mostra apenas as colaborações registradas nas divisões das contas.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                },
-                confirmButton = { TextButton(onClick = { reportOpen = false }) { Text("Fechar") } }
-            )
-        }
         if (message != null) Text(message!!, color = MaterialTheme.colorScheme.primary)
         Text("Lançamentos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         if (expenses.isEmpty()) Text("Nenhuma despesa registrada.")
@@ -527,6 +505,40 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                     }) { Icon(Icons.Default.Delete, contentDescription = "Excluir despesa") }
                 }
             }
+        }
+        }
+        if (reportOpen) {
+            val reportTotal = reportTotals.values.sum()
+            AlertDialog(
+                onDismissRequest = { reportOpen = false },
+                title = { Text("Relatório de colaboração") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Total distribuído: " + formatMoney(reportTotal), fontWeight = FontWeight.Bold)
+                        Text("Despesas consideradas: " + expenses.count { !it.id.startsWith("pending-") })
+                        if (financeProfiles.isEmpty()) Text("Ainda não há moradores cadastrados.")
+                        financeProfiles.forEach { profile ->
+                            val contributed = reportTotals[profile.userId] ?: 0L
+                            val percent = if (reportTotal > 0L) contributed.toDouble() * 100.0 / reportTotal else 0.0
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(financeNames[profile.userId] ?: "Morador", fontWeight = FontWeight.SemiBold)
+                                Text("Colaboração registrada: " + formatMoney(contributed) + " (" + String.format(java.util.Locale("pt", "BR"), "%.1f", percent) + "%)")
+                                if (premiumFinance) {
+                                    Text("Despesas em que participou: " + (reportCounts[profile.userId] ?: 0), style = MaterialTheme.typography.bodySmall)
+                                    Text("Disponibilizou para a casa: " + formatMoney(profile.distributableIncomeMinor), style = MaterialTheme.typography.bodySmall)
+                                    Text("Diferença entre disponibilidade e divisão: " + formatMoney(profile.distributableIncomeMinor - contributed), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                        if (premiumFinance) {
+                            Text("O relatório considera somente divisões salvas por despesa. Valores disponíveis são informados pelos próprios moradores.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            Text("O relatório mostra apenas as colaborações registradas nas divisões das contas.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { reportOpen = false }) { Text("Fechar") } }
+            )
         }
     }
 }
