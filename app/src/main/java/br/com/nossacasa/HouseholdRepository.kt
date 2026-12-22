@@ -23,6 +23,17 @@ internal data class ExpenseDto(
 )
 
 @Serializable
+internal data class ExpenseAllocationDto(
+    @SerialName("id") val id: String? = null,
+    @SerialName("household_id") val householdId: String,
+    @SerialName("expense_id") val expenseId: String,
+    @SerialName("user_id") val userId: String,
+    @SerialName("amount_minor") val amountMinor: Long,
+    @SerialName("allocation_note") val allocationNote: String? = null,
+    @SerialName("created_by") val createdBy: String
+)
+
+@Serializable
 internal data class ExpenseInsertDto(
     val id: String,
     @SerialName("household_id") val householdId: String,
@@ -492,13 +503,43 @@ internal class HouseholdRepository {
     }
 
     suspend fun saveFinanceModel(modelKey: String) {
+        val allowed = setOf("assigned_bills", "joint_pool", "equal_split", "proportional_split", "custom_split")
+        require(modelKey in allowed) { "Modelo de divisão inválido." }
         val (householdId, userId) = householdContext()
-        require(modelKey == "assigned_bills") {
-            "Os outros modelos exigem um plano Casal ou Família e a configuração correspondente."
+        if (modelKey != "assigned_bills") {
+            val plan = loadHouseholdSummary().planCode.lowercase()
+            require(plan in setOf("casal", "familia")) {
+                "Este modelo está disponível nos planos Casal e Família."
+            }
         }
         client.postgrest["household_finance_settings"].upsert(
             HouseholdFinanceSettingDto(householdId, modelKey, updatedBy = userId)
         ) { onConflict = "household_id" }
+    }
+
+    suspend fun loadExpenseAllocations(expenseId: String): List<ExpenseAllocationDto> {
+        val (householdId, _) = householdContext()
+        return client.postgrest["household_expense_allocations"].select {
+            filter { eq("household_id", householdId); eq("expense_id", expenseId) }
+        }.decodeList()
+    }
+
+    suspend fun saveExpenseAllocations(expenseId: String, amountsByUser: Map<String, Long>) {
+        val (householdId, userId) = householdContext()
+        require(amountsByUser.values.all { it >= 0 }) { "Os valores não podem ser negativos." }
+        client.postgrest["household_expense_allocations"].delete {
+            filter { eq("household_id", householdId); eq("expense_id", expenseId) }
+        }
+        val rows = amountsByUser.filterValues { it > 0 }.map { (memberId, amount) ->
+            ExpenseAllocationDto(
+                householdId = householdId,
+                expenseId = expenseId,
+                userId = memberId,
+                amountMinor = amount,
+                createdBy = userId
+            )
+        }
+        if (rows.isNotEmpty()) client.postgrest["household_expense_allocations"].insert(rows)
     }
 
     suspend fun loadExpenses(): List<ExpenseDto> {
