@@ -197,6 +197,12 @@ internal data class ChatMemberNameDto(
 )
 
 @Serializable
+internal data class ProfileDisplayNameDto(
+    @SerialName("user_id") val userId: String,
+    @SerialName("display_name") val displayName: String
+)
+
+@Serializable
 internal data class ChatMessageInsertDto(
     @SerialName("household_id") val householdId: String,
     @SerialName("sender_id") val senderId: String,
@@ -413,6 +419,20 @@ internal class HouseholdRepository {
         client.postgrest["household_messages"].insert(
             ChatMessageInsertDto(householdId = householdId, senderId = userId, body = cleanBody)
         )
+    }
+
+    suspend fun loadMyDisplayName(): String {
+        val userId = client.auth.currentUserOrNull()?.id ?: error("authentication_required")
+        return client.postgrest["profiles"].select {
+            filter { eq("user_id", userId) }
+        }.decodeList<ProfileDisplayNameDto>().firstOrNull()?.displayName.orEmpty()
+    }
+
+    suspend fun saveMyDisplayName(name: String) {
+        val userId = client.auth.currentUserOrNull()?.id ?: error("authentication_required")
+        val cleanName = name.trim().take(60)
+        require(cleanName.isNotEmpty()) { "Informe um nome válido." }
+        client.postgrest["profiles"].upsert(ProfileDisplayNameDto(userId, cleanName))
     }
 
     suspend fun loadExpenses(): List<ExpenseDto> {
