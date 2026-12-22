@@ -2,7 +2,7 @@ package br.com.nossacasa
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -74,8 +74,9 @@ internal fun ChatScreen(repository: HouseholdRepository) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 6.dp)
             ) {
-                items(messages, key = { it.id }) { message ->
+                itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
                     val mine = message.senderId == currentUserId
+                    val showSender = index == 0 || messages[index - 1].senderId != message.senderId
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
@@ -90,7 +91,7 @@ internal fun ChatScreen(repository: HouseholdRepository) {
                             modifier = Modifier.widthIn(max = 300.dp)
                         ) {
                             Column(Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
-                                Text(if (mine) "Você" else "Integrante", style = MaterialTheme.typography.labelSmall, color = if (mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                                if (showSender) Text(if (mine) "Você" else message.senderName, style = MaterialTheme.typography.labelSmall, color = if (mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
                                 Text(message.body, color = if (mine) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
                                 Text(message.createdAt.replace("T", " ").take(16), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
