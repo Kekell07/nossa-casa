@@ -248,7 +248,7 @@ class MainActivity : FragmentActivity() {
 
 private enum class Tab(val label: String) { HOME("Início"), TASKS("Tarefas"), SHOP("Compras"), AGENDA("Agenda"), FINANCE("Finanças"), HABITS("Rotina"), CHAT("Chat"), USER("Usuário"), SETTINGS("Config.") }
 internal data class HouseTask(val id: Int, val title: String, val done: Boolean = false, val remoteId: String? = null)
-internal data class CloudEntry(val id: String, val title: String)
+internal data class CloudEntry(val id: String, val title: String, val isInCart: Boolean = false)
 
 internal fun stablePendingRemoteId(ownerId: String, localId: String): String =
     java.util.UUID.nameUUIDFromBytes((ownerId + ":" + localId).toByteArray(Charsets.UTF_8)).toString()
@@ -287,7 +287,11 @@ private suspend fun syncPendingEntries(
                 "shopping" -> {
                     val saved = repository.addShoppingItem(stablePendingRemoteId(ownerId, pending.id), pending.title)
                     val index = shopping.indexOfFirst { it.id == pending.id }
-                    if (index >= 0) shopping[index] = CloudEntry(saved.id, saved.title)
+                    if (index >= 0) {
+                        val inCart = shopping[index].isInCart
+                        shopping[index] = CloudEntry(saved.id, saved.title, inCart)
+                        if (inCart) repository.setShoppingItemInCart(saved.id, true)
+                    }
                 }
                 "event" -> {
                     val saved = repository.addEvent(stablePendingRemoteId(ownerId, pending.id), pending.title)
@@ -416,7 +420,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                 tasks.add(HouseTask(index + 1, item.title, item.isDone, item.id))
             }
             shopping.clear()
-            remoteShopping.forEach { shopping.add(CloudEntry(it.id, it.title)) }
+            remoteShopping.forEach { shopping.add(CloudEntry(it.id, it.title, it.isInCart)) }
             events.clear()
             remoteEvents.forEach { events.add(CloudEntry(it.id, it.title)) }
             expenses.clear()
@@ -463,7 +467,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                     tasks.add(HouseTask(index + 1, item.title, item.isDone, item.id))
                 }
                 shopping.clear()
-                remoteShopping.forEach { shopping.add(CloudEntry(it.id, it.title)) }
+                remoteShopping.forEach { shopping.add(CloudEntry(it.id, it.title, it.isInCart)) }
                 events.clear()
                 remoteEvents.forEach { events.add(CloudEntry(it.id, it.title)) }
                 expenses.clear()
@@ -1396,45 +1400,107 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
     var draft by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var showingCart by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val cartItems = items.filter { it.isInCart }
+    val visibleItems = if (showingCart) cartItems else items.filterNot { it.isInCart }
+
+    LaunchedEffect(cartItems.isEmpty()) {
+        if (cartItems.isEmpty()) showingCart = false
+    }
+
     Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
-        Text("Lista de compras", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("O que está faltando em casa?")
-        Spacer(Modifier.height(16.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), label = { Text("Adicionar item") }, singleLine = true)
-            Button(enabled = !busy && draft.isNotBlank(), onClick = {
-                val value = draft.trim()
-                if (value.isNotEmpty() && !busy) {
-                    busy = true
-                    val tempId = "pending-" + System.nanoTime()
-                    PendingSyncGuard.tryBegin(tempId)
-                    items.add(0, CloudEntry(tempId, value))
-                    PendingLocalStore.put(context, PendingLocalEntry("shopping", tempId, value), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
-                    draft = ""
-                    message = "Salvo."
-                    scope.launch {
-                        try {
-                            val saved = repository.addShoppingItem(stablePendingRemoteId(SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty(), tempId), value)
-                            val index = items.indexOfFirst { it.id == tempId }
-                            if (index >= 0) items[index] = CloudEntry(saved.id, saved.title)
-                            PendingLocalStore.remove(context, tempId)
-                            message = "Item salvo."
-                        } catch (error: Throwable) {
-                            message = "Item salvo. A atualização será concluída em segundo plano."
-                        } finally { PendingSyncGuard.finish(tempId); busy = false }
+            Column(Modifier.weight(1f)) {
+                Text("Lista de compras", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text(if (showingCart) "Itens que você já pegou." else "O que está faltando em casa?")
+            }
+            if (cartItems.isNotEmpty()) {
+                IconButton(onClick = { showingCart = !showingCart }) {
+                    BadgedBox(badge = { Badge { Text(cartItems.size.toString()) } }) {
+                        Icon(Icons.Default.ShoppingCart, contentDescription = if (showingCart) "Voltar à lista de compras" else "Abrir carrinho")
                     }
                 }
-            }, modifier = Modifier.padding(start = 8.dp)) { Text(if (busy) "…" else "+") }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        if (!showingCart) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), label = { Text("Adicionar item") }, singleLine = true)
+                Button(enabled = !busy && draft.isNotBlank(), onClick = {
+                    val value = draft.trim()
+                    if (value.isNotEmpty() && !busy) {
+                        busy = true
+                        val tempId = "pending-" + System.nanoTime()
+                        PendingSyncGuard.tryBegin(tempId)
+                        items.add(0, CloudEntry(tempId, value))
+                        PendingLocalStore.put(context, PendingLocalEntry("shopping", tempId, value), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
+                        draft = ""
+                        message = "Salvo."
+                        scope.launch {
+                            try {
+                                val saved = repository.addShoppingItem(stablePendingRemoteId(SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty(), tempId), value)
+                                val index = items.indexOfFirst { it.id == tempId }
+                                if (index >= 0) {
+                                    val inCart = items[index].isInCart
+                                    items[index] = CloudEntry(saved.id, saved.title, inCart)
+                                    if (inCart) repository.setShoppingItemInCart(saved.id, true)
+                                }
+                                PendingLocalStore.remove(context, tempId)
+                                message = "Item salvo."
+                            } catch (error: Throwable) {
+                                message = "Item salvo. A atualização será concluída em segundo plano."
+                            } finally { PendingSyncGuard.finish(tempId); busy = false }
+                        }
+                    }
+                }, modifier = Modifier.padding(start = 8.dp)) { Text(if (busy) "…" else "+") }
+            }
+        } else {
+            Text("Marque novamente um item para devolvê-lo à lista.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (message != null) Text(message!!, color = MaterialTheme.colorScheme.error)
         Spacer(Modifier.height(12.dp))
-        items.forEach { item ->
+        if (visibleItems.isEmpty()) {
+            Text(
+                if (showingCart) "Seu carrinho está vazio." else "Sua lista está vazia. Adicione o primeiro item.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        visibleItems.forEach { item ->
             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.ListAlt, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text(item.title, Modifier.weight(1f).padding(start = 12.dp))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (item.isInCart) Icons.Default.ShoppingCart else Icons.Default.ListAlt,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        item.title,
+                        Modifier.weight(1f).padding(start = 12.dp),
+                        textDecoration = if (item.isInCart) androidx.compose.ui.text.style.TextDecoration.LineThrough else androidx.compose.ui.text.style.TextDecoration.None,
+                        color = if (item.isInCart) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+                    )
+                    Checkbox(
+                        checked = item.isInCart,
+                        enabled = !busy,
+                        onCheckedChange = { checked ->
+                            val index = items.indexOfFirst { it.id == item.id }
+                            if (index >= 0) items[index] = items[index].copy(isInCart = checked)
+                            if (item.id.startsWith("pending-")) return@Checkbox
+                            scope.launch {
+                                try {
+                                    repository.setShoppingItemInCart(item.id, checked)
+                                    message = if (checked) "Item movido para o carrinho." else "Item devolvido à lista."
+                                } catch (error: Throwable) {
+                                    val rollbackIndex = items.indexOfFirst { it.id == item.id }
+                                    if (rollbackIndex >= 0) items[rollbackIndex] = items[rollbackIndex].copy(isInCart = !checked)
+                                    message = "Não foi possível atualizar o carrinho. Tente novamente."
+                                }
+                            }
+                        }
+                    )
                     IconButton(onClick = {
                         if (item.id.startsWith("pending-")) {
                             PendingLocalStore.remove(context, item.id)
