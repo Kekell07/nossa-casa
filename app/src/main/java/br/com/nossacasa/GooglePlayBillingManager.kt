@@ -19,7 +19,7 @@ internal class GooglePlayBillingManager(
     context: Context,
     private val onProductsLoaded: (BillingResult, List<ProductDetails>) -> Unit,
     private val onRestoredPurchases: (BillingResult, List<Purchase>) -> Unit,
-    private val onPurchasesUpdated: (BillingResult, List<Purchase>?) -> Unit,
+    private val onPurchaseEvents: (BillingResult, List<Purchase>?) -> Unit,
     private val onDisconnected: () -> Unit
 ) : PurchasesUpdatedListener {
     private val billingClient = BillingClient.newBuilder(context.applicationContext)
@@ -104,7 +104,7 @@ internal class GooglePlayBillingManager(
     }
 
     override fun onPurchasesUpdated(result: BillingResult, purchases: MutableList<Purchase>?) {
-        onPurchasesUpdated.invoke(result, purchases)
+        onPurchaseEvents.invoke(result, purchases)
     }
 
     fun close() {
