@@ -396,6 +396,37 @@ internal class HouseholdRepository {
     }
 
 
+    suspend fun verifyGooglePlayPurchase(
+        householdId: String,
+        productId: String,
+        purchaseToken: String
+    ): String {
+        val response = client.functions.invoke("nossa-casa-verify-google-play", body = buildJsonObject {
+            put("household_id", householdId)
+            put("product_id", productId)
+            put("purchase_token", purchaseToken)
+        })
+        val body = response.bodyAsText()
+        if (response.status.value !in 200..299) {
+            val code = runCatching { JSONObject(body).optString("error") }.getOrDefault("")
+            val message = when (code) {
+                "google_play_not_configured" -> "A validação da Google Play ainda está sendo configurada."
+                "google_authorization_failed", "google_purchase_lookup_failed" -> "Não foi possível confirmar a compra com a Google Play. Tente novamente."
+                "purchase_pending" -> "A compra ainda está pendente na Google Play."
+                "purchase_account_mismatch" -> "A compra não corresponde à conta conectada no Nossa Casa."
+                "household_admin_required" -> "Somente o administrador da residência pode contratar um plano."
+                "plan_already_active" -> "Este plano já está ativo."
+                "plan_downgrade_not_allowed" -> "Não é possível voltar para um plano anterior nesta conta."
+                "shared_plan_required" -> "A vaga adicional exige um plano Casal ou Família."
+                "product_unavailable" -> "Este produto ainda não está habilitado para compra na Google Play."
+                "purchase_token_already_used" -> "Esta compra já está vinculada a outra conta ou residência."
+                else -> "Não foi possível validar a compra. Nenhum acesso foi liberado."
+            }
+            error(message)
+        }
+        return JSONObject(body).optString("status", "verified")
+    }
+
     suspend fun createPixPayment(
         householdId: String,
         productId: String,
