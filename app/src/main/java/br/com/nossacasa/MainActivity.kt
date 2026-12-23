@@ -656,7 +656,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                     purchases.forEach(::processGooglePlayPurchase)
                 }
             },
-            onPurchasesUpdated = { result, purchases ->
+            onPurchaseEvents = { result, purchases ->
                 when (result.responseCode) {
                     BillingClient.BillingResponseCode.OK -> purchases.orEmpty().forEach(::processGooglePlayPurchase)
                     BillingClient.BillingResponseCode.USER_CANCELED -> {
@@ -665,7 +665,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                     }
                     BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> {
                         paymentBusy = false
-                        billingManager.refreshOwnedPurchases()
+                        paymentError = "Esta compra já existe. Atualizando os acessos da conta."
                     }
                     else -> {
                         paymentBusy = false
