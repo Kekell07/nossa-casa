@@ -144,7 +144,8 @@ Deno.serve(async (req: Request) => {
       return json({ error: "google_purchase_lookup_failed" }, 502);
     }
 
-    if (purchase.productId !== productId || purchase.purchaseToken !== purchaseToken ||
+    if ((purchase.productId && purchase.productId !== productId) ||
+        (purchase.purchaseToken && purchase.purchaseToken !== purchaseToken) ||
         Number(purchase.purchaseState) !== 0 || Number(purchase.quantity || 1) !== 1) {
       return json({ error: Number(purchase.purchaseState) === 2 ? "purchase_pending" : "purchase_not_valid" }, 409);
     }
