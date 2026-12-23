@@ -590,6 +590,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
     var showSeatPurchaseDialog by remember { mutableStateOf(false) }
     var purchaseTarget by remember { mutableStateOf<String?>(null) }
     var paymentBusy by remember { mutableStateOf(false) }
+    var paymentError by remember { mutableStateOf<String?>(null) }
     val playProductDetails = remember { mutableStateMapOf<String, ProductDetails>() }
     val processingPurchaseTokens = remember { mutableSetOf<String>() }
     var billingReady by remember { mutableStateOf(false) }
@@ -681,7 +682,6 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
         if (household != null) billingManager.connect()
         onDispose { billingManager.close() }
     }
-    var paymentError by remember { mutableStateOf<String?>(null) }
     val isAdmin = household?.ownerUserId == currentUserId
 
     LaunchedEffect(Unit) {
