@@ -135,7 +135,8 @@ internal data class ShoppingItemDto(
     val id: String,
     @SerialName("household_id") val householdId: String,
     val title: String,
-    @SerialName("created_by") val createdBy: String
+    @SerialName("created_by") val createdBy: String,
+    @SerialName("is_in_cart") val isInCart: Boolean = false
 )
 
 @Serializable
@@ -677,6 +678,14 @@ internal class HouseholdRepository {
             onConflict = "id"
             select()
         }.decodeSingle()
+    }
+
+    suspend fun setShoppingItemInCart(id: String, inCart: Boolean) {
+        client.postgrest["shopping_items"].update({
+            set("is_in_cart", inCart)
+        }) {
+            filter { eq("id", id) }
+        }
     }
 
     suspend fun deleteShoppingItem(id: String) {
