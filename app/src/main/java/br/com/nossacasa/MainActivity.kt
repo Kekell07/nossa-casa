@@ -35,6 +35,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
+import com.android.billingclient.api.BillingClient
+import com.android.billingclient.api.ProductDetails
+import com.android.billingclient.api.Purchase
 
 internal object CasaPalette {
     val Rose = Color(0xFF9B6878)
@@ -586,26 +589,100 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     var showSeatPurchaseDialog by remember { mutableStateOf(false) }
     var purchaseTarget by remember { mutableStateOf<String?>(null) }
-    var paymentForTarget by remember { mutableStateOf<String?>(null) }
-    var checkoutName by remember { mutableStateOf("") }
-    var checkoutDocument by remember { mutableStateOf("") }
-    var checkoutIdempotencyKey by remember { mutableStateOf("") }
-    var pixPayment by remember { mutableStateOf<PixPaymentDto?>(null) }
-    var pixPaymentStatus by remember { mutableStateOf<String?>(null) }
     var paymentBusy by remember { mutableStateOf(false) }
-    var paymentError by remember { mutableStateOf<String?>(null) }
-    val isAdmin = household?.ownerUserId == currentUserId
+    val playProductDetails = remember { mutableStateMapOf<String, ProductDetails>() }
+    val processingPurchaseTokens = remember { mutableSetOf<String>() }
+    var billingReady by remember { mutableStateOf(false) }
 
-    LaunchedEffect(purchaseTarget) {
-        val target = purchaseTarget
-        if (target != null && paymentForTarget != target) {
-            paymentForTarget = target
-            checkoutIdempotencyKey = java.util.UUID.randomUUID().toString()
-            pixPayment = null
-            pixPaymentStatus = null
-            paymentError = null
+    fun processGooglePlayPurchase(purchase: Purchase) {
+        if (purchase.purchaseState == Purchase.PurchaseState.PENDING) {
+            paymentBusy = false
+            paymentError = "A compra ainda está pendente na Google Play. O acesso será liberado após a confirmação."
+            return
+        }
+        if (purchase.purchaseState != Purchase.PurchaseState.PURCHASED) return
+        val productId = purchase.products.firstOrNull() ?: return
+        if (productId !in GooglePlayBillingManager.PRODUCT_IDS) return
+        if (!processingPurchaseTokens.add(purchase.purchaseToken)) return
+        val householdId = household?.id
+        if (householdId.isNullOrBlank()) {
+            processingPurchaseTokens.remove(purchase.purchaseToken)
+            paymentBusy = false
+            paymentError = "Não foi possível identificar a residência desta compra."
+            return
+        }
+        paymentBusy = true
+        scope.launch {
+            try {
+                val verification = repository.verifyGooglePlayPurchase(
+                    householdId = householdId,
+                    productId = productId,
+                    purchaseToken = purchase.purchaseToken
+                )
+                household = repository.loadHouseholdSummary()
+                members.clear()
+                members.addAll(repository.loadHouseholdMembers(household!!.id))
+                invites.clear()
+                invites.addAll(repository.loadHouseholdInvites(household!!.id))
+                paymentError = null
+                message = if (verification == "verified_acknowledgement_pending") {
+                    "Compra validada e acesso liberado. A Google Play ainda está finalizando a confirmação."
+                } else {
+                    "Compra confirmada! Seu plano foi atualizado."
+                }
+                purchaseTarget = null
+            } catch (error: Throwable) {
+                paymentError = error.message ?: "Não foi possível validar a compra. Tente novamente."
+            } finally {
+                paymentBusy = false
+                processingPurchaseTokens.remove(purchase.purchaseToken)
+            }
         }
     }
+
+    val billingManager = remember(context) {
+        GooglePlayBillingManager(
+            context = context,
+            onProductsLoaded = { result, details ->
+                billingReady = result.responseCode == BillingClient.BillingResponseCode.OK
+                playProductDetails.clear()
+                details.forEach { playProductDetails[it.productId] = it }
+                if (!billingReady) {
+                    paymentError = "Não foi possível conectar à Google Play. Verifique sua conexão e tente novamente."
+                }
+            },
+            onRestoredPurchases = { result, purchases ->
+                if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                    purchases.forEach(::processGooglePlayPurchase)
+                }
+            },
+            onPurchasesUpdated = { result, purchases ->
+                when (result.responseCode) {
+                    BillingClient.BillingResponseCode.OK -> purchases.orEmpty().forEach(::processGooglePlayPurchase)
+                    BillingClient.BillingResponseCode.USER_CANCELED -> {
+                        paymentBusy = false
+                        paymentError = null
+                    }
+                    BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> {
+                        paymentBusy = false
+                        billingManager.refreshOwnedPurchases()
+                    }
+                    else -> {
+                        paymentBusy = false
+                        paymentError = "A Google Play não concluiu a compra. Tente novamente."
+                    }
+                }
+            },
+            onDisconnected = { billingReady = false }
+        )
+    }
+
+    DisposableEffect(billingManager, household?.id) {
+        if (household != null) billingManager.connect()
+        onDispose { billingManager.close() }
+    }
+    var paymentError by remember { mutableStateOf<String?>(null) }
+    val isAdmin = household?.ownerUserId == currentUserId
 
     LaunchedEffect(Unit) {
         try {
@@ -934,12 +1011,19 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
         }
         if (purchaseTarget != null) {
             val target = purchaseTarget!!
-            val price = when (target) { "Casal" -> "R$ 19,90"; "Família" -> "R$ 34,90"; else -> "R$ 4,90" }
             val productId = when (target) {
                 "Casal" -> "nossa_casa_casal_lifetime"
                 "Família" -> "nossa_casa_familia_lifetime"
                 else -> "nossa_casa_seat_addon_lifetime"
             }
+            val productDetails = playProductDetails[productId]
+            val storePrice = productDetails?.oneTimePurchaseOfferDetailsList
+                ?.firstOrNull()?.formattedPrice
+                ?: when (target) {
+                    "Casal" -> "R$ 19,90"
+                    "Família" -> "R$ 34,90"
+                    else -> "R$ 4,90"
+                }
             AlertDialog(
                 onDismissRequest = { if (!paymentBusy) purchaseTarget = null },
                 shape = RoundedCornerShape(28.dp),
@@ -947,142 +1031,76 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                 tonalElevation = 4.dp,
                 title = {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(if (pixPayment == null) "Finalizar compra" else "Pagamento Pix")
-                        Text("$target • $price", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        Text("Compra pela Google Play")
+                        Text("$target • $storePrice", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     }
                 },
                 text = {
                     Column(
-                        Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                        Modifier.fillMaxWidth().heightIn(max = 360.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (pixPayment == null) {
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                                shape = RoundedCornerShape(18.dp),
-                                modifier = Modifier.fillMaxWidth()
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Column(
-                                    Modifier.fillMaxWidth().padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(target, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        price,
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Text("Pagamento único • sem mensalidade", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
+                                Text(target, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text(storePrice, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                Text("Pagamento único • sem mensalidade ou renovação automática.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text("O PagBank solicita nome completo e CPF/CNPJ para gerar o Pix. O documento é enviado ao PagBank e não fica salvo no cadastro do Nossa Casa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            OutlinedTextField(
-                                value = checkoutName,
-                                onValueChange = { checkoutName = it.take(120); paymentError = null },
-                                label = { Text("Nome completo") },
-                                shape = RoundedCornerShape(14.dp),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = checkoutDocument,
-                                onValueChange = { checkoutDocument = it.filter { ch -> ch.isDigit() }.take(14); paymentError = null },
-                                label = { Text("CPF ou CNPJ") },
-                                shape = RoundedCornerShape(14.dp),
-                                singleLine = true,
-                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            if (paymentError != null) Text(paymentError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                            Text("Ambiente de testes: nenhuma cobrança real será feita.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        } else {
-                            Text("Pix gerado. Abra o aplicativo do seu banco e use o código abaixo.")
-                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Pix copia e cola", fontWeight = FontWeight.SemiBold)
-                                    Text(pixPayment!!.pixCopyPaste, style = MaterialTheme.typography.bodySmall)
-                                    OutlinedButton(onClick = {
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Pix Nossa Casa", pixPayment!!.pixCopyPaste))
-                                        message = "Código Pix copiado."
-                                    }, modifier = Modifier.fillMaxWidth()) {
-                                        Icon(Icons.Default.ContentCopy, contentDescription = null)
-                                        Spacer(Modifier.width(8.dp))
-                                        Text("Copiar código Pix")
-                                    }
-                                }
-                            }
-                            val pixExpirationLabel = pixPayment!!.expiresAt.replace('T', ' ').take(16)
-                            Text("Validade informada pelo PagBank: $pixExpirationLabel", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            val statusText = when (pixPaymentStatus ?: pixPayment!!.status.lowercase()) {
-                                "approved" -> "Pagamento confirmado"
-                                "pending", "waiting" -> "Aguardando pagamento"
-                                "rejected" -> "Pagamento recusado"
-                                "cancelled" -> "Pagamento cancelado"
-                                "review_required" -> "Pagamento em análise"
-                                else -> pixPaymentStatus ?: pixPayment!!.status
-                            }
-                            Text("Status: $statusText", fontWeight = FontWeight.SemiBold, color = if (pixPaymentStatus == "approved") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                            if (paymentError != null) Text(paymentError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
+                        Text(
+                            "O pagamento será processado pela Google Play. O Nossa Casa só libera o plano depois de confirmar a compra diretamente com os servidores do Google.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (!isAdmin) {
+                            Text("Somente o administrador da residência pode contratar ou alterar o plano.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        } else if (!billingReady) {
+                            Text("Conectando à Google Play…", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        } else if (productDetails == null) {
+                            Text("Este produto ainda não está disponível na Google Play. A configuração da loja precisa ser concluída.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (paymentError != null) Text(paymentError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
                 },
                 confirmButton = {
                     Button(
-                        enabled = !paymentBusy && if (pixPayment == null) checkoutName.trim().length >= 3 && (checkoutDocument.length == 11 || checkoutDocument.length == 14) else true,
+                        enabled = !paymentBusy && isAdmin && billingReady && productDetails != null,
                         onClick = {
+                            val activity = context.findActivity()
+                            val userId = SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty()
+                            if (activity == null || userId.isBlank()) {
+                                paymentError = "Não foi possível identificar a conta conectada neste aparelho."
+                                return@Button
+                            }
                             paymentBusy = true
                             paymentError = null
-                            scope.launch {
-                                try {
-                                    if (pixPayment == null) {
-                                        pixPayment = repository.createPixPayment(
-                                            householdId = household!!.id,
-                                            productId = productId,
-                                            customerName = checkoutName,
-                                            document = checkoutDocument,
-                                            idempotencyKey = checkoutIdempotencyKey
-                                        )
-                                        pixPaymentStatus = pixPayment?.status?.lowercase()
-                                    } else {
-                                        val status = repository.checkPixPayment(pixPayment!!.paymentAttemptId)
-                                        pixPaymentStatus = status
-                                        if (status == "approved") {
-                                            household = repository.loadHouseholdSummary()
-                                            members.clear()
-                                            members.addAll(repository.loadHouseholdMembers(household!!.id))
-                                            invites.clear()
-                                            invites.addAll(repository.loadHouseholdInvites(household!!.id))
-                                            message = "Pagamento confirmado! Seu plano foi atualizado."
-                                            pixPayment = null
-                                            paymentForTarget = null
-                                            purchaseTarget = null
-                                        } else {
-                                            paymentError = "O PagBank ainda não confirmou o pagamento. Tente verificar novamente em alguns instantes."
-                                        }
-                                    }
-                                } catch (error: Throwable) {
-                                    val detail = error.message.orEmpty()
-                                    paymentError = if (detail.contains("plan_downgrade_not_allowed", ignoreCase = true)) {
-                                        "Não é possível voltar para um plano anterior nesta conta. O plano já adquirido foi pago em valor único e não pode ser rebaixado."
-                                    } else error.message ?: "Não foi possível concluir esta etapa."
-                                } finally { paymentBusy = false }
+                            val result = billingManager.launchPurchase(
+                                activity = activity,
+                                productDetails = productDetails!!,
+                                obfuscatedAccountId = obfuscatedPlayAccountId(userId)
+                            )
+                            if (result.responseCode != BillingClient.BillingResponseCode.OK) {
+                                paymentBusy = false
+                                if (result.responseCode == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) {
+                                    billingManager.refreshOwnedPurchases()
+                                } else {
+                                    paymentError = "A Google Play não conseguiu iniciar a compra. Tente novamente."
+                                }
                             }
                         }
                     ) {
-                        Text(
-                            when {
-                                paymentBusy && pixPayment == null -> "Gerando Pix…"
-                                paymentBusy -> "Verificando…"
-                                pixPayment == null -> "Gerar Pix"
-                                else -> "Já paguei, verificar"
-                            }
-                        )
+                        Text(if (paymentBusy) "Processando compra…" else "Continuar com Google Play")
                     }
                 },
                 dismissButton = {
-                    TextButton(enabled = !paymentBusy, onClick = { purchaseTarget = null }) { Text("Fechar") }
+                    TextButton(enabled = !paymentBusy, onClick = { purchaseTarget = null }) { Text("Agora não") }
                 }
             )
         }
