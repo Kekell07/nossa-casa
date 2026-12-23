@@ -256,17 +256,6 @@ internal data class ChatMessageInsertDto(
 )
 
 @Serializable
-internal data class PixPaymentDto(
-    @SerialName("payment_attempt_id") val paymentAttemptId: String,
-    @SerialName("order_id") val orderId: String,
-    @SerialName("charge_id") val chargeId: String? = null,
-    @SerialName("pix_copy_paste") val pixCopyPaste: String,
-    @SerialName("qr_code_png_base64") val qrCodePngBase64: String? = null,
-    @SerialName("expires_at") val expiresAt: String,
-    val status: String
-)
-
-@Serializable
 internal data class HouseholdCapacityDto(
     @SerialName("plan_code") val planCode: String,
     @SerialName("base_seats") val baseSeats: Int,
@@ -425,57 +414,6 @@ internal class HouseholdRepository {
             error(message)
         }
         return JSONObject(body).optString("status", "verified")
-    }
-
-    suspend fun createPixPayment(
-        householdId: String,
-        productId: String,
-        customerName: String,
-        document: String,
-        idempotencyKey: String
-    ): PixPaymentDto {
-        val response = client.functions.invoke("nossa-casa-create-pix", body = buildJsonObject {
-            put("household_id", householdId)
-            put("product_id", productId)
-            put("customer_name", customerName.trim())
-            put("document", document.filter { it.isDigit() })
-            put("idempotency_key", idempotencyKey)
-        })
-        val body = response.bodyAsText()
-        if (response.status.value !in 200..299) {
-            val code = runCatching { JSONObject(body).optString("error") }.getOrDefault("")
-            val message = when (code) {
-                "valid_checkout_data", "invalid_checkout_data" -> "Confira o nome completo e o CPF/CNPJ."
-                "household_admin_required" -> "Somente o administrador da residência pode fazer esta compra."
-                "plan_already_active" -> "Este plano já está ativo."
-                "plan_change_not_available" -> "Não é possível fazer essa alteração de plano."
-                "shared_plan_required" -> "A vaga adicional exige um plano Casal ou Família."
-                "provider_not_configured" -> "O pagamento ainda não está configurado no servidor."
-                "payment_processing" -> "Já existe uma solicitação de pagamento em processamento."
-                "pagbank_order_failed" -> "O PagBank não conseguiu gerar o Pix. Tente novamente."
-                else -> "Não foi possível gerar o Pix. Tente novamente."
-            }
-            error(message)
-        }
-        val json = JSONObject(body)
-        return PixPaymentDto(
-            paymentAttemptId = json.getString("payment_attempt_id"),
-            orderId = json.getString("order_id"),
-            chargeId = json.optString("charge_id").takeIf { it.isNotBlank() && it != "null" },
-            pixCopyPaste = json.getString("pix_copy_paste"),
-            qrCodePngBase64 = json.optString("qr_code_png_base64").takeIf { it.isNotBlank() && it != "null" },
-            expiresAt = json.getString("expires_at"),
-            status = json.optString("status", "WAITING")
-        )
-    }
-
-    suspend fun checkPixPayment(paymentAttemptId: String): String {
-        val response = client.functions.invoke("nossa-casa-pix-status", body = buildJsonObject {
-            put("payment_attempt_id", paymentAttemptId)
-        })
-        val body = response.bodyAsText()
-        if (response.status.value !in 200..299) error("Não foi possível consultar o pagamento agora.")
-        return JSONObject(body).optString("status", "pending")
     }
 
     suspend fun loadChatMessages(): List<ChatMessageDto> {
