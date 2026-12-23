@@ -12,6 +12,7 @@ import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
+import java.security.MessageDigest
 
 internal class GooglePlayBillingManager(
     context: Context,
@@ -107,4 +108,10 @@ internal class GooglePlayBillingManager(
             "nossa_casa_seat_addon_lifetime"
         )
     }
+}
+
+internal fun obfuscatedPlayAccountId(userId: String): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+        .digest(userId.toByteArray(Charsets.UTF_8))
+    return digest.joinToString("") { byte -> "%02x".format(byte) }
 }
