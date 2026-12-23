@@ -2,6 +2,7 @@ package br.com.nossacasa
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClientStateListener
 import com.android.billingclient.api.BillingFlowParams
@@ -92,6 +93,16 @@ internal class GooglePlayBillingManager(
         return billingClient.launchBillingFlow(activity, flowParams)
     }
 
+    fun refreshOwnedPurchases() {
+        if (!billingClient.isReady) return
+        val query = QueryPurchasesParams.newBuilder()
+            .setProductType(BillingClient.ProductType.INAPP)
+            .build()
+        billingClient.queryPurchasesAsync(query) { result, purchases ->
+            onRestoredPurchases(result, purchases)
+        }
+    }
+
     override fun onPurchasesUpdated(result: BillingResult, purchases: MutableList<Purchase>?) {
         onPurchasesUpdated.invoke(result, purchases)
     }
@@ -114,4 +125,10 @@ internal fun obfuscatedPlayAccountId(userId: String): String {
     val digest = MessageDigest.getInstance("SHA-256")
         .digest(userId.toByteArray(Charsets.UTF_8))
     return digest.joinToString("") { byte -> "%02x".format(byte) }
+}
+
+internal tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
