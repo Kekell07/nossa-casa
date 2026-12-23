@@ -20,7 +20,7 @@ begin
   if p_user_id is null or p_household_id is null
      or nullif(trim(p_product_id), '') is null
      or nullif(trim(p_purchase_token), '') is null
-     or p_quantity <> 1 then
+     or p_quantity is distinct from 1 then
     raise exception 'invalid_purchase_request';
   end if;
 
@@ -71,7 +71,8 @@ begin
   if not found then raise exception 'product_unavailable'; end if;
 
   if v_product.product_kind = 'plan' then
-    if v_product.plan_code not in ('casal', 'familia') then
+    if v_product.plan_code not in ('casal', 'familia')
+       or v_product.purchase_type <> 'non_consumable' then
       raise exception 'invalid_plan_product';
     end if;
     if v_house.plan_code = v_product.plan_code then
