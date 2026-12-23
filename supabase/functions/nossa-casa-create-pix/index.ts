@@ -51,12 +51,13 @@ Deno.serve(async(req:Request)=>{
   }
   let pending:any=null;
   if(!retryAttemptId){
-   const {data}=await admin.from("payment_attempts")
+   const {data:pendingAttempt,error:pendingLookupError}=await admin.from("payment_attempts")
     .select("id,user_id,household_id,product_id,status,provider_order_id,provider_charge_id,pix_copy_paste,pix_qr_code_png_base64,expires_at")
     .eq("user_id",authenticatedUser.id).eq("household_id",householdId).eq("product_id",productId)
     .eq("store","web_pix").eq("status","pending").gt("expires_at",new Date().toISOString())
     .not("provider_order_id","is",null).order("created_at",{ascending:false}).limit(1).maybeSingle();
-   pending=data;
+   if(pendingLookupError) throw new Error("pending_payment_lookup_failed");
+   pending=pendingAttempt;
   }
   if(pending?.provider_order_id&&pending.pix_copy_paste) return out({
    payment_attempt_id:pending.id,order_id:pending.provider_order_id,charge_id:pending.provider_charge_id,
@@ -94,5 +95,5 @@ Deno.serve(async(req:Request)=>{
   const {error:saveErr}=await admin.from("payment_attempts").update({provider_order_id:order.id,provider_charge_id:charge.id,provider_reference_id:reference,pix_copy_paste:pix,expires_at:charge.payment_method?.pix?.expiration_date||expiration,updated_at:new Date().toISOString()}).eq("id",attempt.id);
   if(saveErr){await admin.from("payment_attempts").update({status:"review_required"}).eq("id",attempt.id);return out({error:"order_save_failed"},500);}
   return out({payment_attempt_id:attempt.id,order_id:order.id,charge_id:charge.id,pix_copy_paste:pix,expires_at:charge.payment_method?.pix?.expiration_date||expiration,status:charge.status||"WAITING",environment:"sandbox"});
- } catch(e){console.error("create pix error",e instanceof Error?e.message:"unknown");return out({error:"internal_error"},500);}
+ } catch(e){console.error("create pix error",e instanceof Error?JSON.stringify({message:e.message,stack:e.stack}):"unknown");return out({error:"internal_error"},500);}
 });
