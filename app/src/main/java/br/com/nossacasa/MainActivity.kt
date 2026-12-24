@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -252,7 +253,7 @@ class MainActivity : FragmentActivity() {
 }
 
 private enum class Tab(val label: String) { HOME("Início"), TASKS("Tarefas"), SHOP("Compras"), AGENDA("Agenda"), FINANCE("Finanças"), HABITS("Rotina"), CHAT("Chat"), USER("Usuário"), SETTINGS("Config.") }
-internal data class HouseTask(val id: Int, val title: String, val done: Boolean = false, val remoteId: String? = null, val dueDate: String? = null, val priority: String = "normal", val assignedTo: String? = null)
+internal data class HouseTask(val id: Int, val title: String, val done: Boolean = false, val remoteId: String? = null, val dueDate: String? = null, val priority: String = "normal", val assignedTo: String? = null, val completedBy: String? = null, val completedAt: String? = null)
 internal data class CloudEntry(val id: String, val title: String, val isInCart: Boolean = false)
 
 internal fun stablePendingRemoteId(ownerId: String, localId: String): String =
@@ -287,7 +288,7 @@ private suspend fun syncPendingEntries(
                 "task" -> {
                     val saved = repository.addTask(stablePendingRemoteId(ownerId, pending.id), pending.title, pending.dueDate, pending.priority, pending.assignedTo)
                     val index = tasks.indexOfFirst { it.remoteId == pending.id }
-                    if (index >= 0) tasks[index] = HouseTask(tasks[index].id, saved.title, saved.isDone, saved.id, saved.dueDate, saved.priority, saved.assignedTo)
+                    if (index >= 0) tasks[index] = HouseTask(tasks[index].id, saved.title, saved.isDone, saved.id, saved.dueDate, saved.priority, saved.assignedTo, saved.completedBy, saved.completedAt)
                 }
                 "shopping" -> {
                     val saved = repository.addShoppingItem(stablePendingRemoteId(ownerId, pending.id), pending.title)
@@ -423,7 +424,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
             val remoteCompletedHabits = repository.loadCompletedHabitsToday()
             tasks.clear()
             remoteTasks.forEachIndexed { index, item ->
-                tasks.add(HouseTask(index + 1, item.title, item.isDone, item.id, item.dueDate, item.priority, item.assignedTo))
+                tasks.add(HouseTask(index + 1, item.title, item.isDone, item.id, item.dueDate, item.priority, item.assignedTo, item.completedBy, item.completedAt))
             }
             shopping.clear()
             remoteShopping.forEach { shopping.add(CloudEntry(it.id, it.title, it.isInCart)) }
@@ -470,7 +471,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                 val remoteCompletedHabits = repository.loadCompletedHabitsToday()
                 tasks.clear()
                 remoteTasks.forEachIndexed { index, item ->
-                    tasks.add(HouseTask(index + 1, item.title, item.isDone, item.id, item.dueDate, item.priority, item.assignedTo))
+                    tasks.add(HouseTask(index + 1, item.title, item.isDone, item.id, item.dueDate, item.priority, item.assignedTo, item.completedBy, item.completedAt))
                 }
                 shopping.clear()
                 remoteShopping.forEach { shopping.add(CloudEntry(it.id, it.title, it.isInCart)) }
@@ -1344,6 +1345,8 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var filter by remember { mutableStateOf("all") }
+    var balanceDialogOpen by remember { mutableStateOf(false) }
+    var balancePeriod by remember { mutableStateOf("week") }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val today = java.time.LocalDate.now().toString()
@@ -1365,6 +1368,17 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
                 Text("${overdue.size} atrasadas  •  ${dueToday.size} para hoje  •  ${completed.size} concluídas", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
             }
         }
+        Card(Modifier.fillMaxWidth().clickable { balanceDialogOpen = true }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.BarChart, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Equilíbrio das tarefas", fontWeight = FontWeight.SemiBold)
+                    Text("Veja como as tarefas concluídas estão distribuídas", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(Icons.Default.ChevronRight, contentDescription = "Ver balanceamento", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (balanceDialogOpen) TaskBalanceDialog(completed, memberNames, balancePeriod, { balancePeriod = it }, { balanceDialogOpen = false })
         OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth(), label = { Text("O que precisa ser feito?") }, singleLine = true)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedTextField(
@@ -1484,6 +1498,58 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
 }
 
 @Composable
+private fun TaskBalanceDialog(
+    completedTasks: List<HouseTask>,
+    memberNames: Map<String, String>,
+    period: String,
+    onPeriodChange: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val today = java.time.LocalDate.now()
+    val start = if (period == "week") today.minusDays(6) else today.withDayOfMonth(1)
+    val recorded = completedTasks.filter { task ->
+        val date = task.completedAt?.take(10)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+        task.completedBy != null && date != null && !date.isBefore(start) && !date.isAfter(today)
+    }
+    val counts = recorded.groupingBy { it.completedBy!! }.eachCount().toList().sortedByDescending { it.second }
+    val total = recorded.size
+    val legacyCount = completedTasks.count { it.completedBy == null }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Equilíbrio das tarefas") },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Compare quantas tarefas cada pessoa realmente concluiu.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = period == "week", onClick = { onPeriodChange("week") }, label = { Text("7 dias") })
+                    FilterChip(selected = period == "month", onClick = { onPeriodChange("month") }, label = { Text("Mês atual") })
+                }
+                Text("${total} tarefas com conclusão registrada", fontWeight = FontWeight.SemiBold)
+                if (counts.isEmpty()) {
+                    Text("Ainda não há conclusões registradas neste período.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    counts.forEach { (userId, count) ->
+                        val ratio = if (total > 0) count.toFloat() / total.toFloat() else 0f
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(memberNames[userId] ?: "Integrante", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                                Text("${count} (${(ratio * 100).toInt()}%)", style = MaterialTheme.typography.bodySmall)
+                            }
+                            LinearProgressIndicator(progress = ratio, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+                if (legacyCount > 0) {
+                    Divider()
+                    Text("${legacyCount} tarefas antigas sem identificação de quem concluiu. Elas não entram na comparação.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Fechar") } }
+    )
+}
+
+@Composable
 private fun TaskSectionHeader(title: String, count: Int) {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -1500,8 +1566,10 @@ private fun TaskRow(task: HouseTask, memberNames: Map<String, String>, repositor
                 scope.launch {
                     try {
                         repository.setTaskDone(id, checked)
+                        val actorId = if (checked) SupabaseProvider.client.auth.currentUserOrNull()?.id else null
+                        val completedAt = if (checked) java.time.Instant.now().toString() else null
                         val index = tasks.indexOfFirst { it.remoteId == id }
-                        if (index >= 0) tasks[index] = tasks[index].copy(done = checked)
+                        if (index >= 0) tasks[index] = tasks[index].copy(done = checked, completedBy = actorId, completedAt = completedAt)
                     } catch (_: Throwable) { onMessage("Não foi possível atualizar a tarefa.") }
                 }
             })
@@ -1511,6 +1579,7 @@ private fun TaskRow(task: HouseTask, memberNames: Map<String, String>, repositor
                     task.dueDate?.let { add("Prazo: " + it) }
                     add("Prioridade: " + when (task.priority) { "high" -> "Alta"; "low" -> "Baixa"; else -> "Normal" })
                     task.assignedTo?.let { add("Responsável: " + (memberNames[it] ?: "Integrante")) }
+                    if (task.done) add("Concluída por: " + (task.completedBy?.let { memberNames[it] ?: "Integrante" } ?: "Sem registro"))
                 }
                 Text(details.joinToString("  •  "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
