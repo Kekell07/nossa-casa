@@ -686,6 +686,25 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
         }
         OutlinedTextField(value = transactionSearch, onValueChange = { transactionSearch = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Buscar por descrição ou categoria") }, singleLine = true)
         val todayForInstallments = java.time.LocalDate.now().toString()
+        if (transactionFilter == "installments") {
+            Text("Compras parceladas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            expenses.filter { it.installmentCount != null }.forEach { expense ->
+                val purchaseInstallments = expenseInstallments.filter { it.expenseId == expense.id }
+                val paidCount = purchaseInstallments.count { it.paidAt != null }
+                val totalCount = expense.installmentCount ?: purchaseInstallments.size
+                val remainingAmount = purchaseInstallments.filter { it.paidAt == null }.sumOf { it.amountMinor }
+                val progressPercent = if (totalCount > 0) paidCount * 100 / totalCount else 0
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(expense.title, fontWeight = FontWeight.SemiBold)
+                        Text(expense.category, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Total: " + formatMoney(expense.amountMinor) + " • " + totalCount + "x")
+                        Text("Pagas: $paidCount/$totalCount ($progressPercent%)")
+                        Text("Em aberto: " + formatMoney(remainingAmount), fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+        }
         val installmentMode = transactionFilter == "installments" || transactionFilter == "overdue"
         val showInstallmentRows = transactionFilter in setOf("installments", "overdue", "paid", "pending")
         val visibleInstallments = expenseInstallments.filter { item ->
