@@ -584,9 +584,9 @@ internal class HouseholdRepository {
             }
         }.decodeList<FinanceInsightEntitlementDto>()
         val now = java.time.Instant.now()
-        return entitlements.any { it.endsAt.isNullOrBlank() || runCatching {
+        return entitlements.any { it.revokedAt.isNullOrBlank() && (it.endsAt.isNullOrBlank() || runCatching {
             java.time.Instant.parse(it.endsAt).isAfter(now)
-        }.getOrDefault(false) }
+        }.getOrDefault(false)) }
     }
 
     suspend fun loadExpensePayments(): List<ExpensePaymentDto> {
