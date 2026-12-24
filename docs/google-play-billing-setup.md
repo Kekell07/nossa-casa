@@ -4,15 +4,16 @@ O aplicativo usa compras únicas (INAPP). A confirmação da compra é feita no 
 
 ## Produtos na Play Console
 
-Crie os três produtos como produtos únicos no app, usando estes IDs exatamente:
+Crie os quatro produtos no app, usando estes IDs exatamente:
 
 | Produto | ID | Tipo no sistema | Preço inicial |
 |---|---|---|---:|
 | Casal | `nossa_casa_casal_lifetime` | Não consumível | R$ 19,90 |
 | Família | `nossa_casa_familia_lifetime` | Não consumível | R$ 34,90 |
 | Integrante adicional | `nossa_casa_seat_addon_lifetime` | Consumível | R$ 4,90 |
+| Histórico financeiro (plano Gratuito) | `nossa_casa_finance_insights` | Não consumível | R$ 9,90 |
 
-O adicional é consumível na Google Play para permitir novas compras do mesmo produto. O direito de acesso gerado por cada compra fica registrado permanentemente no banco de dados.
+O adicional é consumível na Google Play para permitir novas compras do mesmo produto. O histórico financeiro é uma compra única não consumível, exclusiva do plano Gratuito. Casal e Família já incluem gráficos e histórico coletivo automaticamente. O direito de acesso gerado por cada compra fica registrado permanentemente no banco de dados.
 
 ## Conta de serviço para validar compras
 
