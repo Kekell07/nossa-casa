@@ -858,7 +858,7 @@ private fun FinanceDonutCard(title: String, values: List<Pair<String, Long>>) {
             if (positive.isEmpty()) {
                 Text("Ainda não há dados suficientes para este gráfico.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                Canvas(Modifier.fillMaxWidth().height(170.dp)) {
+                Canvas(Modifier.size(170.dp).align(Alignment.CenterHorizontally)) {
                     val stroke = 28.dp.toPx()
                     var start = -90f
                     positive.forEachIndexed { index, item ->
