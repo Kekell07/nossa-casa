@@ -24,6 +24,14 @@ internal data class ExpenseDto(
 )
 
 @Serializable
+internal data class FinanceInsightEntitlementDto(
+    @SerialName("entitlement_code") val entitlementCode: String,
+    val active: Boolean,
+    @SerialName("revoked_at") val revokedAt: String? = null,
+    @SerialName("ends_at") val endsAt: String? = null
+)
+
+@Serializable
 internal data class ExpensePaymentDto(
     val id: String,
     @SerialName("household_id") val householdId: String,
@@ -560,6 +568,26 @@ internal class HouseholdRepository {
             onConflict = "id"
             select()
         }.decodeSingle()
+    }
+
+    suspend fun hasFinanceInsights(): Boolean {
+        val (householdId, _) = householdContext()
+        val entitlements = client.postgrest["entitlements"].select(
+            columns = io.github.jan.supabase.postgrest.query.Columns.list(
+                "entitlement_code", "active", "revoked_at", "ends_at"
+            )
+        ) {
+            filter {
+                eq("household_id", householdId)
+                eq("entitlement_code", "finance_insights")
+                eq("active", true)
+                isNull("revoked_at")
+            }
+        }.decodeList<FinanceInsightEntitlementDto>()
+        val now = java.time.Instant.now()
+        return entitlements.any { it.endsAt.isNullOrBlank() || runCatching {
+            java.time.Instant.parse(it.endsAt).isAfter(now)
+        }.getOrDefault(false) }
     }
 
     suspend fun loadExpensePayments(): List<ExpensePaymentDto> {
