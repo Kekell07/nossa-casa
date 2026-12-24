@@ -160,7 +160,15 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
     var passwordVisible by remember { mutableStateOf(false) }
     var confirmationVisible by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var resetCooldownSeconds by remember { mutableStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(resetCooldownSeconds) {
+        if (resetCooldownSeconds > 0) {
+            kotlinx.coroutines.delay(1_000)
+            resetCooldownSeconds -= 1
+        }
+    }
     val biometricAvailable = BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
     // Preserve the device preference when the user temporarily chooses password fallback.
     var enableBiometric by remember {
@@ -354,6 +362,7 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                                     context.getSharedPreferences("nossa_casa_auth", android.content.Context.MODE_PRIVATE)
                                         .edit().putBoolean("pending_recovery", true).apply()
                                     message = "Se a conta existir, enviaremos um link de recuperação para seu e-mail."
+                                    resetCooldownSeconds = 60
                                 }
                             }
                         } catch (error: Throwable) {
@@ -379,15 +388,24 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                     disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                     disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                 ),
-                enabled = !busy
+                enabled = !busy && (mode != AuthMode.RESET || resetCooldownSeconds == 0)
             ) {
                 if (busy) CircularProgressIndicator()
-                else Text(
+                else if (mode == AuthMode.RESET && resetCooldownSeconds > 0) {
+                    Text("Aguarde %02d:%02d".format(resetCooldownSeconds / 60, resetCooldownSeconds % 60))
+                } else Text(
                     when (mode) {
                         AuthMode.SIGN_IN -> "Entrar"
                         AuthMode.SIGN_UP -> "Criar conta"
                         AuthMode.RESET -> "Enviar recuperação"
                     }
+                )
+            }
+            if (mode == AuthMode.RESET && resetCooldownSeconds > 0) {
+                Text(
+                    "Você poderá solicitar outro e-mail em %02d:%02d.".format(resetCooldownSeconds / 60, resetCooldownSeconds % 60),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
             when (mode) {
