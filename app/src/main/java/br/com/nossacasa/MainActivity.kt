@@ -1335,6 +1335,8 @@ private fun QuickCard(title: String, subtitle: String, emoji: String, color: Col
 private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepository) {
     var draft by remember { mutableStateOf("") }
     var dueDate by remember { mutableStateOf("") }
+    var showDatePicker by remember { mutableStateOf(false) }
+    val datePickerState = rememberDatePickerState()
     var priority by remember { mutableStateOf("normal") }
     var assignedTo by remember { mutableStateOf<String?>(null) }
     var assigneeMenu by remember { mutableStateOf(false) }
@@ -1354,7 +1356,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
     val completed = tasks.filter { it.done }
     val visible = when (filter) { "open" -> openTasks; "done" -> completed; "overdue" -> overdue; else -> tasks }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Tarefas", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Tudo em ordem, sem deixar nada escapar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), shape = RoundedCornerShape(22.dp)) {
@@ -1364,7 +1366,54 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
             }
         }
         OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth(), label = { Text("O que precisa ser feito?") }, singleLine = true)
-        OutlinedTextField(dueDate, { dueDate = it }, Modifier.fillMaxWidth(), label = { Text("Prazo (AAAA-MM-DD, opcional)") }, singleLine = true)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(
+                value = dueDate,
+                onValueChange = { raw ->
+                    val digits = raw.filter { it.isDigit() }.take(8)
+                    dueDate = when {
+                        digits.length <= 2 -> digits
+                        digits.length <= 4 -> digits.substring(0, 2) + "/" + digits.substring(2)
+                        else -> digits.substring(0, 2) + "/" + digits.substring(2, 4) + "/" + digits.substring(4)
+                    }
+                },
+                modifier = Modifier.weight(1f),
+                label = { Text("Prazo (DD/MM/AAAA)") },
+                placeholder = { Text("DD/MM/AAAA") },
+                singleLine = true,
+                trailingIcon = {
+                    IconButton(onClick = {
+                        val parsed = try {
+                            java.time.LocalDate.parse(dueDate, java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu"))
+                        } catch (_: Throwable) { java.time.LocalDate.now() }
+                        datePickerState.selectedDateMillis = parsed.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+                        showDatePicker = true
+                    }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Default.CalendarMonth, contentDescription = "Abrir calendário")
+                    }
+                }
+            )
+        }
+        if (showDatePicker) {
+            DatePickerDialog(
+                onDismissRequest = { showDatePicker = false },
+                confirmButton = {
+                    TextButton(onClick = {
+                        datePickerState.selectedDateMillis?.let { millis ->
+                            dueDate = java.time.Instant.ofEpochMilli(millis)
+                                .atZone(java.time.ZoneOffset.UTC).toLocalDate()
+                                .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu"))
+                        }
+                        showDatePicker = false
+                    }) { Text("Confirmar") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDatePicker = false }) { Text("Cancelar") }
+                }
+            ) {
+                DatePicker(state = datePickerState, showModeToggle = true)
+            }
+        }
         Text("Prioridade", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("low" to "Baixa", "normal" to "Normal", "high" to "Alta").forEach { (value, label) ->
@@ -1382,9 +1431,15 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
         }
         Button(enabled = !busy && draft.isNotBlank(), onClick = {
             val title = draft.trim()
-            val cleanDate = dueDate.trim().takeIf { it.isNotBlank() }
-            val validDate = try { cleanDate?.let { java.time.LocalDate.parse(it) }; true } catch (_: Throwable) { false }
-            if (!validDate) { message = "Use uma data válida no formato AAAA-MM-DD."; return@Button }
+            val cleanDate = dueDate.trim().takeIf { it.isNotBlank() }?.let {
+                try {
+                    java.time.LocalDate.parse(it, java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu")).toString()
+                } catch (_: Throwable) { null }
+            }
+            if (dueDate.isNotBlank() && cleanDate == null) {
+                message = "Confira o prazo. Use uma data válida no formato DD/MM/AAAA."
+                return@Button
+            }
             busy = true
             val tempId = "pending-" + System.nanoTime()
             PendingSyncGuard.tryBegin(tempId)
@@ -1408,21 +1463,21 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
                 FilterChip(selected = filter == value, onClick = { filter = value }, label = { Text(label) })
             }
         }
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (filter == "all") {
-                item { TaskSectionHeader("Atrasadas", overdue.size) }
-                items(overdue, key = { it.remoteId ?: it.id.toString() }) { task -> TaskRow(task, memberNames, repository, tasks, scope) { message = it } }
-                item { TaskSectionHeader("Para hoje", dueToday.size) }
-                items(dueToday, key = { it.remoteId ?: it.id.toString() }) { task -> TaskRow(task, memberNames, repository, tasks, scope) { message = it } }
-                item { TaskSectionHeader("Próximas", upcoming.size) }
-                items(upcoming, key = { it.remoteId ?: it.id.toString() }) { task -> TaskRow(task, memberNames, repository, tasks, scope) { message = it } }
-                item { TaskSectionHeader("Sem prazo", noDate.size) }
-                items(noDate, key = { it.remoteId ?: it.id.toString() }) { task -> TaskRow(task, memberNames, repository, tasks, scope) { message = it } }
-                item { TaskSectionHeader("Concluídas", completed.size) }
-                items(completed, key = { it.remoteId ?: it.id.toString() }) { task -> TaskRow(task, memberNames, repository, tasks, scope) { message = it } }
+                TaskSectionHeader("Atrasadas", overdue.size)
+                overdue.forEach { task -> TaskRow(task, memberNames, repository, tasks, scope) { message = it } }
+                TaskSectionHeader("Para hoje", dueToday.size)
+                dueToday.forEach { task -> TaskRow(task, memberNames, repository, tasks, scope) { message = it } }
+                TaskSectionHeader("Próximas", upcoming.size)
+                upcoming.forEach { task -> TaskRow(task, memberNames, repository, tasks, scope) { message = it } }
+                TaskSectionHeader("Sem prazo", noDate.size)
+                noDate.forEach { task -> TaskRow(task, memberNames, repository, tasks, scope) { message = it } }
+                TaskSectionHeader("Concluídas", completed.size)
+                completed.forEach { task -> TaskRow(task, memberNames, repository, tasks, scope) { message = it } }
             } else {
-                items(visible, key = { it.remoteId ?: it.id.toString() }) { task -> TaskRow(task, memberNames, repository, tasks, scope) { message = it } }
-                if (visible.isEmpty()) item { Text("Nada por aqui.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
+                visible.forEach { task -> TaskRow(task, memberNames, repository, tasks, scope) { message = it } }
+                if (visible.isEmpty()) Text("Nada por aqui.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
             }
         }
     }
