@@ -25,6 +25,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,7 +59,9 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
     var installmentPurchase by remember { mutableStateOf(false) }
     var installmentCountInput by remember { mutableStateOf("1") }
     var installmentAmountInput by remember { mutableStateOf("") }
-    var firstInstallmentDueDate by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
+    var firstInstallmentDueDate by remember { mutableStateOf("") }
+    var dueDateCalendarOpen by remember { mutableStateOf(false) }
+    val dueDatePickerState = rememberDatePickerState()
     val expenseInstallments = remember { mutableStateListOf<ExpenseInstallmentDto>() }
     var budgetCategory by remember { mutableStateOf("Casa") }
     var budgetLimit by remember { mutableStateOf("") }
@@ -603,6 +607,46 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
         OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Descrição") }, singleLine = true)
         OutlinedTextField(amount, { amount = it }, Modifier.fillMaxWidth(), label = { Text("Valor total (R$)") }, singleLine = true)
         OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("Categoria") }, singleLine = true)
+        OutlinedTextField(
+            value = firstInstallmentDueDate.takeIf { it.isNotBlank() }?.let {
+                runCatching { java.time.LocalDate.parse(it).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) }.getOrDefault("")
+            }.orEmpty(),
+            onValueChange = {},
+            modifier = Modifier.fillMaxWidth(),
+            readOnly = true,
+            label = { Text("Data de vencimento (opcional)") },
+            placeholder = { Text("Selecione se houver vencimento") },
+            trailingIcon = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { dueDateCalendarOpen = !dueDateCalendarOpen }) {
+                        Icon(Icons.Filled.DateRange, contentDescription = "Abrir calendário")
+                    }
+                    if (firstInstallmentDueDate.isNotBlank()) {
+                        TextButton(onClick = { firstInstallmentDueDate = "" }) { Text("Limpar") }
+                    }
+                }
+            },
+            singleLine = true
+        )
+        if (dueDateCalendarOpen) {
+            DatePicker(
+                state = dueDatePickerState,
+                modifier = Modifier.fillMaxWidth(),
+                title = { Text("Escolha a data de vencimento") },
+                headline = { Text("Data do lançamento") },
+                showModeToggle = false
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { dueDateCalendarOpen = false }) { Text("Cancelar") }
+                TextButton(onClick = {
+                    dueDatePickerState.selectedDateMillis?.let { millis ->
+                        firstInstallmentDueDate = java.time.Instant.ofEpochMilli(millis)
+                            .atZone(java.time.ZoneOffset.UTC).toLocalDate().toString()
+                    }
+                    dueDateCalendarOpen = false
+                }) { Text("Usar data") }
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Checkbox(checked = installmentPurchase, onCheckedChange = { installmentPurchase = it })
             Text("Parcelado?")
@@ -620,31 +664,6 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 onValueChange = { value -> installmentAmountInput = value.filter { it.isDigit() || it == ',' || it == '.' }.take(12) },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Valor de cada parcela (R$)") },
-                singleLine = true
-            )
-            val selectedDueDate = runCatching { java.time.LocalDate.parse(firstInstallmentDueDate) }
-                .getOrDefault(java.time.LocalDate.now())
-            OutlinedTextField(
-                value = selectedDueDate.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")),
-                onValueChange = {},
-                modifier = Modifier.fillMaxWidth(),
-                readOnly = true,
-                label = { Text("Vencimento da 1ª parcela") },
-                trailingIcon = {
-                    IconButton(onClick = {
-                        android.app.DatePickerDialog(
-                            context,
-                            { _, year, month, day ->
-                                firstInstallmentDueDate = java.time.LocalDate.of(year, month + 1, day).toString()
-                            },
-                            selectedDueDate.year,
-                            selectedDueDate.monthValue - 1,
-                            selectedDueDate.dayOfMonth
-                        ).show()
-                    }) {
-                        Icon(Icons.Filled.DateRange, contentDescription = "Selecionar data")
-                    }
-                },
                 singleLine = true
             )
             val countPreview = installmentCountInput.toIntOrNull()?.takeIf { it in 1..180 }
@@ -709,7 +728,8 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                             installmentPurchase = false
                             installmentCountInput = "1"
                             installmentAmountInput = ""
-                            firstInstallmentDueDate = java.time.LocalDate.now().toString()
+                            firstInstallmentDueDate = ""
+                            dueDateCalendarOpen = false
                             message = "Compra parcelada adicionada ao histórico."
                         } catch (error: Throwable) {
                             message = error.message ?: "Não foi possível salvar a compra parcelada. Tente novamente."
@@ -722,10 +742,15 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                     PendingLocalStore.put(context, PendingLocalEntry("expense", tempId, cleanTitle, cents, cleanCategory), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
                     title = ""
                     amount = ""
+                    firstInstallmentDueDate = ""
+                    dueDateCalendarOpen = false
                     message = "Despesa salva."
                     scope.launch {
                         try {
-                            val saved = repository.addExpense(stablePendingRemoteId(SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty(), tempId), cleanTitle, cents, cleanCategory)
+                            val saved = repository.addExpense(
+                        stablePendingRemoteId(SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty(), tempId),
+                        cleanTitle, cents, cleanCategory, firstDueDate = firstInstallmentDueDate.ifBlank { null }
+                    )
                             val index = expenses.indexOfFirst { it.id == tempId }
                             if (index >= 0) expenses[index] = saved
                             PendingLocalStore.remove(context, tempId)
