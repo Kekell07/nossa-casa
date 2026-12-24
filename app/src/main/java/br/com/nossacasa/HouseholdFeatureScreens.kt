@@ -171,35 +171,9 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                             }
                         }
                     }
-                    Button(enabled = !reportLoading, onClick = {
-                        financeArea = "history"
-                        scope.launch {
-                            reportLoading = true
-                            try {
-                                val totals = mutableMapOf<String, Long>()
-                                val counts = mutableMapOf<String, Int>()
-                                var expenseCount = 0
-                                val currentMonth = java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US).format(java.util.Date())
-                                expenses.filter { !it.id.startsWith("pending-") && it.expenseDate.startsWith(currentMonth) }.forEach { expense ->
-                                    val allocations = repository.loadExpenseAllocations(expense.id)
-                                    if (allocations.isNotEmpty()) expenseCount += 1
-                                    allocations.forEach { allocation ->
-                                        totals[allocation.userId] = (totals[allocation.userId] ?: 0L) + allocation.amountMinor
-                                        counts[allocation.userId] = (counts[allocation.userId] ?: 0) + 1
-                                    }
-                                }
-                                reportTotals = totals
-                                reportCounts = counts
-                                reportExpenseCount = expenseCount
-                                reportOpen = true
-                            } catch (error: Throwable) {
-                                message = error.message ?: "Não foi possível montar o relatório."
-                            } finally { reportLoading = false }
-                        }
-                    }, modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = { financeArea = "history" }, modifier = Modifier.fillMaxWidth()) {
                         Text("Ver gráficos")
-                    }
-                }
+                    }                }
             }
 
             Card(
