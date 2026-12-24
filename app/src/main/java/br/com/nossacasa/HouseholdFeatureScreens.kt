@@ -681,17 +681,18 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
             val installmentPreview = installmentAmountInput.trim().replace(",", ".").toBigDecimalOrNull()
                 ?.let { runCatching { it.movePointRight(2).longValueExact() }.getOrNull() }
             if (countPreview != null && totalPreview != null && totalPreview > 0L &&
-                installmentPreview != null && installmentPreview > 0L &&
-                installmentPreview * (countPreview - 1) < totalPreview
+                installmentPreview != null && installmentPreview > 0L
             ) {
-                val finalValue = totalPreview - installmentPreview * (countPreview - 1)
+                val installmentTotal = installmentPreview * countPreview
+                val difference = installmentTotal - totalPreview
                 Text(
-                    if (countPreview == 1) {
-                        "Valor da parcela: " + formatMoney(totalPreview)
-                    } else {
-                        "Parcelas 1 a ${countPreview - 1}: " + formatMoney(installmentPreview) +
-                            " • Última parcela: " + formatMoney(finalValue)
-                    },
+                    "${countPreview}x de " + formatMoney(installmentPreview) +
+                        " • Total parcelado: " + formatMoney(installmentTotal) +
+                        " • " + when {
+                            difference > 0L -> "Acréscimo: " + formatMoney(difference)
+                            difference < 0L -> "Diferença: " + formatMoney(-difference) + " a menos"
+                            else -> "Sem diferença"
+                        },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -709,11 +710,9 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 message = "Informe descrição, valor válido e categoria."
             } else if (installmentPurchase && (
                     count == null || count !in 1..180 || !dueDateValid ||
-                    installmentCents == null || installmentCents <= 0L ||
-                    (count == 1 && installmentCents != cents) ||
-                    (count > 1 && installmentCents * (count - 1) >= cents)
+                    installmentCents == null || installmentCents <= 0L
                 )) {
-                message = "Informe a quantidade, o valor de cada parcela e o vencimento. A última parcela precisa ter um valor positivo."
+                message = "Informe a quantidade, o valor de cada parcela e o vencimento."
             } else {
                 busy = true
                 val cleanTitle = title.trim()
@@ -725,7 +724,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                             val remoteId = java.util.UUID.randomUUID().toString()
                             val saved = repository.addExpense(remoteId, cleanTitle, cents, cleanCategory, count, firstInstallmentDueDate)
                             try {
-                                repository.createExpenseInstallments(saved.id, cents, count!!, firstInstallmentDueDate, installmentCents!!)
+                                repository.createExpenseInstallments(saved.id, count!!, firstInstallmentDueDate, installmentCents!!)
                             } catch (error: Throwable) {
                                 runCatching { repository.deleteExpense(saved.id) }
                                 throw error
