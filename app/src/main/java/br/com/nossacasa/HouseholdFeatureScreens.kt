@@ -53,6 +53,10 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
     var title by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("Casa") }
+    var installmentPurchase by remember { mutableStateOf(false) }
+    var installmentCountInput by remember { mutableStateOf("1") }
+    var firstInstallmentDueDate by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
+    val expenseInstallments = remember { mutableStateListOf<ExpenseInstallmentDto>() }
     var budgetCategory by remember { mutableStateOf("Casa") }
     var budgetLimit by remember { mutableStateOf("") }
     var editingBudgetId by remember { mutableStateOf<String?>(null) }
@@ -85,9 +89,9 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
     var paymentAmount by remember { mutableStateOf("") }
     var paymentBusy by remember { mutableStateOf(false) }
     var selectedYear by remember { mutableStateOf(java.time.LocalDate.now().year) }
-    val unpaid = expenses.sumOf { expense ->
+    val unpaid = expenses.filter { it.installmentCount == null }.sumOf { expense ->
         if (expense.isPaid) 0L else (expense.amountMinor - financePayments.filter { it.expenseId == expense.id }.sumOf { it.amountMinor }).coerceAtLeast(0L)
-    }
+    } + expenseInstallments.filter { it.paidAt == null }.sumOf { it.amountMinor }
         LaunchedEffect(Unit) {
             try {
                 currentFinanceUser = SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty()
@@ -98,6 +102,8 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 distributableIncome = if (mine == null || mine.distributableIncomeMinor == 0L) "" else String.format(java.util.Locale.US, "%.2f", mine.distributableIncomeMinor / 100.0)
                 financeModel = repository.loadFinanceSetting()?.divisionModelKey ?: "assigned_bills"
                 financePayments = repository.loadExpensePayments()
+                expenseInstallments.clear()
+                expenseInstallments.addAll(repository.loadExpenseInstallments())
                 insightsUnlocked = repository.hasFinanceInsights()
             } catch (_: Throwable) {
                 message = "Não foi possível carregar os dados financeiros dos moradores."
@@ -578,36 +584,92 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Nova despesa", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Descrição") }, singleLine = true)
-        OutlinedTextField(amount, { amount = it }, Modifier.fillMaxWidth(), label = { Text("Valor (R$)") }, singleLine = true)
+        OutlinedTextField(amount, { amount = it }, Modifier.fillMaxWidth(), label = { Text("Valor total (R$)") }, singleLine = true)
         OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("Categoria") }, singleLine = true)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Checkbox(checked = installmentPurchase, onCheckedChange = { installmentPurchase = it })
+            Text("Parcelado?")
+        }
+        if (installmentPurchase) {
+            OutlinedTextField(
+                value = installmentCountInput,
+                onValueChange = { value -> installmentCountInput = value.filter { it.isDigit() }.take(3) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Quantidade de parcelas (1x a 180x)") },
+                singleLine = true
+            )
+            OutlinedTextField(
+                value = firstInstallmentDueDate,
+                onValueChange = { firstInstallmentDueDate = it.take(10) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Vencimento da 1ª parcela (AAAA-MM-DD)") },
+                singleLine = true
+            )
+            val countPreview = installmentCountInput.toIntOrNull()?.takeIf { it in 1..180 }
+            val totalPreview = amount.trim().replace(",", ".").toBigDecimalOrNull()?.let { runCatching { it.movePointRight(2).longValueExact() }.getOrNull() }
+            if (countPreview != null && totalPreview != null && totalPreview > 0L) {
+                val firstValue = totalPreview / countPreview + if (totalPreview % countPreview > 0L) 1L else 0L
+                Text("Valor aproximado por parcela: " + formatMoney(firstValue), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Button(enabled = !busy, onClick = {
             val cents = amount.trim().replace(",", ".").toBigDecimalOrNull()?.let {
                 runCatching { it.movePointRight(2).longValueExact() }.getOrNull()
             }
+            val count = installmentCountInput.toIntOrNull()
+            val dueDateValid = runCatching { java.time.LocalDate.parse(firstInstallmentDueDate); true }.getOrDefault(false)
             if (title.isBlank() || cents == null || cents <= 0 || category.isBlank()) {
                 message = "Informe descrição, valor válido e categoria."
+            } else if (installmentPurchase && (count == null || count !in 1..180 || !dueDateValid)) {
+                message = "Informe de 1 a 180 parcelas e uma data válida no formato AAAA-MM-DD."
             } else {
                 busy = true
-                val tempId = "pending-" + System.nanoTime()
-                PendingSyncGuard.tryBegin(tempId)
                 val cleanTitle = title.trim()
                 val cleanCategory = category.trim()
-                val expenseDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-                expenses.add(0, ExpenseDto(tempId, "", cleanTitle, cents, cleanCategory, expenseDate, false))
-                PendingLocalStore.put(context, PendingLocalEntry("expense", tempId, cleanTitle, cents, cleanCategory), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
-                title = ""
-                amount = ""
-                message = "Despesa salva."
-                scope.launch {
-                    try {
-                        val saved = repository.addExpense(stablePendingRemoteId(SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty(), tempId), cleanTitle, cents, cleanCategory)
-                        val index = expenses.indexOfFirst { it.id == tempId }
-                        if (index >= 0) expenses[index] = saved
-                        PendingLocalStore.remove(context, tempId)
-                        message = "Despesa salva."
-                    } catch (_: Throwable) {
-                        message = "Despesa salva. A atualização será concluída em segundo plano."
-                    } finally { PendingSyncGuard.finish(tempId); busy = false }
+                val expenseDate = java.time.LocalDate.now().toString()
+                if (installmentPurchase) {
+                    scope.launch {
+                        try {
+                            val remoteId = java.util.UUID.randomUUID().toString()
+                            val saved = repository.addExpense(remoteId, cleanTitle, cents, cleanCategory, count, firstInstallmentDueDate)
+                            try {
+                                repository.createExpenseInstallments(saved.id, cents, count!!, firstInstallmentDueDate)
+                            } catch (error: Throwable) {
+                                runCatching { repository.deleteExpense(saved.id) }
+                                throw error
+                            }
+                            expenses.add(0, saved)
+                            expenseInstallments.clear()
+                            expenseInstallments.addAll(repository.loadExpenseInstallments())
+                            title = ""
+                            amount = ""
+                            installmentPurchase = false
+                            installmentCountInput = "1"
+                            firstInstallmentDueDate = java.time.LocalDate.now().toString()
+                            message = "Compra parcelada adicionada ao histórico."
+                        } catch (error: Throwable) {
+                            message = error.message ?: "Não foi possível salvar a compra parcelada. Tente novamente."
+                        } finally { busy = false }
+                    }
+                } else {
+                    val tempId = "pending-" + System.nanoTime()
+                    PendingSyncGuard.tryBegin(tempId)
+                    expenses.add(0, ExpenseDto(tempId, "", cleanTitle, cents, cleanCategory, expenseDate, false))
+                    PendingLocalStore.put(context, PendingLocalEntry("expense", tempId, cleanTitle, cents, cleanCategory), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
+                    title = ""
+                    amount = ""
+                    message = "Despesa salva."
+                    scope.launch {
+                        try {
+                            val saved = repository.addExpense(stablePendingRemoteId(SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty(), tempId), cleanTitle, cents, cleanCategory)
+                            val index = expenses.indexOfFirst { it.id == tempId }
+                            if (index >= 0) expenses[index] = saved
+                            PendingLocalStore.remove(context, tempId)
+                            message = "Despesa salva."
+                        } catch (_: Throwable) {
+                            message = "Despesa salva. A atualização será concluída em segundo plano."
+                        } finally { PendingSyncGuard.finish(tempId); busy = false }
+                    }
                 }
             }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Salvando..." else "Adicionar despesa") }
@@ -615,22 +677,73 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
         }
         if (message != null) Text(message!!, color = MaterialTheme.colorScheme.primary)
         Text("Histórico", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
             FilterChip(selected = transactionFilter == "all", onClick = { transactionFilter = "all" }, label = { Text("Todas") })
             FilterChip(selected = transactionFilter == "pending", onClick = { transactionFilter = "pending" }, label = { Text("Pendentes") })
             FilterChip(selected = transactionFilter == "paid", onClick = { transactionFilter = "paid" }, label = { Text("Pagas") })
+            FilterChip(selected = transactionFilter == "overdue", onClick = { transactionFilter = "overdue" }, label = { Text("Atrasadas") })
+            FilterChip(selected = transactionFilter == "installments", onClick = { transactionFilter = "installments" }, label = { Text("Parcelados") })
         }
         OutlinedTextField(value = transactionSearch, onValueChange = { transactionSearch = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Buscar por descrição ou categoria") }, singleLine = true)
+        val todayForInstallments = java.time.LocalDate.now().toString()
+        val installmentMode = transactionFilter == "installments" || transactionFilter == "overdue"
+        val visibleInstallments = expenseInstallments.filter { item ->
+            val parent = expenses.firstOrNull { it.id == item.expenseId }
+            val matchesSearch = transactionSearch.isBlank() ||
+                parent?.title?.contains(transactionSearch, ignoreCase = true) == true ||
+                parent?.category?.contains(transactionSearch, ignoreCase = true) == true
+            val isOverdue = item.paidAt == null && item.dueDate < todayForInstallments
+            val matchesFilter = transactionFilter == "installments" ||
+                (transactionFilter == "overdue" && isOverdue) ||
+                (transactionFilter == "paid" && item.paidAt != null)
+            matchesSearch && matchesFilter
+        }.sortedWith(compareBy<ExpenseInstallmentDto> { it.paidAt != null }.thenBy { it.dueDate })
+        if (installmentMode || transactionFilter == "paid") {
+            Text("Parcelas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (visibleInstallments.isEmpty()) {
+                Text(if (transactionFilter == "overdue") "Nenhuma parcela atrasada." else "Nenhuma parcela encontrada.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            visibleInstallments.forEach { item ->
+                val parent = expenses.firstOrNull { it.id == item.expenseId }
+                val isPaid = item.paidAt != null
+                val isOverdue = !isPaid && item.dueDate < todayForInstallments
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(parent?.title ?: "Compra parcelada", fontWeight = FontWeight.SemiBold)
+                            Text((parent?.category ?: "Compra") + " • Parcela " + item.installmentNumber + "/" + (parent?.installmentCount ?: "?"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Vencimento: " + item.dueDate + " • " + formatMoney(item.amountMinor), fontWeight = FontWeight.Medium)
+                            Text(if (isPaid) "Paga" else if (isOverdue) "Atrasada" else "Pendente", style = MaterialTheme.typography.labelSmall, color = if (isPaid) MaterialTheme.colorScheme.primary else if (isOverdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (!isPaid) {
+                            TextButton(enabled = !busy, onClick = {
+                                scope.launch {
+                                    try {
+                                        repository.setExpenseInstallmentPaid(item.id, true)
+                                        val index = expenseInstallments.indexOfFirst { it.id == item.id }
+                                        if (index >= 0) expenseInstallments[index] = expenseInstallments[index].copy(paidAt = java.time.Instant.now().toString())
+                                        message = "Parcela marcada como paga."
+                                    } catch (_: Throwable) { message = "Não foi possível marcar a parcela como paga." }
+                                }
+                            }) { Text("Marcar paga") }
+                        } else {
+                            Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
         val visibleExpenses = expenses.filter { expense ->
+            val matchesMode = !installmentMode && expense.installmentCount == null
             val matchesStatus = transactionFilter == "all" ||
                 (transactionFilter == "pending" && !expense.isPaid) ||
                 (transactionFilter == "paid" && expense.isPaid)
             val matchesSearch = transactionSearch.isBlank() ||
                 expense.title.contains(transactionSearch, ignoreCase = true) ||
                 expense.category.contains(transactionSearch, ignoreCase = true)
-            matchesStatus && matchesSearch
+            matchesMode && matchesStatus && matchesSearch
         }.sortedByDescending { it.expenseDate }
-        if (visibleExpenses.isEmpty()) Text(if (expenses.isEmpty()) "Nenhuma despesa registrada ainda." else "Nenhum lançamento encontrado com esses filtros.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (visibleExpenses.isEmpty() && !installmentMode) Text(if (expenses.none { it.installmentCount == null }) "Nenhuma despesa registrada ainda." else "Nenhum lançamento encontrado com esses filtros.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         visibleExpenses.forEach { expense ->
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
