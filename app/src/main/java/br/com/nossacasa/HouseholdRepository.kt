@@ -20,7 +20,9 @@ internal data class ExpenseDto(
     @SerialName("amount_minor") val amountMinor: Long,
     val category: String,
     @SerialName("expense_date") val expenseDate: String,
-    @SerialName("is_paid") val isPaid: Boolean
+    @SerialName("is_paid") val isPaid: Boolean,
+    @SerialName("installment_count") val installmentCount: Int? = null,
+    @SerialName("first_due_date") val firstDueDate: String? = null
 )
 
 @Serializable
@@ -78,7 +80,30 @@ internal data class ExpenseInsertDto(
     val title: String,
     @SerialName("amount_minor") val amountMinor: Long,
     val category: String,
-    @SerialName("created_by") val createdBy: String
+    @SerialName("created_by") val createdBy: String,
+    @SerialName("installment_count") val installmentCount: Int? = null,
+    @SerialName("first_due_date") val firstDueDate: String? = null
+)
+
+@Serializable
+internal data class ExpenseInstallmentDto(
+    val id: String,
+    @SerialName("household_id") val householdId: String,
+    @SerialName("expense_id") val expenseId: String,
+    @SerialName("installment_number") val installmentNumber: Int,
+    @SerialName("amount_minor") val amountMinor: Long,
+    @SerialName("due_date") val dueDate: String,
+    @SerialName("paid_at") val paidAt: String? = null,
+    @SerialName("paid_by") val paidBy: String? = null
+)
+
+@Serializable
+internal data class ExpenseInstallmentInsertDto(
+    @SerialName("household_id") val householdId: String,
+    @SerialName("expense_id") val expenseId: String,
+    @SerialName("installment_number") val installmentNumber: Int,
+    @SerialName("amount_minor") val amountMinor: Long,
+    @SerialName("due_date") val dueDate: String
 )
 
 
@@ -579,12 +604,56 @@ internal class HouseholdRepository {
         }.decodeList()
     }
 
-    suspend fun addExpense(id: String, title: String, amountMinor: Long, category: String): ExpenseDto {
+    suspend fun addExpense(
+        id: String,
+        title: String,
+        amountMinor: Long,
+        category: String,
+        installmentCount: Int? = null,
+        firstDueDate: String? = null
+    ): ExpenseDto {
         val (householdId, userId) = householdContext()
-        return client.postgrest["household_expenses"].upsert(ExpenseInsertDto(id, householdId, title, amountMinor, category, userId)) {
+        return client.postgrest["household_expenses"].upsert(
+            ExpenseInsertDto(id, householdId, title, amountMinor, category, userId, installmentCount, firstDueDate)
+        ) {
             onConflict = "id"
             select()
         }.decodeSingle()
+    }
+
+    suspend fun loadExpenseInstallments(): List<ExpenseInstallmentDto> {
+        val (householdId, _) = householdContext()
+        return client.postgrest["household_expense_installments"].select {
+            filter { eq("household_id", householdId) }
+        }.decodeList()
+    }
+
+    suspend fun createExpenseInstallments(expenseId: String, totalAmountMinor: Long, count: Int, firstDueDate: String) {
+        require(count in 1..180) { "A quantidade deve ficar entre 1 e 180 parcelas." }
+        val (householdId, _) = householdContext()
+        val firstDate = java.time.LocalDate.parse(firstDueDate)
+        val base = totalAmountMinor / count
+        val remainder = totalAmountMinor % count
+        val rows = (1..count).map { number ->
+            ExpenseInstallmentInsertDto(
+                householdId = householdId,
+                expenseId = expenseId,
+                installmentNumber = number,
+                amountMinor = base + if (number <= remainder) 1L else 0L,
+                dueDate = firstDate.plusMonths((number - 1).toLong()).toString()
+            )
+        }
+        client.postgrest["household_expense_installments"].insert(rows)
+    }
+
+    suspend fun setExpenseInstallmentPaid(id: String, paid: Boolean) {
+        val (_, userId) = householdContext()
+        val paidAt: String? = if (paid) java.time.Instant.now().toString() else null
+        val paidBy: String? = if (paid) userId else null
+        client.postgrest["household_expense_installments"].update({
+            set("paid_at", paidAt)
+            set("paid_by", paidBy)
+        }) { filter { eq("id", id) } }
     }
 
     suspend fun hasFinanceInsights(): Boolean {
