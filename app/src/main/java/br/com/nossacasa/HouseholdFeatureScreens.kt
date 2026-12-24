@@ -172,6 +172,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                         }
                     }
                     Button(enabled = !reportLoading, onClick = {
+                        financeArea = "history"
                         scope.launch {
                             reportLoading = true
                             try {
@@ -196,7 +197,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                             } finally { reportLoading = false }
                         }
                     }, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (reportLoading) "Preparando relatório…" else "Ver relatório de colaboração")
+                        Text("Ver gráficos")
                     }
                 }
             }
@@ -714,6 +715,8 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                         Text("Resumo de $selectedYear", fontWeight = FontWeight.Bold)
                         Text("Despesas registradas: " + formatMoney(annualExpenses), style = MaterialTheme.typography.titleMedium)
                         Text("Pagamentos identificados: " + formatMoney(annualPayments), style = MaterialTheme.typography.titleMedium)
+                        val previousYearExpenses = expenses.filter { it.expenseDate.startsWith((selectedYear - 1).toString()) }.sumOf { it.amountMinor }
+                        Text("Ano anterior: " + formatMoney(previousYearExpenses), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("Comparação anual considera os lançamentos e pagamentos registrados no período.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
