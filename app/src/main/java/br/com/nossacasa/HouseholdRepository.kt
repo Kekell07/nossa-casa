@@ -642,18 +642,27 @@ internal class HouseholdRepository {
         }.decodeList()
     }
 
-    suspend fun createExpenseInstallments(expenseId: String, totalAmountMinor: Long, count: Int, firstDueDate: String) {
+    suspend fun createExpenseInstallments(
+        expenseId: String,
+        totalAmountMinor: Long,
+        count: Int,
+        firstDueDate: String,
+        installmentAmountMinor: Long
+    ) {
         require(count in 1..180) { "A quantidade deve ficar entre 1 e 180 parcelas." }
+        require(totalAmountMinor > 0L && installmentAmountMinor > 0L) { "Os valores das parcelas devem ser maiores que zero." }
+        val finalInstallmentAmount = totalAmountMinor - installmentAmountMinor * (count - 1)
+        require(finalInstallmentAmount > 0L) {
+            "O valor informado deixa a última parcela zerada ou negativa. Ajuste o valor de cada parcela."
+        }
         val (householdId, _) = householdContext()
         val firstDate = java.time.LocalDate.parse(firstDueDate)
-        val base = totalAmountMinor / count
-        val remainder = totalAmountMinor % count
         val rows = (1..count).map { number ->
             ExpenseInstallmentInsertDto(
                 householdId = householdId,
                 expenseId = expenseId,
                 installmentNumber = number,
-                amountMinor = base + if (number <= remainder) 1L else 0L,
+                amountMinor = if (number == count) finalInstallmentAmount else installmentAmountMinor,
                 dueDate = firstDate.plusMonths((number - 1).toLong()).toString()
             )
         }
