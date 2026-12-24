@@ -98,6 +98,8 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
         }
         var financePlan by remember { mutableStateOf("individual") }
         var financeSection by remember { mutableStateOf("models") }
+        var transactionFilter by remember { mutableStateOf("all") }
+        var transactionSearch by remember { mutableStateOf("") }
         var selectedExpenseId by remember { mutableStateOf("") }
         var allocationInputs by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
         var allocationAsPercent by remember { mutableStateOf(false) }
@@ -205,8 +207,81 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = financeSection == "models", onClick = { financeSection = "models" }, label = { Text("Modelos") })
             FilterChip(selected = financeSection == "allocations", onClick = { financeSection = "allocations" }, label = { Text("Divisão das contas") })
+            FilterChip(selected = financeSection == "budget", onClick = { financeSection = "budget" }, label = { Text("Orçamento") })
         }
-        if (financeSection == "models") {
+        if (financeSection == "budget") {
+        Text("Orçamento por categoria", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        OutlinedTextField(budgetCategory, { budgetCategory = it }, Modifier.fillMaxWidth(), label = { Text("Categoria do orçamento") }, singleLine = true)
+        OutlinedTextField(budgetLimit, { budgetLimit = it }, Modifier.fillMaxWidth(), label = { Text("Limite mensal (R$)") }, singleLine = true)
+        Button(onClick = {
+            val cents = budgetLimit.trim().replace(",", ".").toBigDecimalOrNull()?.let { runCatching { it.movePointRight(2).longValueExact() }.getOrNull() }
+            if (budgetCategory.isBlank() || cents == null || cents <= 0) message = "Informe nome e valor válido."
+            else {
+                val cleanCategory = budgetCategory.trim()
+                val targetId = editingBudgetId
+                scope.launch {
+                    try {
+                        if (targetId == null) {
+                            val tempId = "pending-" + System.nanoTime()
+                            PendingSyncGuard.tryBegin(tempId)
+                            val monthStart = java.text.SimpleDateFormat("yyyy-MM-01", java.util.Locale.US).format(java.util.Date())
+                            budgets.add(0, BudgetDto(tempId, "", cleanCategory, monthStart, cents))
+                            PendingLocalStore.put(context, PendingLocalEntry("budget", tempId, cleanCategory, cents, cleanCategory), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
+                            try {
+                                val saved = repository.addBudget(stablePendingRemoteId(SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty(), tempId), cleanCategory, cents)
+                                val index = budgets.indexOfFirst { it.id == tempId }
+                                if (index >= 0) budgets[index] = saved
+                                PendingLocalStore.remove(context, tempId)
+                                message = "Orçamento adicionado."
+                            } catch (_: Throwable) { message = "Registro salvo. A atualização será concluída em segundo plano." }
+                            finally { PendingSyncGuard.finish(tempId) }
+                        } else {
+                            if (targetId.startsWith("pending-")) {
+                                PendingLocalStore.put(context, PendingLocalEntry("budget", targetId, cleanCategory, cents, cleanCategory), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
+                            } else {
+                                repository.updateBudget(targetId, cleanCategory, cents)
+                            }
+                            val index = budgets.indexOfFirst { it.id == targetId }
+                            if (index >= 0) budgets[index] = budgets[index].copy(category = cleanCategory, limitMinor = cents)
+                            message = "Orçamento atualizado."
+                        }
+                        editingBudgetId = null
+                        budgetCategory = "Casa"
+                        budgetLimit = ""
+                    } catch (_: Throwable) { message = "Não foi possível atualizar. Tente novamente." }
+                }
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text(if (editingBudgetId == null) "Adicionar orçamento" else "Salvar alterações") }
+        if (editingBudgetId != null) TextButton(onClick = { editingBudgetId = null; budgetCategory = "Casa"; budgetLimit = "" }) { Text("Cancelar edição") }
+        val monthPrefix = java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US).format(java.util.Date())
+        if (budgets.isEmpty()) Text("Nenhum faturamento cadastrado. Adicione o primeiro acima.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        budgets.forEach { budget ->
+            val spent = expenses.filter { it.expenseDate.startsWith(monthPrefix) && it.category.equals(budget.category, ignoreCase = true) }.sumOf { it.amountMinor }
+            val fraction = (spent.toFloat() / budget.limitMinor.toFloat()).coerceIn(0f, 1f)
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(budget.category, fontWeight = FontWeight.SemiBold)
+                            Text(formatMoney(spent) + " de " + formatMoney(budget.limitMinor), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = { editingBudgetId = budget.id; budgetCategory = budget.category; budgetLimit = String.format(java.util.Locale.US, "%.2f", budget.limitMinor / 100.0) }) { Icon(Icons.Default.Edit, contentDescription = "Editar orçamento") }
+                        IconButton(onClick = {
+                            scope.launch {
+                                try {
+                                    if (budget.id.startsWith("pending-")) PendingLocalStore.remove(context, budget.id) else repository.deleteBudget(budget.id)
+                                    budgets.removeAll { it.id == budget.id }
+                                    if (editingBudgetId == budget.id) { editingBudgetId = null; budgetCategory = "Casa"; budgetLimit = "" }
+                                    message = "Faturamento removido."
+                                } catch (_: Throwable) { message = "Não foi possível remover. Tente novamente." }
+                            }
+                        }) { Icon(Icons.Default.Delete, contentDescription = "Remover orçamento") }
+                    }
+                    androidx.compose.material3.LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
+        } else if (financeSection == "models") {
             Text("Escolha como a residência vai organizar as despesas.", style = MaterialTheme.typography.bodyMedium)
             val models = listOf(
                 Triple("assigned_bills", "Contas separadas", "Gratuito: o único usuário assume 100% das contas. Casal e Família: definem quanto cada integrante paga em cada despesa."),
@@ -503,85 +578,11 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
         }
         }
         if (financeArea == "transactions") {
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Total registrado", color = MaterialTheme.colorScheme.onPrimaryContainer)
-                Text(formatMoney(total), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("Em aberto: " + formatMoney(unpaid), color = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-        }
-        Text("Orçamento por categoria", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        OutlinedTextField(budgetCategory, { budgetCategory = it }, Modifier.fillMaxWidth(), label = { Text("Categoria do orçamento") }, singleLine = true)
-        OutlinedTextField(budgetLimit, { budgetLimit = it }, Modifier.fillMaxWidth(), label = { Text("Limite mensal (R$)") }, singleLine = true)
-        Button(onClick = {
-            val cents = budgetLimit.trim().replace(",", ".").toBigDecimalOrNull()?.let { runCatching { it.movePointRight(2).longValueExact() }.getOrNull() }
-            if (budgetCategory.isBlank() || cents == null || cents <= 0) message = "Informe nome e valor válido."
-            else {
-                val cleanCategory = budgetCategory.trim()
-                val targetId = editingBudgetId
-                scope.launch {
-                    try {
-                        if (targetId == null) {
-                            val tempId = "pending-" + System.nanoTime()
-                            PendingSyncGuard.tryBegin(tempId)
-                            val monthStart = java.text.SimpleDateFormat("yyyy-MM-01", java.util.Locale.US).format(java.util.Date())
-                            budgets.add(0, BudgetDto(tempId, "", cleanCategory, monthStart, cents))
-                            PendingLocalStore.put(context, PendingLocalEntry("budget", tempId, cleanCategory, cents, cleanCategory), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
-                            try {
-                                val saved = repository.addBudget(stablePendingRemoteId(SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty(), tempId), cleanCategory, cents)
-                                val index = budgets.indexOfFirst { it.id == tempId }
-                                if (index >= 0) budgets[index] = saved
-                                PendingLocalStore.remove(context, tempId)
-                                message = "Orçamento adicionado."
-                            } catch (_: Throwable) { message = "Registro salvo. A atualização será concluída em segundo plano." }
-                            finally { PendingSyncGuard.finish(tempId) }
-                        } else {
-                            if (targetId.startsWith("pending-")) {
-                                PendingLocalStore.put(context, PendingLocalEntry("budget", targetId, cleanCategory, cents, cleanCategory), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
-                            } else {
-                                repository.updateBudget(targetId, cleanCategory, cents)
-                            }
-                            val index = budgets.indexOfFirst { it.id == targetId }
-                            if (index >= 0) budgets[index] = budgets[index].copy(category = cleanCategory, limitMinor = cents)
-                            message = "Orçamento atualizado."
-                        }
-                        editingBudgetId = null
-                        budgetCategory = "Casa"
-                        budgetLimit = ""
-                    } catch (_: Throwable) { message = "Não foi possível atualizar. Tente novamente." }
-                }
-            }
-        }, modifier = Modifier.fillMaxWidth()) { Text(if (editingBudgetId == null) "Adicionar orçamento" else "Salvar alterações") }
-        if (editingBudgetId != null) TextButton(onClick = { editingBudgetId = null; budgetCategory = "Casa"; budgetLimit = "" }) { Text("Cancelar edição") }
-        val monthPrefix = java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US).format(java.util.Date())
-        if (budgets.isEmpty()) Text("Nenhum faturamento cadastrado. Adicione o primeiro acima.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        budgets.forEach { budget ->
-            val spent = expenses.filter { it.expenseDate.startsWith(monthPrefix) && it.category.equals(budget.category, ignoreCase = true) }.sumOf { it.amountMinor }
-            val fraction = (spent.toFloat() / budget.limitMinor.toFloat()).coerceIn(0f, 1f)
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(budget.category, fontWeight = FontWeight.SemiBold)
-                            Text(formatMoney(spent) + " de " + formatMoney(budget.limitMinor), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        IconButton(onClick = { editingBudgetId = budget.id; budgetCategory = budget.category; budgetLimit = String.format(java.util.Locale.US, "%.2f", budget.limitMinor / 100.0) }) { Icon(Icons.Default.Edit, contentDescription = "Editar orçamento") }
-                        IconButton(onClick = {
-                            scope.launch {
-                                try {
-                                    if (budget.id.startsWith("pending-")) PendingLocalStore.remove(context, budget.id) else repository.deleteBudget(budget.id)
-                                    budgets.removeAll { it.id == budget.id }
-                                    if (editingBudgetId == budget.id) { editingBudgetId = null; budgetCategory = "Casa"; budgetLimit = "" }
-                                    message = "Faturamento removido."
-                                } catch (_: Throwable) { message = "Não foi possível remover. Tente novamente." }
-                            }
-                        }) { Icon(Icons.Default.Delete, contentDescription = "Remover orçamento") }
-                    }
-                    androidx.compose.material3.LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-                }
-            }
-        }
-        Text("Adicionar despesa", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Movimentações da casa", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("Registre despesas e acompanhe o que já foi pago ou ainda está pendente.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Nova despesa", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Descrição") }, singleLine = true)
         OutlinedTextField(amount, { amount = it }, Modifier.fillMaxWidth(), label = { Text("Valor (R$)") }, singleLine = true)
         OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("Categoria") }, singleLine = true)
@@ -616,10 +617,27 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 }
             }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Salvando..." else "Adicionar despesa") }
+            }
+        }
         if (message != null) Text(message!!, color = MaterialTheme.colorScheme.primary)
-        Text("Lançamentos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        if (expenses.isEmpty()) Text("Nenhuma despesa registrada.")
-        expenses.forEach { expense ->
+        Text("Histórico", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = transactionFilter == "all", onClick = { transactionFilter = "all" }, label = { Text("Todas") })
+            FilterChip(selected = transactionFilter == "pending", onClick = { transactionFilter = "pending" }, label = { Text("Pendentes") })
+            FilterChip(selected = transactionFilter == "paid", onClick = { transactionFilter = "paid" }, label = { Text("Pagas") })
+        }
+        OutlinedTextField(value = transactionSearch, onValueChange = { transactionSearch = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Buscar por descrição ou categoria") }, singleLine = true)
+        val visibleExpenses = expenses.filter { expense ->
+            val matchesStatus = transactionFilter == "all" ||
+                (transactionFilter == "pending" && !expense.isPaid) ||
+                (transactionFilter == "paid" && expense.isPaid)
+            val matchesSearch = transactionSearch.isBlank() ||
+                expense.title.contains(transactionSearch, ignoreCase = true) ||
+                expense.category.contains(transactionSearch, ignoreCase = true)
+            matchesStatus && matchesSearch
+        }.sortedByDescending { it.expenseDate }
+        if (visibleExpenses.isEmpty()) Text(if (expenses.isEmpty()) "Nenhuma despesa registrada ainda." else "Nenhum lançamento encontrado com esses filtros.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        visibleExpenses.forEach { expense ->
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
