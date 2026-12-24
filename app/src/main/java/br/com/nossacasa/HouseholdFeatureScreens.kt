@@ -1,6 +1,7 @@
 package br.com.nossacasa
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -881,9 +882,11 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var editingHabitId by remember { mutableStateOf<String?>(null) }
+    var weekCompletions by remember { mutableStateOf<List<HabitCompletionDto>>(emptyList()) }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
-    Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LaunchedEffect(Unit) { try { weekCompletions = repository.loadHabitCompletionsLast7Days() } catch (_: Throwable) { weekCompletions = emptyList() } }
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Rotina da casa", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Criem hábitos simples e acompanhem a consistência.")
         OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Novo hábito") }, singleLine = true)
@@ -931,6 +934,24 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
         }, modifier = Modifier.fillMaxWidth()) { Text(if (editingHabitId == null) "Criar rotina" else "Salvar alterações") }
         if (editingHabitId != null) TextButton(onClick = { editingHabitId = null; title = ""; frequency = "daily" }) { Text("Cancelar edição") }
         if (message != null) Text(message!!, color = MaterialTheme.colorScheme.primary)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("ÚLTIMOS 7 DIAS", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text("${weekCompletions.size} conclusões registradas", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text("Histórico real dos hábitos compartilhados da casa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                val days = (6 downTo 0).map { java.time.LocalDate.now().minusDays(it.toLong()) }
+                days.forEach { day ->
+                    val count = weekCompletions.count { it.completedOn == day.toString() }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(day.format(java.time.format.DateTimeFormatter.ofPattern("EEE dd", java.util.Locale("pt", "BR"))), Modifier.width(66.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                        androidx.compose.foundation.layout.Box(Modifier.weight(1f).height(8.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f), androidx.compose.foundation.shape.RoundedCornerShape(8.dp))) {
+                            if (count > 0) androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth((count.toFloat() / habits.size.coerceAtLeast(1)).coerceIn(0f, 1f)).fillMaxHeight().background(MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.RoundedCornerShape(8.dp)))
+                        }
+                        Text(count.toString(), Modifier.width(24.dp).padding(start = 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
+        }
         Text("Hábitos ativos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         if (habits.isEmpty()) Text("Nenhum hábito cadastrado.")
         habits.forEach { habit ->
@@ -961,10 +982,12 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
                                     val refreshed = repository.loadCompletedHabitsToday()
                                     completedToday.clear()
                                     completedToday.addAll(refreshed.map { it.habitId }.distinct())
+                                    weekCompletions = repository.loadHabitCompletionsLast7Days()
                                     message = if (habit.id in completedToday) "Outra pessoa já concluiu este hábito hoje." else "Conclusão desfeita."
                                 } else {
                                     repository.completeHabit(habit.id)
                                     completedToday.add(habit.id)
+                                    weekCompletions = repository.loadHabitCompletionsLast7Days()
                                     message = "Hábito concluído hoje."
                                 }
                             } catch (error: Throwable) {

@@ -146,7 +146,10 @@ internal data class TaskDto(
     @SerialName("household_id") val householdId: String,
     val title: String,
     @SerialName("is_done") val isDone: Boolean,
-    @SerialName("created_by") val createdBy: String
+    @SerialName("created_by") val createdBy: String,
+    @SerialName("due_date") val dueDate: String? = null,
+    val priority: String = "normal",
+    @SerialName("assigned_to") val assignedTo: String? = null
 )
 
 @Serializable
@@ -154,7 +157,10 @@ internal data class TaskInsertDto(
     val id: String,
     @SerialName("household_id") val householdId: String,
     val title: String,
-    @SerialName("created_by") val createdBy: String
+    @SerialName("created_by") val createdBy: String,
+    @SerialName("due_date") val dueDate: String? = null,
+    val priority: String = "normal",
+    @SerialName("assigned_to") val assignedTo: String? = null
 )
 
 @Serializable
@@ -687,6 +693,14 @@ internal class HouseholdRepository {
         }.decodeList()
     }
 
+    suspend fun loadHabitCompletionsLast7Days(): List<HabitCompletionDto> {
+        val (householdId, _) = householdContext()
+        val startDate = java.time.LocalDate.now().minusDays(6).toString()
+        return client.postgrest["household_habit_completions"].select {
+            filter { eq("household_id", householdId); gte("completed_on", startDate) }
+        }.decodeList()
+    }
+
     suspend fun completeHabit(habitId: String) {
         val (householdId, userId) = householdContext()
         client.postgrest["household_habit_completions"].insert(
@@ -713,12 +727,22 @@ internal class HouseholdRepository {
         }.decodeList()
     }
 
-    suspend fun addTask(id: String, title: String): TaskDto {
+    suspend fun addTask(id: String, title: String, dueDate: String? = null, priority: String = "normal", assignedTo: String? = null): TaskDto {
         val (householdId, userId) = householdContext()
-        return client.postgrest["household_tasks"].upsert(TaskInsertDto(id = id, householdId = householdId, title = title, createdBy = userId)) {
+        return client.postgrest["household_tasks"].upsert(TaskInsertDto(id, householdId, title, userId, dueDate, priority, assignedTo)) {
             onConflict = "id"
             select()
         }.decodeSingle()
+    }
+
+    suspend fun updateTaskDetails(id: String, dueDate: String?, priority: String, assignedTo: String?) {
+        client.postgrest["household_tasks"].update({
+            set("due_date", dueDate)
+            set("priority", priority)
+            set("assigned_to", assignedTo)
+        }) {
+            filter { eq("id", id) }
+        }
     }
 
     suspend fun setTaskDone(id: String, done: Boolean) {

@@ -252,7 +252,7 @@ class MainActivity : FragmentActivity() {
 }
 
 private enum class Tab(val label: String) { HOME("Início"), TASKS("Tarefas"), SHOP("Compras"), AGENDA("Agenda"), FINANCE("Finanças"), HABITS("Rotina"), CHAT("Chat"), USER("Usuário"), SETTINGS("Config.") }
-internal data class HouseTask(val id: Int, val title: String, val done: Boolean = false, val remoteId: String? = null)
+internal data class HouseTask(val id: Int, val title: String, val done: Boolean = false, val remoteId: String? = null, val dueDate: String? = null, val priority: String = "normal", val assignedTo: String? = null)
 internal data class CloudEntry(val id: String, val title: String, val isInCart: Boolean = false)
 
 internal fun stablePendingRemoteId(ownerId: String, localId: String): String =
@@ -423,7 +423,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
             val remoteCompletedHabits = repository.loadCompletedHabitsToday()
             tasks.clear()
             remoteTasks.forEachIndexed { index, item ->
-                tasks.add(HouseTask(index + 1, item.title, item.isDone, item.id))
+                tasks.add(HouseTask(index + 1, item.title, item.isDone, item.id, item.dueDate, item.priority, item.assignedTo))
             }
             shopping.clear()
             remoteShopping.forEach { shopping.add(CloudEntry(it.id, it.title, it.isInCart)) }
@@ -470,7 +470,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                 val remoteCompletedHabits = repository.loadCompletedHabitsToday()
                 tasks.clear()
                 remoteTasks.forEachIndexed { index, item ->
-                    tasks.add(HouseTask(index + 1, item.title, item.isDone, item.id))
+                    tasks.add(HouseTask(index + 1, item.title, item.isDone, item.id, item.dueDate, item.priority, item.assignedTo))
                 }
                 shopping.clear()
                 remoteShopping.forEach { shopping.add(CloudEntry(it.id, it.title, it.isInCart)) }
@@ -1334,79 +1334,138 @@ private fun QuickCard(title: String, subtitle: String, emoji: String, color: Col
 @Composable
 private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepository) {
     var draft by remember { mutableStateOf("") }
+    var dueDate by remember { mutableStateOf("") }
+    var priority by remember { mutableStateOf("normal") }
+    var assignedTo by remember { mutableStateOf<String?>(null) }
+    var assigneeMenu by remember { mutableStateOf(false) }
+    var memberNames by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var filter by remember { mutableStateOf("all") }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    Column(Modifier.fillMaxSize().padding(20.dp)) {
+    val today = java.time.LocalDate.now().toString()
+    LaunchedEffect(Unit) { try { memberNames = repository.loadMemberFinanceNames() } catch (_: Throwable) { memberNames = emptyMap() } }
+    val openTasks = tasks.filter { !it.done }
+    val overdue = openTasks.filter { !it.dueDate.isNullOrBlank() && it.dueDate < today }
+    val dueToday = openTasks.filter { it.dueDate == today }
+    val upcoming = openTasks.filter { !it.dueDate.isNullOrBlank() && it.dueDate > today }
+    val noDate = openTasks.filter { it.dueDate.isNullOrBlank() }
+    val completed = tasks.filter { it.done }
+    val visible = when (filter) { "open" -> openTasks; "done" -> completed; "overdue" -> overdue; else -> tasks }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Tarefas", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("Organizem a rotina, uma tarefa por vez.")
-        Spacer(Modifier.height(16.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), label = { Text("Nova tarefa") }, singleLine = true)
-            Button(enabled = !busy, onClick = {
-                val title = draft.trim()
-                if (title.isNotEmpty()) {
-                    busy = true
-                    val tempId = "pending-" + System.nanoTime()
-                    PendingSyncGuard.tryBegin(tempId)
-                    val pending = HouseTask(nextTaskId(tasks), title, false, tempId)
-                    tasks.add(0, pending)
-                    PendingLocalStore.put(context, PendingLocalEntry("task", tempId, title), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
-                    draft = ""
-                    message = null
-                    scope.launch {
-                        try {
-                            val saved = repository.addTask(stablePendingRemoteId(SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty(), tempId), title)
-                            val index = tasks.indexOfFirst { it.remoteId == tempId }
-                            if (index >= 0) tasks[index] = HouseTask(pending.id, saved.title, saved.isDone, saved.id)
-                            PendingLocalStore.remove(context, tempId)
-                        } catch (error: Throwable) {
-                            message = "Tarefa salva. A atualização será concluída em segundo plano."
-                        } finally { PendingSyncGuard.finish(tempId); busy = false }
-                    }
-                }
-            }, modifier = Modifier.padding(start = 8.dp)) { Text("Adicionar") }
-        }
-        if (message != null) Text(message!!, color = MaterialTheme.colorScheme.error)
-        Spacer(Modifier.height(12.dp))
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(tasks, key = { it.remoteId ?: it.id.toString() }) { task ->
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(task.done, { checked ->
-                            val remoteId = task.remoteId ?: return@Checkbox
-                            scope.launch {
-                                try {
-                                    repository.setTaskDone(remoteId, checked)
-                                    val i = tasks.indexOfFirst { it.remoteId == remoteId }
-                                    if (i >= 0) tasks[i] = task.copy(done = checked)
-                                    message = null
-                                } catch (error: Throwable) {
-                                    message = "Não foi possível atualizar. Tente novamente."
-                                }
-                            }
-                        })
-                        Text(task.title, Modifier.weight(1f), color = if (task.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
-                        IconButton(onClick = {
-                            val remoteId = task.remoteId ?: return@IconButton
-                            if (remoteId.startsWith("pending-")) {
-                                PendingLocalStore.remove(context, remoteId)
-                                tasks.removeAll { it.remoteId == remoteId }
-                                return@IconButton
-                            }
-                            scope.launch {
-                                try {
-                                    repository.deleteTask(remoteId)
-                                    tasks.removeAll { it.remoteId == remoteId }
-                                } catch (error: Throwable) {
-                                    message = "Não foi possível remover. Tente novamente."
-                                }
-                            }
-                        }) { Icon(Icons.Default.Delete, contentDescription = "Excluir tarefa", tint = MaterialTheme.colorScheme.primary) }
-                    }
-                }
+        Text("Tudo em ordem, sem deixar nada escapar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("${openTasks.size} tarefas em aberto", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text("${overdue.size} atrasadas  •  ${dueToday.size} para hoje  •  ${completed.size} concluídas", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
             }
+        }
+        OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth(), label = { Text("O que precisa ser feito?") }, singleLine = true)
+        OutlinedTextField(dueDate, { dueDate = it }, Modifier.fillMaxWidth(), label = { Text("Prazo (AAAA-MM-DD, opcional)") }, singleLine = true)
+        Text("Prioridade", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("low" to "Baixa", "normal" to "Normal", "high" to "Alta").forEach { (value, label) ->
+                FilterChip(selected = priority == value, onClick = { priority = value }, label = { Text(label) })
+            }
+        }
+        Box {
+            OutlinedButton(onClick = { assigneeMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Responsável: " + (assignedTo?.let { memberNames[it] } ?: "Ninguém definido"))
+            }
+            DropdownMenu(expanded = assigneeMenu, onDismissRequest = { assigneeMenu = false }) {
+                DropdownMenuItem(text = { Text("Ninguém definido") }, onClick = { assignedTo = null; assigneeMenu = false })
+                memberNames.forEach { (id, name) -> DropdownMenuItem(text = { Text(name) }, onClick = { assignedTo = id; assigneeMenu = false }) }
+            }
+        }
+        Button(enabled = !busy && draft.isNotBlank(), onClick = {
+            val title = draft.trim()
+            val cleanDate = dueDate.trim().takeIf { it.isNotBlank() }
+            val validDate = try { cleanDate?.let { java.time.LocalDate.parse(it) }; true } catch (_: Throwable) { false }
+            if (!validDate) { message = "Use uma data válida no formato AAAA-MM-DD."; return@Button }
+            busy = true
+            val tempId = "pending-" + System.nanoTime()
+            PendingSyncGuard.tryBegin(tempId)
+            val pending = HouseTask(nextTaskId(tasks), title, false, tempId, cleanDate, priority, assignedTo)
+            tasks.add(0, pending)
+            PendingLocalStore.put(context, PendingLocalEntry("task", tempId, title), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
+            draft = ""; dueDate = ""; priority = "normal"; assignedTo = null; message = null
+            scope.launch {
+                try {
+                    val saved = repository.addTask(stablePendingRemoteId(SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty(), tempId), title, cleanDate, pending.priority, pending.assignedTo)
+                    val index = tasks.indexOfFirst { it.remoteId == tempId }
+                    if (index >= 0) tasks[index] = pending.copy(remoteId = saved.id, title = saved.title, done = saved.isDone, dueDate = saved.dueDate, priority = saved.priority, assignedTo = saved.assignedTo)
+                    PendingLocalStore.remove(context, tempId)
+                } catch (_: Throwable) { message = "Tarefa guardada neste aparelho. Os detalhes extras serão sincronizados quando houver conexão." }
+                finally { PendingSyncGuard.finish(tempId); busy = false }
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Salvando…" else "Adicionar tarefa") }
+        if (message != null) Text(message!!, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("all" to "Todas", "open" to "Abertas", "overdue" to "Atrasadas", "done" to "Concluídas").forEach { (value, label) ->
+                FilterChip(selected = filter == value, onClick = { filter = value }, label = { Text(label) })
+            }
+        }
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (filter == "all") {
+                item { TaskSectionHeader("Atrasadas", overdue.size) }
+                items(overdue, key = { it.remoteId ?: it.id.toString() }) { task -> TaskRow(task, memberNames, repository, tasks, scope) { message = it } }
+                item { TaskSectionHeader("Para hoje", dueToday.size) }
+                items(dueToday, key = { it.remoteId ?: it.id.toString() }) { task -> TaskRow(task, memberNames, repository, tasks, scope) { message = it } }
+                item { TaskSectionHeader("Próximas", upcoming.size) }
+                items(upcoming, key = { it.remoteId ?: it.id.toString() }) { task -> TaskRow(task, memberNames, repository, tasks, scope) { message = it } }
+                item { TaskSectionHeader("Sem prazo", noDate.size) }
+                items(noDate, key = { it.remoteId ?: it.id.toString() }) { task -> TaskRow(task, memberNames, repository, tasks, scope) { message = it } }
+                item { TaskSectionHeader("Concluídas", completed.size) }
+                items(completed, key = { it.remoteId ?: it.id.toString() }) { task -> TaskRow(task, memberNames, repository, tasks, scope) { message = it } }
+            } else {
+                items(visible, key = { it.remoteId ?: it.id.toString() }) { task -> TaskRow(task, memberNames, repository, tasks, scope) { message = it } }
+                if (visible.isEmpty()) item { Text("Nada por aqui.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskSectionHeader(title: String, count: Int) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(count.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+private fun TaskRow(task: HouseTask, memberNames: Map<String, String>, repository: HouseholdRepository, tasks: MutableList<HouseTask>, scope: kotlinx.coroutines.CoroutineScope, onMessage: (String) -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(18.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(task.done, { checked ->
+                val id = task.remoteId ?: return@Checkbox
+                scope.launch {
+                    try {
+                        repository.setTaskDone(id, checked)
+                        val index = tasks.indexOfFirst { it.remoteId == id }
+                        if (index >= 0) tasks[index] = tasks[index].copy(done = checked)
+                    } catch (_: Throwable) { onMessage("Não foi possível atualizar a tarefa.") }
+                }
+            })
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(task.title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                val details = buildList {
+                    task.dueDate?.let { add("Prazo: " + it) }
+                    add("Prioridade: " + when (task.priority) { "high" -> "Alta"; "low" -> "Baixa"; else -> "Normal" })
+                    task.assignedTo?.let { add("Responsável: " + (memberNames[it] ?: "Integrante")) }
+                }
+                Text(details.joinToString("  •  "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = {
+                val id = task.remoteId ?: return@IconButton
+                scope.launch {
+                    try { repository.deleteTask(id); tasks.removeAll { it.remoteId == id } }
+                    catch (_: Throwable) { onMessage("Não foi possível remover a tarefa.") }
+                }
+            }) { Icon(Icons.Default.Delete, contentDescription = "Excluir tarefa", tint = MaterialTheme.colorScheme.primary) }
         }
     }
 }
@@ -1421,20 +1480,25 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
     val context = LocalContext.current
     val cartItems = items.filter { it.isInCart }
     val visibleItems = if (showingCart) cartItems else items.filterNot { it.isInCart }
+    LaunchedEffect(cartItems.isEmpty()) { if (cartItems.isEmpty()) showingCart = false }
 
-    LaunchedEffect(cartItems.isEmpty()) {
-        if (cartItems.isEmpty()) showingCart = false
-    }
-
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Lista de compras", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text(if (showingCart) "Itens que você já pegou." else "O que está faltando em casa?")
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Compras", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("Sua lista da casa, simples de acompanhar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), shape = RoundedCornerShape(22.dp)) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(if (showingCart) "NO CARRINHO" else "LISTA DE COMPRAS", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text(if (showingCart) "${cartItems.size} itens separados" else "${items.count { !it.isInCart }} itens pendentes", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text(if (showingCart) "Tudo que já foi encontrado." else "Marque os itens conforme coloca no carrinho.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                 }
+                Icon(Icons.Default.ShoppingCart, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
             }
-        Spacer(Modifier.height(16.dp))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !showingCart, onClick = { showingCart = false }, label = { Text("Lista (${items.count { !it.isInCart }})") })
+            FilterChip(selected = showingCart, onClick = { showingCart = true }, enabled = cartItems.isNotEmpty(), label = { Text("Carrinho (${cartItems.size})") })
+        }
         if (!showingCart) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(draft, { draft = it }, Modifier.weight(1f), label = { Text("Adicionar item") }, singleLine = true)
@@ -1447,108 +1511,54 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                         items.add(0, CloudEntry(tempId, value))
                         PendingLocalStore.put(context, PendingLocalEntry("shopping", tempId, value), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
                         draft = ""
-                        message = "Salvo."
                         scope.launch {
                             try {
                                 val saved = repository.addShoppingItem(stablePendingRemoteId(SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty(), tempId), value)
                                 val index = items.indexOfFirst { it.id == tempId }
-                                if (index >= 0) {
-                                    val inCart = items[index].isInCart
-                                    items[index] = CloudEntry(saved.id, saved.title, inCart)
-                                    if (inCart) repository.setShoppingItemInCart(saved.id, true)
-                                }
+                                if (index >= 0) items[index] = CloudEntry(saved.id, saved.title, saved.isInCart)
                                 PendingLocalStore.remove(context, tempId)
                                 message = "Item salvo."
-                            } catch (error: Throwable) {
-                                message = "Item salvo. A atualização será concluída em segundo plano."
-                            } finally { PendingSyncGuard.finish(tempId); busy = false }
+                            } catch (_: Throwable) { message = "Item salvo. A sincronização será concluída quando houver conexão." }
+                            finally { PendingSyncGuard.finish(tempId); busy = false }
                         }
                     }
                 }, modifier = Modifier.padding(start = 8.dp)) { Text(if (busy) "…" else "+") }
             }
-        } else {
-            Text("Marque novamente um item para devolvê-lo à lista.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (message != null) Text(message!!, color = MaterialTheme.colorScheme.error)
-        Spacer(Modifier.height(12.dp))
+        } else Text("Marque novamente um item para devolvê-lo à lista.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (message != null) Text(message!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         if (visibleItems.isEmpty()) {
-            Text(
-                if (showingCart) "Seu carrinho está vazio." else "Sua lista está vazia. Adicione o primeiro item.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        visibleItems.forEach { item ->
-            Card(Modifier.fillMaxWidth().padding(vertical = 4.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        if (item.isInCart) Icons.Default.ShoppingCart else Icons.Default.ListAlt,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        item.title,
-                        Modifier.weight(1f).padding(start = 12.dp),
-                        textDecoration = if (item.isInCart) androidx.compose.ui.text.style.TextDecoration.LineThrough else androidx.compose.ui.text.style.TextDecoration.None,
-                        color = if (item.isInCart) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
-                    )
-                    Checkbox(
-                        checked = item.isInCart,
-                        enabled = !busy,
-                        onCheckedChange = { checked ->
-                            val index = items.indexOfFirst { it.id == item.id }
-                            if (index >= 0) items[index] = items[index].copy(isInCart = checked)
-                            if (item.id.startsWith("pending-")) return@Checkbox
-                            scope.launch {
-                                try {
-                                    repository.setShoppingItemInCart(item.id, checked)
-                                    message = if (checked) "Item movido para o carrinho." else "Item devolvido à lista."
-                                } catch (error: Throwable) {
-                                    val rollbackIndex = items.indexOfFirst { it.id == item.id }
-                                    if (rollbackIndex >= 0) items[rollbackIndex] = items[rollbackIndex].copy(isInCart = !checked)
-                                    message = "Não foi possível atualizar o carrinho. Tente novamente."
-                                }
-                            }
-                        }
-                    )
-                    IconButton(onClick = {
-                        if (item.id.startsWith("pending-")) {
-                            PendingLocalStore.remove(context, item.id)
-                            items.removeAll { it.id == item.id }
-                            return@IconButton
-                        }
-                        scope.launch {
-                            try {
-                                repository.deleteShoppingItem(item.id)
-                                items.removeAll { it.id == item.id }
-                            } catch (error: Throwable) {
-                                message = "Não foi possível remover. Tente novamente."
-                            }
-                        }
-                    }) { Icon(Icons.Default.Delete, contentDescription = "Remover item", tint = MaterialTheme.colorScheme.primary) }
-                }
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), shape = RoundedCornerShape(18.dp)) {
+                Text(if (showingCart) "Seu carrinho está vazio." else "Sua lista está vazia. Adicione o primeiro item.", modifier = Modifier.fillMaxWidth().padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        }
-        }
-        AnimatedVisibility(
-            visible = cartItems.isNotEmpty(),
-            enter = fadeIn() + scaleIn(initialScale = 0.82f),
-            exit = fadeOut() + scaleOut(targetScale = 0.82f),
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 24.dp)
-        ) {
-            BadgedBox(badge = { Badge { Text(cartItems.size.toString()) } }) {
-                FloatingActionButton(
-                    onClick = { showingCart = !showingCart },
-                    shape = RoundedCornerShape(18.dp),
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 7.dp, pressedElevation = 3.dp)
-                ) {
-                    Icon(
-                        Icons.Default.ShoppingCart,
-                        contentDescription = if (showingCart) "Voltar à lista de compras" else "Abrir carrinho",
-                        modifier = Modifier.size(23.dp)
-                    )
+        } else {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(visibleItems, key = { it.id }) { item ->
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(if (item.isInCart) Icons.Default.ShoppingCart else Icons.Default.ListAlt, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text(item.title, Modifier.weight(1f).padding(start = 12.dp), textDecoration = if (item.isInCart) androidx.compose.ui.text.style.TextDecoration.LineThrough else androidx.compose.ui.text.style.TextDecoration.None, color = if (item.isInCart) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+                            Checkbox(checked = item.isInCart, enabled = !busy, onCheckedChange = { checked ->
+                                val index = items.indexOfFirst { it.id == item.id }
+                                if (index >= 0) items[index] = items[index].copy(isInCart = checked)
+                                if (item.id.startsWith("pending-")) return@Checkbox
+                                scope.launch {
+                                    try { repository.setShoppingItemInCart(item.id, checked); message = if (checked) "Item movido para o carrinho." else "Item devolvido à lista." }
+                                    catch (_: Throwable) {
+                                        val rollback = items.indexOfFirst { it.id == item.id }
+                                        if (rollback >= 0) items[rollback] = items[rollback].copy(isInCart = !checked)
+                                        message = "Não foi possível atualizar o carrinho."
+                                    }
+                                }
+                            })
+                            IconButton(onClick = {
+                                if (item.id.startsWith("pending-")) { PendingLocalStore.remove(context, item.id); items.removeAll { it.id == item.id }; return@IconButton }
+                                scope.launch {
+                                    try { repository.deleteShoppingItem(item.id); items.removeAll { it.id == item.id } }
+                                    catch (_: Throwable) { message = "Não foi possível remover o item." }
+                                }
+                            }) { Icon(Icons.Default.Delete, contentDescription = "Remover item", tint = MaterialTheme.colorScheme.primary) }
+                        }
+                    }
                 }
             }
         }
