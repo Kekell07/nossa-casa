@@ -168,7 +168,8 @@ Deno.serve(async (req: Request) => {
       const known = [
         "household_not_found", "household_admin_required", "product_unavailable",
         "invalid_plan_product", "plan_already_active", "plan_downgrade_not_allowed",
-        "shared_plan_required", "invalid_seat_product_type", "purchase_token_already_used",
+        "shared_plan_required", "invalid_seat_product_type", "invalid_feature_product",
+        "feature_already_active", "purchase_token_already_used",
       ];
       const code = known.find((item) => message.includes(item));
       console.error("Google Play entitlement grant failed", code || "grant_failed");
