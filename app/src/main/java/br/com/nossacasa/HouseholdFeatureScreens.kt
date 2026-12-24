@@ -27,6 +27,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import io.github.jan.supabase.auth.auth
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableList<BudgetDto>, repository: HouseholdRepository, onPurchaseInsights: () -> Unit) {
     var title by remember { mutableStateOf("") }
