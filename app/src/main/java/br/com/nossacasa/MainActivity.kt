@@ -1155,7 +1155,7 @@ private fun SettingsScreen(
                         Text("Escolha a identidade visual do seu aplicativo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                listOf("feminino" to "Rosa", "neutro" to "Neutro", "masculino" to "Azul").forEach { (value, label) ->
+                listOf("feminino" to "Rosa", "neutro" to "Padrão", "masculino" to "Azul").forEach { (value, label) ->
                     Row(Modifier.fillMaxWidth().clickable { onPaletteChange(value) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = paletteMode == value, onClick = { onPaletteChange(value) })
                         Text(label, modifier = Modifier.weight(1f), fontWeight = if (paletteMode == value) FontWeight.SemiBold else FontWeight.Normal)
