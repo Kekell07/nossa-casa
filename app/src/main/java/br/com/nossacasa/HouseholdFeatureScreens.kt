@@ -687,6 +687,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
         OutlinedTextField(value = transactionSearch, onValueChange = { transactionSearch = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Buscar por descrição ou categoria") }, singleLine = true)
         val todayForInstallments = java.time.LocalDate.now().toString()
         val installmentMode = transactionFilter == "installments" || transactionFilter == "overdue"
+        val showInstallmentRows = transactionFilter in setOf("installments", "overdue", "paid", "pending")
         val visibleInstallments = expenseInstallments.filter { item ->
             val parent = expenses.firstOrNull { it.id == item.expenseId }
             val matchesSearch = transactionSearch.isBlank() ||
@@ -695,10 +696,11 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
             val isOverdue = item.paidAt == null && item.dueDate < todayForInstallments
             val matchesFilter = transactionFilter == "installments" ||
                 (transactionFilter == "overdue" && isOverdue) ||
-                (transactionFilter == "paid" && item.paidAt != null)
+                (transactionFilter == "paid" && item.paidAt != null) ||
+                (transactionFilter == "pending" && item.paidAt == null && !isOverdue)
             matchesSearch && matchesFilter
         }.sortedWith(compareBy<ExpenseInstallmentDto> { it.paidAt != null }.thenBy { it.dueDate })
-        if (installmentMode || transactionFilter == "paid") {
+        if (showInstallmentRows) {
             Text("Parcelas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             if (visibleInstallments.isEmpty()) {
                 Text(if (transactionFilter == "overdue") "Nenhuma parcela atrasada." else "Nenhuma parcela encontrada.", color = MaterialTheme.colorScheme.onSurfaceVariant)
