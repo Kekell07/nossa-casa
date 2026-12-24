@@ -92,8 +92,8 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
         val totalHouseholdAvailable = financeProfiles.sumOf { it.distributableIncomeMinor }
         var financeArea by remember { mutableStateOf("overview") }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            FilterChip(selected = financeArea == "overview", onClick = { financeArea = "overview" }, label = { Text("Visão geral") })
-            FilterChip(selected = financeArea == "organization", onClick = { financeArea = "organization" }, label = { Text("Organização") })
+            FilterChip(selected = financeArea == "overview", onClick = { financeArea = "overview" }, label = { Text("Resumo") })
+            FilterChip(selected = financeArea == "organization", onClick = { financeArea = "organization" }, label = { Text("Planejamento") })
             FilterChip(selected = financeArea == "transactions", onClick = { financeArea = "transactions" }, label = { Text("Lançamentos") })
         }
         var financePlan by remember { mutableStateOf("individual") }
@@ -104,42 +104,56 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
         val premiumFinance = financePlan.lowercase() in setOf("casal", "familia")
         LaunchedEffect(Unit) { runCatching { financePlan = repository.loadHouseholdSummary().planCode.lowercase() } }
         if (financeArea == "overview") {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Resumo da casa", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Despesas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text("Resumo financeiro", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Uma visão rápida do dinheiro disponível e das despesas da casa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Disponível para a casa", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(formatMoney(totalHouseholdAvailable), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text("Soma dos valores que os moradores disponibilizam.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.18f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("Despesas registradas", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                             Text(formatMoney(total), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
-                        Column(Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text("Em aberto", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                             Text(formatMoney(unpaid), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
                     }
-                    androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.18f))
-                    Text("Disponível para a casa", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text(formatMoney(totalHouseholdAvailable), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
             }
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Text("Disponibilidade por morador", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Contribuição dos moradores", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(financeProfiles.size.toString(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     if (financeLoading) {
                         Text("Carregando dados dos moradores…", style = MaterialTheme.typography.bodySmall)
                     } else if (financeProfiles.isEmpty()) {
-                        Text("Adicione moradores para acompanhar a disponibilidade da casa.", style = MaterialTheme.typography.bodySmall)
+                        Text("Adicione moradores para acompanhar a disponibilidade da casa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
-                        financeProfiles.forEach { profile ->
-                            val memberTotal = totalHouseholdAvailable.coerceAtLeast(1L)
-                            val share = (profile.distributableIncomeMinor.toFloat() / memberTotal.toFloat()).coerceIn(0f, 1f)
+                        financeProfiles.forEachIndexed { index, profile ->
                             val percent = if (totalHouseholdAvailable > 0L) (profile.distributableIncomeMinor * 100.0 / totalHouseholdAvailable).toInt() else 0
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(financeNames[profile.userId] ?: "Morador", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                    Text(formatMoney(profile.distributableIncomeMinor) + " • " + percent + "%", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(financeNames[profile.userId] ?: "Morador", fontWeight = FontWeight.SemiBold)
+                                    Text("$percent% da contribuição disponível", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                androidx.compose.material3.LinearProgressIndicator(progress = { share }, modifier = Modifier.fillMaxWidth())
+                                Text(formatMoney(profile.distributableIncomeMinor), fontWeight = FontWeight.SemiBold)
+                            }
+                            if (index < financeProfiles.lastIndex) {
+                                androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                             }
                         }
                     }
@@ -168,12 +182,16 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                             } finally { reportLoading = false }
                         }
                     }, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (reportLoading) "Preparando relatório…" else "Relatório de colaboração")
+                        Text(if (reportLoading) "Preparando relatório…" else "Ver relatório de colaboração")
                     }
                 }
             }
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("Minha renda e contribuição", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text("Recebida: " + formatMoney(monthlyCents) + "  •  Disponível: " + formatMoney(distributableCents), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -492,9 +510,9 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 Text("Em aberto: " + formatMoney(unpaid), color = MaterialTheme.colorScheme.onPrimaryContainer)
             }
         }
-        Text("Faturamento líquido", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        OutlinedTextField(budgetCategory, { budgetCategory = it }, Modifier.fillMaxWidth(), label = { Text("Nome do faturamento") }, singleLine = true)
-        OutlinedTextField(budgetLimit, { budgetLimit = it }, Modifier.fillMaxWidth(), label = { Text("Valor mensal (R$)") }, singleLine = true)
+        Text("Orçamento por categoria", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        OutlinedTextField(budgetCategory, { budgetCategory = it }, Modifier.fillMaxWidth(), label = { Text("Categoria do orçamento") }, singleLine = true)
+        OutlinedTextField(budgetLimit, { budgetLimit = it }, Modifier.fillMaxWidth(), label = { Text("Limite mensal (R$)") }, singleLine = true)
         Button(onClick = {
             val cents = budgetLimit.trim().replace(",", ".").toBigDecimalOrNull()?.let { runCatching { it.movePointRight(2).longValueExact() }.getOrNull() }
             if (budgetCategory.isBlank() || cents == null || cents <= 0) message = "Informe nome e valor válido."
@@ -514,7 +532,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                                 val index = budgets.indexOfFirst { it.id == tempId }
                                 if (index >= 0) budgets[index] = saved
                                 PendingLocalStore.remove(context, tempId)
-                                message = "Faturamento adicionado."
+                                message = "Orçamento adicionado."
                             } catch (_: Throwable) { message = "Registro salvo. A atualização será concluída em segundo plano." }
                             finally { PendingSyncGuard.finish(tempId) }
                         } else {
@@ -525,7 +543,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                             }
                             val index = budgets.indexOfFirst { it.id == targetId }
                             if (index >= 0) budgets[index] = budgets[index].copy(category = cleanCategory, limitMinor = cents)
-                            message = "Faturamento atualizado."
+                            message = "Orçamento atualizado."
                         }
                         editingBudgetId = null
                         budgetCategory = "Casa"
@@ -533,7 +551,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                     } catch (_: Throwable) { message = "Não foi possível atualizar. Tente novamente." }
                 }
             }
-        }, modifier = Modifier.fillMaxWidth()) { Text(if (editingBudgetId == null) "Adicionar faturamento" else "Salvar alterações") }
+        }, modifier = Modifier.fillMaxWidth()) { Text(if (editingBudgetId == null) "Adicionar orçamento" else "Salvar alterações") }
         if (editingBudgetId != null) TextButton(onClick = { editingBudgetId = null; budgetCategory = "Casa"; budgetLimit = "" }) { Text("Cancelar edição") }
         val monthPrefix = java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US).format(java.util.Date())
         if (budgets.isEmpty()) Text("Nenhum faturamento cadastrado. Adicione o primeiro acima.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -547,7 +565,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                             Text(budget.category, fontWeight = FontWeight.SemiBold)
                             Text(formatMoney(spent) + " de " + formatMoney(budget.limitMinor), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        IconButton(onClick = { editingBudgetId = budget.id; budgetCategory = budget.category; budgetLimit = String.format(java.util.Locale.US, "%.2f", budget.limitMinor / 100.0) }) { Icon(Icons.Default.Edit, contentDescription = "Editar faturamento") }
+                        IconButton(onClick = { editingBudgetId = budget.id; budgetCategory = budget.category; budgetLimit = String.format(java.util.Locale.US, "%.2f", budget.limitMinor / 100.0) }) { Icon(Icons.Default.Edit, contentDescription = "Editar orçamento") }
                         IconButton(onClick = {
                             scope.launch {
                                 try {
@@ -557,7 +575,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                                     message = "Faturamento removido."
                                 } catch (_: Throwable) { message = "Não foi possível remover. Tente novamente." }
                             }
-                        }) { Icon(Icons.Default.Delete, contentDescription = "Remover faturamento") }
+                        }) { Icon(Icons.Default.Delete, contentDescription = "Remover orçamento") }
                     }
                     androidx.compose.material3.LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
                 }
