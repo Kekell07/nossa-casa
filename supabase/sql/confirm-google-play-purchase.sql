@@ -88,6 +88,22 @@ begin
     if v_product.purchase_type <> 'consumable' then
       raise exception 'invalid_seat_product_type';
     end if;
+  elsif v_product.product_kind = 'feature_addon' then
+    if v_product.id <> 'nossa_casa_finance_insights'
+       or v_house.plan_code <> 'individual'
+       or v_product.purchase_type <> 'non_consumable' then
+      raise exception 'invalid_feature_product';
+    end if;
+    if exists (
+      select 1 from public.entitlements e
+      where e.household_id = p_household_id
+        and e.entitlement_code = 'finance_insights'
+        and e.active = true
+        and e.revoked_at is null
+        and (e.ends_at is null or e.ends_at > now())
+    ) then
+      raise exception 'feature_already_active';
+    end if;
   else
     raise exception 'unsupported_product_kind';
   end if;
@@ -134,14 +150,23 @@ begin
     values
       (p_household_id, 'shared_household', v_product.seats_included, v_transaction_id, true),
       (p_household_id, 'premium_features', 1, v_transaction_id, true),
-      (p_household_id, 'ad_free', 1, v_transaction_id, true)
+      (p_household_id, 'ad_free', 1, v_transaction_id, true),
+      (p_household_id, 'finance_insights', 1, v_transaction_id, true)
+    on conflict (household_id, entitlement_code, source_transaction_id) do nothing;
+  elsif v_product.product_kind = 'seat_addon' then
+    insert into public.entitlements(
+      household_id, entitlement_code, quantity, source_transaction_id, active
+    )
+    values (
+      p_household_id, 'shared_household', v_product.seats_included, v_transaction_id, true
+    )
     on conflict (household_id, entitlement_code, source_transaction_id) do nothing;
   else
     insert into public.entitlements(
       household_id, entitlement_code, quantity, source_transaction_id, active
     )
     values (
-      p_household_id, 'shared_household', v_product.seats_included, v_transaction_id, true
+      p_household_id, 'finance_insights', 1, v_transaction_id, true
     )
     on conflict (household_id, entitlement_code, source_transaction_id) do nothing;
   end if;
