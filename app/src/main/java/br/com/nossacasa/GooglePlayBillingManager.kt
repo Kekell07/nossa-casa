@@ -116,7 +116,8 @@ internal class GooglePlayBillingManager(
         val PRODUCT_IDS = listOf(
             "nossa_casa_casal_lifetime",
             "nossa_casa_familia_lifetime",
-            "nossa_casa_seat_addon_lifetime"
+            "nossa_casa_seat_addon_lifetime",
+            "nossa_casa_finance_insights"
         )
     }
 }
