@@ -13,6 +13,11 @@ import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
@@ -1410,20 +1415,14 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
         if (cartItems.isEmpty()) showingCart = false
     }
 
-    Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Lista de compras", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text(if (showingCart) "Itens que você já pegou." else "O que está faltando em casa?")
-            }
-            if (cartItems.isNotEmpty()) {
-                IconButton(onClick = { showingCart = !showingCart }) {
-                    BadgedBox(badge = { Badge { Text(cartItems.size.toString()) } }) {
-                        Icon(Icons.Default.ShoppingCart, contentDescription = if (showingCart) "Voltar à lista de compras" else "Abrir carrinho")
-                    }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Lista de compras", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text(if (showingCart) "Itens que você já pegou." else "O que está faltando em casa?")
                 }
             }
-        }
         Spacer(Modifier.height(16.dp))
         if (!showingCart) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1516,6 +1515,28 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                             }
                         }
                     }) { Icon(Icons.Default.Delete, contentDescription = "Remover item", tint = MaterialTheme.colorScheme.primary) }
+                }
+            }
+        }
+        AnimatedVisibility(
+            visible = cartItems.isNotEmpty(),
+            enter = fadeIn() + scaleIn(initialScale = 0.82f),
+            exit = fadeOut() + scaleOut(targetScale = 0.82f),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 24.dp)
+        ) {
+            BadgedBox(badge = { Badge { Text(cartItems.size.toString()) } }) {
+                FloatingActionButton(
+                    onClick = { showingCart = !showingCart },
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 7.dp, pressedElevation = 3.dp)
+                ) {
+                    Icon(
+                        Icons.Default.ShoppingCart,
+                        contentDescription = if (showingCart) "Voltar à lista de compras" else "Abrir carrinho",
+                        modifier = Modifier.size(23.dp)
+                    )
                 }
             }
         }
