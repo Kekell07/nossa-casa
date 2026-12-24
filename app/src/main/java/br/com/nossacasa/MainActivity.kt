@@ -1518,6 +1518,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                 }
             }
         }
+        }
         AnimatedVisibility(
             visible = cartItems.isNotEmpty(),
             enter = fadeIn() + scaleIn(initialScale = 0.82f),
