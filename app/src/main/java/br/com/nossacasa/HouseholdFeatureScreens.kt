@@ -386,7 +386,12 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                             ) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(expense.title, fontWeight = FontWeight.SemiBold)
-                                    Text(expense.category + " • " + expense.expenseDate, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        expense.category + " • " + expense.expenseDate +
+                                            (expense.firstDueDate?.let { due -> " • Venc. " + runCatching { java.time.LocalDate.parse(due).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) }.getOrDefault(due) } ?: ""),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                     Text(formatMoney(expense.amountMinor) + " • 100% sua responsabilidade", style = MaterialTheme.typography.bodyMedium)
                                 }
                                 TextButton(
@@ -437,7 +442,12 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(expense.title, fontWeight = FontWeight.SemiBold)
-                                    Text(expense.category + " • " + expense.expenseDate, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        expense.category + " • " + expense.expenseDate +
+                                            (expense.firstDueDate?.let { due -> " • Venc. " + runCatching { java.time.LocalDate.parse(due).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) }.getOrDefault(due) } ?: ""),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                     Text(formatMoney(expense.amountMinor), fontWeight = FontWeight.Bold)
                                 }
                                 TextButton(onClick = {
@@ -845,9 +855,12 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
         }
         val visibleExpenses = expenses.filter { expense ->
             val matchesMode = !installmentMode && expense.installmentCount == null
+            val isPastDue = !expense.isPaid && !expense.firstDueDate.isNullOrBlank() &&
+                runCatching { java.time.LocalDate.parse(expense.firstDueDate).isBefore(java.time.LocalDate.now()) }.getOrDefault(false)
             val matchesStatus = transactionFilter == "all" ||
                 (transactionFilter == "pending" && !expense.isPaid) ||
-                (transactionFilter == "paid" && expense.isPaid)
+                (transactionFilter == "paid" && expense.isPaid) ||
+                (transactionFilter == "overdue" && isPastDue)
             val matchesSearch = transactionSearch.isBlank() ||
                 expense.title.contains(transactionSearch, ignoreCase = true) ||
                 expense.category.contains(transactionSearch, ignoreCase = true)
@@ -859,7 +872,12 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(expense.title, fontWeight = FontWeight.SemiBold)
-                        Text(expense.category + " • " + expense.expenseDate, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            expense.category + " • " + expense.expenseDate +
+                                (expense.firstDueDate?.let { due -> " • Venc. " + runCatching { java.time.LocalDate.parse(due).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) }.getOrDefault(due) } ?: ""),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         Text(formatMoney(expense.amountMinor), fontWeight = FontWeight.Bold)
                         val registeredPayment = financePayments.filter { it.expenseId == expense.id }.sumOf { it.amountMinor }
                         if (expense.isPaid && registeredPayment == 0L) Text("Pago • registro antigo sem identificação", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
