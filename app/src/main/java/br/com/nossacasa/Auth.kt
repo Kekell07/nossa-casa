@@ -24,6 +24,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.biometric.BiometricManager
 import androidx.compose.material3.Checkbox
 import androidx.compose.runtime.Composable
@@ -153,6 +158,7 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
     var password by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var confirmationVisible by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val biometricAvailable = BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
@@ -234,7 +240,7 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                     label = { Text("Senha") },
                     singleLine = true,
                     visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = { TextButton(onClick = { passwordVisible = !passwordVisible }) { Text(if (passwordVisible) "Ocultar" else "Mostrar") } },
+                    trailingIcon = { IconButton(onClick = { passwordVisible = !passwordVisible }) { Icon(imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, contentDescription = if (passwordVisible) "Ocultar senha" else "Mostrar senha", tint = MaterialTheme.colorScheme.onSurfaceVariant) } },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                 )
                 if (mode == AuthMode.SIGN_UP) {
@@ -253,8 +259,8 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                 ),
                         label = { Text("Confirme a senha") },
                         singleLine = true,
-                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = { TextButton(onClick = { passwordVisible = !passwordVisible }) { Text(if (passwordVisible) "Ocultar" else "Mostrar") } },
+                        visualTransformation = if (confirmationVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = { IconButton(onClick = { confirmationVisible = !confirmationVisible }) { Icon(imageVector = if (confirmationVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, contentDescription = if (confirmationVisible) "Ocultar confirmação" else "Mostrar confirmação", tint = MaterialTheme.colorScheme.onSurfaceVariant) } },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                     )
                     if (password.isNotEmpty()) {
@@ -410,6 +416,7 @@ private fun PasswordUpdateScreen(onCompleted: () -> Unit) {
     var password by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var confirmationVisible by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
@@ -440,7 +447,7 @@ private fun PasswordUpdateScreen(onCompleted: () -> Unit) {
                 label = { Text("Nova senha") },
                 singleLine = true,
                 visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                trailingIcon = { TextButton(onClick = { passwordVisible = !passwordVisible }) { Text(if (passwordVisible) "Ocultar" else "Mostrar") } }
+                trailingIcon = { IconButton(onClick = { passwordVisible = !passwordVisible }) { Icon(imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, contentDescription = if (passwordVisible) "Ocultar senha" else "Mostrar senha", tint = MaterialTheme.colorScheme.onSurfaceVariant) } }
             )
             OutlinedTextField(
                 value = confirmation,
@@ -457,8 +464,8 @@ private fun PasswordUpdateScreen(onCompleted: () -> Unit) {
                 ),
                 label = { Text("Repita a nova senha") },
                 singleLine = true,
-                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                trailingIcon = { TextButton(onClick = { passwordVisible = !passwordVisible }) { Text(if (passwordVisible) "Ocultar" else "Mostrar") } }
+                visualTransformation = if (confirmationVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = { IconButton(onClick = { confirmationVisible = !confirmationVisible }) { Icon(imageVector = if (confirmationVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, contentDescription = if (confirmationVisible) "Ocultar confirmação" else "Mostrar confirmação", tint = MaterialTheme.colorScheme.onSurfaceVariant) } }
             )
             if (message != null) Text(message!!, color = MaterialTheme.colorScheme.error)
             Button(
