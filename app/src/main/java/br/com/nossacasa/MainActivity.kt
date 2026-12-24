@@ -285,9 +285,9 @@ private suspend fun syncPendingEntries(
         try {
             when (pending.type) {
                 "task" -> {
-                    val saved = repository.addTask(stablePendingRemoteId(ownerId, pending.id), pending.title)
+                    val saved = repository.addTask(stablePendingRemoteId(ownerId, pending.id), pending.title, pending.dueDate, pending.priority, pending.assignedTo)
                     val index = tasks.indexOfFirst { it.remoteId == pending.id }
-                    if (index >= 0) tasks[index] = HouseTask(tasks[index].id, saved.title, saved.isDone, saved.id)
+                    if (index >= 0) tasks[index] = HouseTask(tasks[index].id, saved.title, saved.isDone, saved.id, saved.dueDate, saved.priority, saved.assignedTo)
                 }
                 "shopping" -> {
                     val saved = repository.addShoppingItem(stablePendingRemoteId(ownerId, pending.id), pending.title)
@@ -402,7 +402,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
         if (!pendingInviteToken.isNullOrBlank()) return@LaunchedEffect
         PendingLocalStore.all(context, pendingOwnerId).forEach { pending ->
             when (pending.type) {
-                "task" -> if (tasks.none { it.remoteId == pending.id }) tasks.add(0, HouseTask(nextTaskId(tasks), pending.title, false, pending.id))
+                "task" -> if (tasks.none { it.remoteId == pending.id }) tasks.add(0, HouseTask(nextTaskId(tasks), pending.title, false, pending.id, pending.dueDate, pending.priority, pending.assignedTo))
                 "shopping" -> if (shopping.none { it.id == pending.id }) shopping.add(0, CloudEntry(pending.id, pending.title))
                 "event" -> if (events.none { it.id == pending.id }) events.add(0, CloudEntry(pending.id, pending.title))
                 "expense" -> if (expenses.none { it.id == pending.id }) expenses.add(0, ExpenseDto(pending.id, "", pending.title, pending.amountMinor, pending.category, java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()), false))
@@ -439,7 +439,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
             completedHabits.addAll(remoteCompletedHabits.map { it.habitId })
             PendingLocalStore.all(context, pendingOwnerId).forEach { pending ->
                 when (pending.type) {
-                    "task" -> if (tasks.none { it.remoteId == pending.id }) tasks.add(0, HouseTask(nextTaskId(tasks), pending.title, false, pending.id))
+                    "task" -> if (tasks.none { it.remoteId == pending.id }) tasks.add(0, HouseTask(nextTaskId(tasks), pending.title, false, pending.id, pending.dueDate, pending.priority, pending.assignedTo))
                     "shopping" -> if (shopping.none { it.id == pending.id }) shopping.add(0, CloudEntry(pending.id, pending.title))
                     "event" -> if (events.none { it.id == pending.id }) events.add(0, CloudEntry(pending.id, pending.title))
                     "expense" -> if (expenses.none { it.id == pending.id }) expenses.add(0, ExpenseDto(pending.id, "", pending.title, pending.amountMinor, pending.category, java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()), false))
@@ -486,7 +486,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                 completedHabits.addAll(remoteCompletedHabits.map { it.habitId })
                 PendingLocalStore.all(context, pendingOwnerId).forEach { pending ->
                     when (pending.type) {
-                        "task" -> if (tasks.none { it.remoteId == pending.id }) tasks.add(0, HouseTask(nextTaskId(tasks), pending.title, false, pending.id))
+                        "task" -> if (tasks.none { it.remoteId == pending.id }) tasks.add(0, HouseTask(nextTaskId(tasks), pending.title, false, pending.id, pending.dueDate, pending.priority, pending.assignedTo))
                         "shopping" -> if (shopping.none { it.id == pending.id }) shopping.add(0, CloudEntry(pending.id, pending.title))
                         "event" -> if (events.none { it.id == pending.id }) events.add(0, CloudEntry(pending.id, pending.title))
                         "expense" -> if (expenses.none { it.id == pending.id }) expenses.add(0, ExpenseDto(pending.id, "", pending.title, pending.amountMinor, pending.category, java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()), false))
@@ -1390,7 +1390,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
             PendingSyncGuard.tryBegin(tempId)
             val pending = HouseTask(nextTaskId(tasks), title, false, tempId, cleanDate, priority, assignedTo)
             tasks.add(0, pending)
-            PendingLocalStore.put(context, PendingLocalEntry("task", tempId, title), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
+            PendingLocalStore.put(context, PendingLocalEntry("task", tempId, title, dueDate = cleanDate, priority = priority, assignedTo = assignedTo), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
             draft = ""; dueDate = ""; priority = "normal"; assignedTo = null; message = null
             scope.launch {
                 try {
