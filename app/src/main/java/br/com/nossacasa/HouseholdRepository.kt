@@ -283,7 +283,8 @@ internal data class InviteCodeDto(val code: String)
 internal data class HouseholdMemberDto(
     @SerialName("user_id") val userId: String,
     val role: String,
-    val status: String
+    val status: String,
+    @SerialName("display_name") val displayName: String? = null
 )
 
 
@@ -367,13 +368,26 @@ internal class HouseholdRepository {
     }
 
     suspend fun loadHouseholdMembers(householdId: String): List<HouseholdMemberDto> {
-        return client.postgrest["household_members"].select {
+        val activeMembers = client.postgrest["household_members"].select {
             filter { eq("household_id", householdId); eq("status", "active") }
-        }.decodeList()
+        }.decodeList<HouseholdMemberDto>()
+        val displayNames = client.postgrest["household_chat_profiles"].select(
+            columns = io.github.jan.supabase.postgrest.query.Columns.list("user_id", "display_name")
+        ).decodeList<ChatMemberNameDto>().associate { it.userId to it.displayName }
+        return activeMembers.map { member ->
+            member.copy(displayName = displayNames[member.userId])
+        }
     }
 
     suspend fun removeHouseholdMember(householdId: String, userId: String) {
         client.postgrest.rpc("remove_household_member", buildJsonObject {
+            put("target_household", householdId)
+            put("target_user", userId)
+        })
+    }
+
+    suspend fun blockHouseholdMember(householdId: String, userId: String) {
+        client.postgrest.rpc("block_household_member", buildJsonObject {
             put("target_household", householdId)
             put("target_user", userId)
         })
