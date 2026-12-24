@@ -34,7 +34,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -1508,7 +1507,7 @@ private fun TaskBalanceDialog(
     val today = java.time.LocalDate.now()
     val start = if (period == "week") today.minusDays(6) else today.withDayOfMonth(1)
     val recorded = completedTasks.filter { task ->
-        val date = task.completedAt?.take(10)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+        val date = task.completedAt?.let { runCatching { java.time.Instant.parse(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }.getOrNull() }
         task.completedBy != null && date != null && !date.isBefore(start) && !date.isAfter(today)
     }
     val counts = recorded.groupingBy { it.completedBy!! }.eachCount().toList().sortedByDescending { it.second }
