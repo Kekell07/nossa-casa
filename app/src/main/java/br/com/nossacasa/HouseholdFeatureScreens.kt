@@ -58,7 +58,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
     val context = androidx.compose.ui.platform.LocalContext.current
     val total = expenses.sumOf { it.amountMinor }
 
-    Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Finanças da casa", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Acompanhe despesas e pagamentos da residência.")
 
@@ -104,7 +104,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
         val totalHouseholdIncome = financeProfiles.sumOf { it.monthlyIncomeMinor }
         val totalHouseholdAvailable = financeProfiles.sumOf { it.distributableIncomeMinor }
         var financeArea by remember { mutableStateOf("overview") }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
             FilterChip(selected = financeArea == "overview", onClick = { financeArea = "overview" }, label = { Text("Resumo") })
             FilterChip(selected = financeArea == "organization", onClick = { financeArea = "organization" }, label = { Text("Planejamento") })
             FilterChip(selected = financeArea == "transactions", onClick = { financeArea = "transactions" }, label = { Text("Lançamentos") })
