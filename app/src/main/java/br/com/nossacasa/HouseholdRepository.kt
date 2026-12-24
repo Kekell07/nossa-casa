@@ -24,6 +24,25 @@ internal data class ExpenseDto(
 )
 
 @Serializable
+internal data class ExpensePaymentDto(
+    val id: String,
+    @SerialName("household_id") val householdId: String,
+    @SerialName("expense_id") val expenseId: String,
+    @SerialName("user_id") val userId: String,
+    @SerialName("amount_minor") val amountMinor: Long,
+    @SerialName("paid_at") val paidAt: String
+)
+
+@Serializable
+internal data class ExpensePaymentInsertDto(
+    @SerialName("household_id") val householdId: String,
+    @SerialName("expense_id") val expenseId: String,
+    @SerialName("user_id") val userId: String,
+    @SerialName("amount_minor") val amountMinor: Long,
+    @SerialName("recorded_by") val recordedBy: String
+)
+
+@Serializable
 internal data class ExpenseAllocationDto(
     val id: String,
     @SerialName("household_id") val householdId: String,
@@ -541,6 +560,21 @@ internal class HouseholdRepository {
             onConflict = "id"
             select()
         }.decodeSingle()
+    }
+
+    suspend fun loadExpensePayments(): List<ExpensePaymentDto> {
+        val (householdId, _) = householdContext()
+        return client.postgrest["household_expense_payments"].select {
+            filter { eq("household_id", householdId) }
+        }.decodeList()
+    }
+
+    suspend fun recordExpensePayment(expenseId: String, amountMinor: Long) {
+        require(amountMinor > 0L) { "Informe um valor de pagamento maior que zero." }
+        val (householdId, userId) = householdContext()
+        client.postgrest["household_expense_payments"].insert(
+            ExpensePaymentInsertDto(householdId, expenseId, userId, amountMinor, userId)
+        )
     }
 
     suspend fun setExpensePaid(id: String, paid: Boolean) {
