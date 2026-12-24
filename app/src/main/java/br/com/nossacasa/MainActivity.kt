@@ -589,6 +589,8 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
     var household by remember { mutableStateOf<HouseholdSummaryDto?>(null) }
     val invites = remember { mutableStateListOf<HouseholdInviteDto>() }
     val members = remember { mutableStateListOf<HouseholdMemberDto>() }
+    var pendingMemberAction by remember { mutableStateOf<Pair<HouseholdMemberDto, Boolean>?>(null) }
+    var memberActionBusy by remember { mutableStateOf(false) }
     var emailDraft by remember { mutableStateOf("") }
     var inviteCode by remember { mutableStateOf<String?>(null) }
     var joinCodeDraft by remember { mutableStateOf("") }
@@ -714,6 +716,49 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
         } catch (_: Throwable) {
             message = "Não foi possível carregar os dados da conta."
         } finally { loading = false }
+    }
+
+    pendingMemberAction?.let { action ->
+        val member = action.first
+        val shouldBlock = action.second
+        val memberName = member.displayName?.takeIf { it.isNotBlank() } ?: "Integrante"
+        AlertDialog(
+            onDismissRequest = { if (!memberActionBusy) pendingMemberAction = null },
+            title = { Text(if (shouldBlock) "Bloquear integrante?" else "Excluir integrante?") },
+            text = {
+                Text(
+                    if (shouldBlock) {
+                        "$memberName será removido e bloqueado. Para voltar à residência, precisará receber um novo convite por e-mail enviado pelo administrador."
+                    } else {
+                        "$memberName será removido da residência, mas poderá entrar novamente usando o código de convite. Será necessário compartilhar o código novamente."
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !memberActionBusy,
+                    onClick = {
+                        memberActionBusy = true
+                        scope.launch {
+                            try {
+                                if (shouldBlock) repository.blockHouseholdMember(household!!.id, member.userId)
+                                else repository.removeHouseholdMember(household!!.id, member.userId)
+                                members.removeAll { it.userId == member.userId }
+                                message = if (shouldBlock) "Integrante bloqueado e removido." else "Integrante removido. Ele poderá retornar pelo código de convite."
+                            } catch (_: Throwable) {
+                                message = if (shouldBlock) "Não foi possível bloquear este integrante." else "Não foi possível excluir este integrante."
+                            } finally {
+                                memberActionBusy = false
+                                pendingMemberAction = null
+                            }
+                        }
+                    }
+                ) { Text(if (memberActionBusy) "Aguarde…" else if (shouldBlock) "Bloquear" else "Excluir") }
+            },
+            dismissButton = {
+                TextButton(enabled = !memberActionBusy, onClick = { pendingMemberAction = null }) { Text("Cancelar") }
+            }
+        )
     }
 
     Column(
@@ -852,19 +897,21 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                     members.forEach { member ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(if (member.userId == currentUserId) "Você (administrador)" else "Integrante • " + member.userId.take(8))
-                                Text(if (member.role == "admin") "Administrador" else "Integrante", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    if (member.userId == currentUserId) "Você" else member.displayName?.takeIf { it.isNotBlank() } ?: "Nome não informado",
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    if (member.role == "admin") "Administrador" else "Integrante",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                             if (isAdmin && member.userId != currentUserId && member.role != "admin") {
-                                TextButton(onClick = {
-                                    scope.launch {
-                                        try {
-                                            repository.removeHouseholdMember(household!!.id, member.userId)
-                                            members.removeAll { it.userId == member.userId }
-                                            message = "Integrante removido da residência."
-                                        } catch (_: Throwable) { message = "Não foi possível remover este integrante." }
-                                    }
-                                }) { Text("Bloquear e excluir") }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    TextButton(enabled = !memberActionBusy, onClick = { pendingMemberAction = member to false }) { Text("Excluir") }
+                                    TextButton(enabled = !memberActionBusy, onClick = { pendingMemberAction = member to true }) { Text("Bloquear") }
+                                }
                             }
                         }
                     }
