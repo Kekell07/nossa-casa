@@ -1331,6 +1331,7 @@ private fun QuickCard(title: String, subtitle: String, emoji: String, color: Col
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepository) {
     var draft by remember { mutableStateOf("") }
@@ -1496,6 +1497,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TaskBalanceDialog(
     completedTasks: List<HouseTask>,
