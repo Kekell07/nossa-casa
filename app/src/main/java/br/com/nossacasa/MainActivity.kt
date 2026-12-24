@@ -335,6 +335,7 @@ internal fun nextTaskId(tasks: List<HouseTask>): Int = (tasks.maxOfOrNull { it.i
 @Composable
 internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Unit, onDisableBiometric: () -> Unit, onSignOut: () -> Unit, pendingInviteToken: String?, onInviteAccepted: () -> Unit, themeMode: String, onThemeChange: (String) -> Unit, paletteMode: String, onPaletteChange: (String) -> Unit) {
     var tab by remember { mutableStateOf(Tab.HOME) }
+    var accountPurchaseTarget by remember { mutableStateOf<String?>(null) }
     val tabHistory = remember { mutableStateListOf<Tab>() }
     fun navigateTo(destination: Tab) {
         if (destination != tab) {
@@ -568,11 +569,11 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                     Tab.TASKS -> TasksScreen(tasks, repository)
                     Tab.SHOP -> ShoppingScreen(shopping, repository)
                     Tab.AGENDA -> AgendaScreen(events, repository)
-                    Tab.FINANCE -> FinanceScreen(expenses, budgets, repository) { purchaseTarget = "Histórico financeiro" }
+                    Tab.FINANCE -> FinanceScreen(expenses, budgets, repository) { accountPurchaseTarget = "Histórico financeiro"; navigateTo(Tab.USER) }
                     Tab.HABITS -> HabitsScreen(habits, completedHabits, repository)
                     Tab.CHAT -> ChatScreen(repository)
                     Tab.SETTINGS -> SettingsScreen(themeMode, onThemeChange, paletteMode, onPaletteChange, biometricUiEnabled, { enabled -> biometricUiEnabled = enabled; if (enabled) onEnableBiometric() else onDisableBiometric() }, shortcuts, { key, checked -> shortcuts = if (checked) shortcuts + key else shortcuts - key; shortcutPrefs.edit().putStringSet("shortcuts", shortcuts).apply() }, homeDisplayName, if (householdPlan == "individual") "Como você quer ser chamado?" else "Como a família deseja ser chamada?", { value -> homeDisplayName = value; homePrefs.edit().putString("name_$pendingOwnerId", value).apply() }, onSignOut)
-                    Tab.USER -> UserScreen(repository, onSignOut)
+                    Tab.USER -> UserScreen(repository, onSignOut, accountPurchaseTarget) { accountPurchaseTarget = null }
                 }
             }
         }
@@ -580,7 +581,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
 }
 
 @Composable
-private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
+private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, initialPurchaseTarget: String?, onPurchaseTargetConsumed: () -> Unit) {
     val context = LocalContext.current
     val currentUserId = SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty()
     val currentEmail = SupabaseProvider.client.auth.currentUserOrNull()?.email.orEmpty()
@@ -598,6 +599,12 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     var showSeatPurchaseDialog by remember { mutableStateOf(false) }
     var purchaseTarget by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(initialPurchaseTarget) {
+        if (!initialPurchaseTarget.isNullOrBlank()) {
+            purchaseTarget = initialPurchaseTarget
+            onPurchaseTargetConsumed()
+        }
+    }
     var paymentBusy by remember { mutableStateOf(false) }
     var paymentError by remember { mutableStateOf<String?>(null) }
     val playProductDetails = remember { mutableStateMapOf<String, ProductDetails>() }
