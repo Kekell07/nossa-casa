@@ -1,5 +1,6 @@
 package br.com.nossacasa
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -36,13 +38,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import io.github.jan.supabase.auth.auth
 
 @Composable
-internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableList<BudgetDto>, repository: HouseholdRepository) {
+internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableList<BudgetDto>, repository: HouseholdRepository, onPurchaseInsights: () -> Unit) {
     var title by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("Casa") }
@@ -73,6 +76,12 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
         var reportTotals by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
         var reportCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
         var reportExpenseCount by remember { mutableStateOf(0) }
+    var financePayments by remember { mutableStateOf<List<ExpensePaymentDto>>(emptyList()) }
+    var insightsUnlocked by remember { mutableStateOf(false) }
+    var paymentExpense by remember { mutableStateOf<ExpenseDto?>(null) }
+    var paymentAmount by remember { mutableStateOf("") }
+    var paymentBusy by remember { mutableStateOf(false) }
+    var selectedYear by remember { mutableStateOf(java.time.LocalDate.now().year) }
         LaunchedEffect(Unit) {
             try {
                 currentFinanceUser = SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty()
@@ -82,6 +91,8 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 monthlyIncome = if (mine == null || mine.monthlyIncomeMinor == 0L) "" else String.format(java.util.Locale.US, "%.2f", mine.monthlyIncomeMinor / 100.0)
                 distributableIncome = if (mine == null || mine.distributableIncomeMinor == 0L) "" else String.format(java.util.Locale.US, "%.2f", mine.distributableIncomeMinor / 100.0)
                 financeModel = repository.loadFinanceSetting()?.divisionModelKey ?: "assigned_bills"
+                financePayments = repository.loadExpensePayments()
+                insightsUnlocked = repository.hasFinanceInsights()
             } catch (_: Throwable) {
                 message = "Não foi possível carregar os dados financeiros dos moradores."
             } finally { financeLoading = false }
@@ -95,6 +106,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
             FilterChip(selected = financeArea == "overview", onClick = { financeArea = "overview" }, label = { Text("Resumo") })
             FilterChip(selected = financeArea == "organization", onClick = { financeArea = "organization" }, label = { Text("Planejamento") })
             FilterChip(selected = financeArea == "transactions", onClick = { financeArea = "transactions" }, label = { Text("Lançamentos") })
+            FilterChip(selected = financeArea == "history", onClick = { financeArea = "history"; scope.launch { runCatching { financePayments = repository.loadExpensePayments(); insightsUnlocked = repository.hasFinanceInsights() } } }, label = { Text("Histórico") })
         }
         var financePlan by remember { mutableStateOf("individual") }
         var financeSection by remember { mutableStateOf("models") }
@@ -646,16 +658,16 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                         Text(formatMoney(expense.amountMinor), fontWeight = FontWeight.Bold)
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Checkbox(checked = expense.isPaid, onCheckedChange = { checked ->
-                            scope.launch {
-                                try {
-                                    repository.setExpensePaid(expense.id, checked)
-                                    val index = expenses.indexOfFirst { it.id == expense.id }
-                                    if (index >= 0) expenses[index] = expense.copy(isPaid = checked)
-                                } catch (_: Throwable) { message = "Não foi possível atualizar o lançamento. Tente novamente." }
-                            }
-                        })
-                        Text(if (expense.isPaid) "Pago" else "Pendente", style = MaterialTheme.typography.labelSmall)
+                        val paidAmount = financePayments.filter { it.expenseId == expense.id }.sumOf { it.amountMinor }
+                        if (expense.isPaid) {
+                            Text("Pago", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        } else {
+                            TextButton(enabled = !expense.id.startsWith("pending-"), onClick = {
+                                paymentExpense = expense
+                                paymentAmount = String.format(java.util.Locale.US, "%.2f", (expense.amountMinor - paidAmount).coerceAtLeast(0L) / 100.0)
+                            }) { Text(if (paidAmount > 0L) "Completar" else "Registrar pagamento") }
+                        }
+                        if (paidAmount > 0L) Text(formatMoney(paidAmount), style = MaterialTheme.typography.labelSmall)
                     }
                     IconButton(onClick = {
                         if (expense.id.startsWith("pending-")) {
@@ -671,6 +683,98 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 }
             }
         }
+        }
+        if (financeArea == "history") {
+            Text("Histórico financeiro", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Seu consumo na palma da mão. Acompanhe seus gastos de forma fácil, rápida e atualizada, economize tempo e tenha mais controle sobre sua vida financeira.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!premiumFinance && !insightsUnlocked) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Desbloqueie sua visão financeira", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Tenha gráficos por categoria, pagamentos registrados e histórico mensal e anual da sua vida financeira.", style = MaterialTheme.typography.bodySmall)
+                        Text("R$ 9,90 • pagamento único", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Button(onClick = onPurchaseInsights, modifier = Modifier.fillMaxWidth()) { Text("Desbloquear histórico financeiro") }
+                    }
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text("Ano", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    TextButton(onClick = { selectedYear-- }) { Text("‹") }
+                    Text(selectedYear.toString(), fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { selectedYear++ }, enabled = selectedYear < java.time.LocalDate.now().year) { Text("›") }
+                }
+                val yearExpenses = expenses.filter { it.expenseDate.startsWith(selectedYear.toString()) }
+                val yearPayments = financePayments.filter { it.paidAt.startsWith(selectedYear.toString()) }
+                val categoryTotals = yearExpenses.groupBy { it.category }.mapValues { (_, items) -> items.sumOf { it.amountMinor } }.toList().sortedByDescending { it.second }
+                val memberTotals = yearPayments.groupBy { it.userId }.mapValues { (_, items) -> items.sumOf { it.amountMinor } }.toList().sortedByDescending { it.second }
+                val annualExpenses = yearExpenses.sumOf { it.amountMinor }
+                val annualPayments = yearPayments.sumOf { it.amountMinor }
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Resumo de $selectedYear", fontWeight = FontWeight.Bold)
+                        Text("Despesas registradas: " + formatMoney(annualExpenses), style = MaterialTheme.typography.titleMedium)
+                        Text("Pagamentos identificados: " + formatMoney(annualPayments), style = MaterialTheme.typography.titleMedium)
+                        Text("Comparação anual considera os lançamentos e pagamentos registrados no período.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                FinanceDonutCard("Despesas por categoria", categoryTotals)
+                FinanceDonutCard("Pagamentos por morador", memberTotals.map { (userId, amount) -> (financeNames[userId] ?: "Morador") to amount })
+                if (yearPayments.isEmpty()) Text("Os pagamentos por morador aparecerão conforme forem registrados nos lançamentos.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Consumo mês a mês", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                (1..12).forEach { month ->
+                    val prefix = "%04d-%02d".format(selectedYear, month)
+                    val monthExpenses = yearExpenses.filter { it.expenseDate.startsWith(prefix) }.sumOf { it.amountMinor }
+                    val monthPayments = yearPayments.filter { it.paidAt.startsWith(prefix) }.sumOf { it.amountMinor }
+                    val monthName = java.text.DateFormatSymbols(java.util.Locale("pt", "BR")).months[month - 1].replaceFirstChar { it.uppercase() }
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(monthName, fontWeight = FontWeight.SemiBold)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Despesas: " + formatMoney(monthExpenses), style = MaterialTheme.typography.bodySmall)
+                                Text("Pagamentos: " + formatMoney(monthPayments), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (paymentExpense != null) {
+            val targetExpense = paymentExpense!!
+            val alreadyPaid = financePayments.filter { it.expenseId == targetExpense.id }.sumOf { it.amountMinor }
+            val remaining = (targetExpense.amountMinor - alreadyPaid).coerceAtLeast(0L)
+            AlertDialog(
+                onDismissRequest = { if (!paymentBusy) paymentExpense = null },
+                title = { Text("Registrar pagamento") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(targetExpense.title, fontWeight = FontWeight.SemiBold)
+                        Text("Falta pagar: " + formatMoney(remaining), style = MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(paymentAmount, { paymentAmount = it }, label = { Text("Valor pago (R$)") }, singleLine = true)
+                        Text("O pagamento será atribuído à sua conta.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = !paymentBusy, onClick = {
+                        val cents = paymentAmount.trim().replace(",", ".").toBigDecimalOrNull()?.let { runCatching { it.movePointRight(2).longValueExact() }.getOrNull() }
+                        if (cents == null || cents <= 0L || cents > remaining) {
+                            message = "Informe um valor válido, até o saldo pendente."
+                        } else scope.launch {
+                            paymentBusy = true
+                            try {
+                                repository.recordExpensePayment(targetExpense.id, cents)
+                                financePayments = repository.loadExpensePayments()
+                                val nowPaid = financePayments.filter { it.expenseId == targetExpense.id }.sumOf { it.amountMinor } >= targetExpense.amountMinor
+                                val index = expenses.indexOfFirst { it.id == targetExpense.id }
+                                if (index >= 0) expenses[index] = expenses[index].copy(isPaid = nowPaid)
+                                paymentExpense = null
+                                message = "Pagamento registrado."
+                            } catch (error: Throwable) { message = error.message ?: "Não foi possível registrar o pagamento." }
+                            finally { paymentBusy = false }
+                        }
+                    }) { Text(if (paymentBusy) "Salvando…" else "Confirmar pagamento") }
+                },
+                dismissButton = { TextButton(enabled = !paymentBusy, onClick = { paymentExpense = null }) { Text("Cancelar") } }
+            )
         }
         if (incomeDialogOpen) {
             AlertDialog(
@@ -738,6 +842,48 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 },
                 confirmButton = { TextButton(onClick = { reportOpen = false }) { Text("Fechar") } }
             )
+        }
+    }
+}
+
+
+@Composable
+private fun FinanceDonutCard(title: String, values: List<Pair<String, Long>>) {
+    val positive = values.filter { it.second > 0L }
+    val total = positive.sumOf { it.second }
+    val palette = listOf(Color(0xFF287447), Color(0xFF7A9D76), Color(0xFFC2A56C), Color(0xFF6D86A8), Color(0xFF9B789C), Color(0xFFCC8A68))
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, fontWeight = FontWeight.Bold)
+            if (positive.isEmpty()) {
+                Text("Ainda não há dados suficientes para este gráfico.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Canvas(Modifier.fillMaxWidth().height(170.dp)) {
+                    val stroke = 28.dp.toPx()
+                    var start = -90f
+                    positive.forEachIndexed { index, item ->
+                        val sweep = item.second.toFloat() / total.toFloat() * 360f
+                        drawArc(
+                            color = palette[index % palette.size],
+                            startAngle = start,
+                            sweepAngle = sweep,
+                            useCenter = false,
+                            style = Stroke(width = stroke)
+                        )
+                        start += sweep
+                    }
+                }
+                positive.forEachIndexed { index, item ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.foundation.Canvas(Modifier.size(10.dp)) {
+                            drawCircle(palette[index % palette.size])
+                        }
+                        Text(item.first, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodySmall)
+                        Text(formatMoney(item.second), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                        Text("  " + String.format(java.util.Locale("pt", "BR"), "%.1f%%", item.second.toDouble() * 100.0 / total), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
         }
     }
 }
