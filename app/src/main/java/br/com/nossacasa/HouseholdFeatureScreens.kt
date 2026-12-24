@@ -173,7 +173,8 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                     }
                     Button(onClick = { financeArea = "history" }, modifier = Modifier.fillMaxWidth()) {
                         Text("Ver gráficos")
-                    }                }
+                    }
+                }
             }
 
             Card(
