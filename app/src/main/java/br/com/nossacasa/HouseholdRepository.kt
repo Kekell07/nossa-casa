@@ -581,7 +581,6 @@ internal class HouseholdRepository {
                 eq("household_id", householdId)
                 eq("entitlement_code", "finance_insights")
                 eq("active", true)
-                isNull("revoked_at")
             }
         }.decodeList<FinanceInsightEntitlementDto>()
         val now = java.time.Instant.now()
