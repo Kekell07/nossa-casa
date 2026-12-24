@@ -149,7 +149,9 @@ internal data class TaskDto(
     @SerialName("created_by") val createdBy: String,
     @SerialName("due_date") val dueDate: String? = null,
     val priority: String = "normal",
-    @SerialName("assigned_to") val assignedTo: String? = null
+    @SerialName("assigned_to") val assignedTo: String? = null,
+    @SerialName("completed_by") val completedBy: String? = null,
+    @SerialName("completed_at") val completedAt: String? = null
 )
 
 @Serializable
