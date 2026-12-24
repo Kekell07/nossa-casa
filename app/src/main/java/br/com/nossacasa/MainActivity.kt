@@ -568,7 +568,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                     Tab.TASKS -> TasksScreen(tasks, repository)
                     Tab.SHOP -> ShoppingScreen(shopping, repository)
                     Tab.AGENDA -> AgendaScreen(events, repository)
-                    Tab.FINANCE -> FinanceScreen(expenses, budgets, repository)
+                    Tab.FINANCE -> FinanceScreen(expenses, budgets, repository) { purchaseTarget = "Histórico financeiro" }
                     Tab.HABITS -> HabitsScreen(habits, completedHabits, repository)
                     Tab.CHAT -> ChatScreen(repository)
                     Tab.SETTINGS -> SettingsScreen(themeMode, onThemeChange, paletteMode, onPaletteChange, biometricUiEnabled, { enabled -> biometricUiEnabled = enabled; if (enabled) onEnableBiometric() else onDisableBiometric() }, shortcuts, { key, checked -> shortcuts = if (checked) shortcuts + key else shortcuts - key; shortcutPrefs.edit().putStringSet("shortcuts", shortcuts).apply() }, homeDisplayName, if (householdPlan == "individual") "Como você quer ser chamado?" else "Como a família deseja ser chamada?", { value -> homeDisplayName = value; homePrefs.edit().putString("name_$pendingOwnerId", value).apply() }, onSignOut)
@@ -635,7 +635,9 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                 invites.clear()
                 invites.addAll(repository.loadHouseholdInvites(household!!.id))
                 paymentError = null
-                message = if (verification == "verified_acknowledgement_pending") {
+                message = if (productId == "nossa_casa_finance_insights") {
+                    "Histórico financeiro liberado!"
+                } else if (verification == "verified_acknowledgement_pending") {
                     "Compra validada e acesso liberado. A Google Play ainda está finalizando a confirmação."
                 } else {
                     "Compra confirmada! Seu plano foi atualizado."
@@ -1023,6 +1025,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
             val productId = when (target) {
                 "Casal" -> "nossa_casa_casal_lifetime"
                 "Família" -> "nossa_casa_familia_lifetime"
+                "Histórico financeiro" -> "nossa_casa_finance_insights"
                 else -> "nossa_casa_seat_addon_lifetime"
             }
             val productDetails = playProductDetails[productId]
@@ -1031,6 +1034,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                 ?: when (target) {
                     "Casal" -> "R$ 19,90"
                     "Família" -> "R$ 34,90"
+                    "Histórico financeiro" -> "R$ 9,90"
                     else -> "R$ 4,90"
                 }
             AlertDialog(
@@ -1064,7 +1068,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                             }
                         }
                         Text(
-                            "O pagamento será processado pela Google Play. O Nossa Casa só libera o plano depois de confirmar a compra diretamente com os servidores do Google.",
+                            if (target == "Histórico financeiro") "O pagamento único libera os gráficos e o histórico financeiro individual no plano Gratuito. A compra é validada diretamente com a Google Play." else "O pagamento será processado pela Google Play. O Nossa Casa só libera o plano depois de confirmar a compra diretamente com os servidores do Google.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
