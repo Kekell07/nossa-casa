@@ -482,7 +482,16 @@ internal class HouseholdRepository {
 
     suspend fun loadMemberFinanceProfiles(): List<MemberFinanceProfileDto> {
         val (householdId, _) = householdContext()
-        val saved = client.postgrest["household_member_financial_profiles"].select {
+        val saved = client.postgrest["household_member_financial_profiles"].select(
+            columns = io.github.jan.supabase.postgrest.query.Columns.list(
+                "household_id",
+                "user_id",
+                "monthly_income_minor",
+                "distributable_income_minor",
+                "currency_code",
+                "updated_by"
+            )
+        ) {
             filter { eq("household_id", householdId) }
         }.decodeList<MemberFinanceProfileDto>().associateBy { it.userId }
         return loadHouseholdMembers(householdId).map { member ->
