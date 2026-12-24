@@ -57,7 +57,6 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     val total = expenses.sumOf { it.amountMinor }
-    val unpaid = expenses.filterNot { it.isPaid }.sumOf { it.amountMinor }
 
     Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Finanças da casa", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -82,6 +81,9 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
     var paymentAmount by remember { mutableStateOf("") }
     var paymentBusy by remember { mutableStateOf(false) }
     var selectedYear by remember { mutableStateOf(java.time.LocalDate.now().year) }
+    val unpaid = expenses.sumOf { expense ->
+        if (expense.isPaid) 0L else (expense.amountMinor - financePayments.filter { it.expenseId == expense.id }.sumOf { it.amountMinor }).coerceAtLeast(0L)
+    }
         LaunchedEffect(Unit) {
             try {
                 currentFinanceUser = SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty()
@@ -632,6 +634,8 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                         Text(expense.title, fontWeight = FontWeight.SemiBold)
                         Text(expense.category + " • " + expense.expenseDate, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(formatMoney(expense.amountMinor), fontWeight = FontWeight.Bold)
+                        val registeredPayment = financePayments.filter { it.expenseId == expense.id }.sumOf { it.amountMinor }
+                        if (expense.isPaid && registeredPayment == 0L) Text("Pago • registro antigo sem identificação", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         val paidAmount = financePayments.filter { it.expenseId == expense.id }.sumOf { it.amountMinor }
@@ -746,7 +750,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                                 if (index >= 0) expenses[index] = expenses[index].copy(isPaid = nowPaid)
                                 paymentExpense = null
                                 message = "Pagamento registrado."
-                            } catch (error: Throwable) { message = error.message ?: "Não foi possível registrar o pagamento." }
+                            } catch (error: Throwable) { message = if (error.message.orEmpty().contains("payment_exceeds_expense_balance")) "O pagamento ultrapassa o saldo pendente. Atualize a tela e tente novamente." else error.message ?: "Não foi possível registrar o pagamento." }
                             finally { paymentBusy = false }
                         }
                     }) { Text(if (paymentBusy) "Salvando…" else "Confirmar pagamento") }
