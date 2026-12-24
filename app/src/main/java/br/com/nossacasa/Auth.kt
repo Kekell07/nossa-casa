@@ -207,7 +207,7 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                     when (mode) {
                     AuthMode.SIGN_IN -> "Entre para acessar sua casa."
                     AuthMode.SIGN_UP -> "Crie sua conta. Vamos enviar um e-mail de confirmação."
-                    AuthMode.RESET -> "Informe seu e-mail para receber o link de recuperação. O serviço atual permite até 2 envios por hora no projeto. Se o limite for atingido, será necessário aguardar até 1 hora."
+                    AuthMode.RESET -> "Informe seu e-mail para receber o link de recuperação. O serviço de e-mail atual permite até 2 e-mails de autenticação por hora no projeto, somando cadastro e recuperação. Se o limite for atingido, será necessário aguardar até 1 hora."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -371,9 +371,9 @@ private fun AuthScreen(onAuthenticated: () -> Unit) {
                                 detail.contains("rate limit") || detail.contains("too many requests") || detail.contains("email rate limit") -> {
                                     if (mode == AuthMode.RESET) {
                                         resetCooldownSeconds = 3600
-                                        "Limite atingido: o serviço permite até 2 e-mails de recuperação por hora no projeto. Aguarde o contador terminar antes de tentar novamente."
+                                        "Limite atingido: o serviço permite até 2 e-mails de autenticação por hora no projeto, somando cadastro e recuperação. Aguarde o contador terminar antes de tentar novamente."
                                     } else {
-                                        "Limite de envios de e-mail atingido. O serviço atual permite até 2 e-mails por hora no projeto."
+                                        "Limite de envios atingido. O serviço permite até 2 e-mails de autenticação por hora no projeto, somando cadastro e recuperação."
                                     }
                                 }
                                 detail.contains("invalid_credentials") || detail.contains("invalid login credentials") ->
