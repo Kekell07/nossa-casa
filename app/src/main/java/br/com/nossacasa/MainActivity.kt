@@ -106,7 +106,7 @@ class MainActivity : FragmentActivity() {
         setContent {
             val prefs = getSharedPreferences("nossa_casa_auth", MODE_PRIVATE)
             var themeMode by remember { mutableStateOf(prefs.getString("theme_mode", "light") ?: "light") }
-            var paletteMode by remember { mutableStateOf(prefs.getString("palette_mode", "feminino") ?: "feminino") }
+            var paletteMode by remember { mutableStateOf(prefs.getString("palette_mode", "neutro") ?: "neutro") }
             val darkTheme = when (themeMode) {
                 "dark" -> true
                 "light" -> false
@@ -137,27 +137,27 @@ class MainActivity : FragmentActivity() {
                     outline = Color(0xFFB8CDDC)
                 )
                 "neutro" -> if (darkTheme) darkColorScheme(
-                    primary = Color(0xFFD0C9BC), onPrimary = CasaPalette.NeutralDark,
-                    primaryContainer = Color(0xFF45433E), onPrimaryContainer = Color(0xFFF2F0EB),
-                    secondary = Color(0xFFB8B1A6), onSecondary = CasaPalette.NeutralDark,
-                    secondaryContainer = Color(0xFF3B3935), onSecondaryContainer = Color(0xFFE5E1D9),
-                    tertiary = Color(0xFFA9A39A), onTertiary = Color(0xFF242321),
-                    tertiaryContainer = Color(0xFF4A4741), onTertiaryContainer = Color(0xFFE0DCD4),
-                    background = Color(0xFF242321), surface = Color(0xFF302F2C),
-                    surfaceVariant = Color(0xFF45433E), onSurface = Color(0xFFF2F0EB),
-                    onSurfaceVariant = Color(0xFFD0CBC1), onBackground = Color(0xFFF2F0EB),
-                    outline = Color(0xFF928D83)
+                    primary = Color(0xFF75BD8B), onPrimary = Color(0xFF102417),
+                    primaryContainer = Color(0xFF294632), onPrimaryContainer = Color(0xFFC8EBD0),
+                    secondary = Color(0xFFA1AFA1), onSecondary = Color(0xFF151C17),
+                    secondaryContainer = Color(0xFF2B3A2E), onSecondaryContainer = Color(0xFFDCEBDD),
+                    tertiary = Color(0xFFC2A56C), onTertiary = Color(0xFF251F13),
+                    tertiaryContainer = Color(0xFF443A27), onTertiaryContainer = Color(0xFFE9D9B8),
+                    background = Color(0xFF151C17), surface = Color(0xFF202A22),
+                    surfaceVariant = Color(0xFF273229), onSurface = Color(0xFFEDF2E9),
+                    onSurfaceVariant = Color(0xFFA1AFA1), onBackground = Color(0xFFEDF2E9),
+                    outline = Color(0xFF344238)
                 ) else lightColorScheme(
-                    primary = CasaPalette.Neutral, onPrimary = Color.White,
-                    primaryContainer = CasaPalette.NeutralVariant, onPrimaryContainer = CasaPalette.NeutralDark,
-                    secondary = Color(0xFFA9A39A), onSecondary = CasaPalette.NeutralDark,
-                    secondaryContainer = Color(0xFFEEECE7), onSecondaryContainer = CasaPalette.NeutralDark,
-                    tertiary = Color(0xFFC9C2B7), onTertiary = CasaPalette.NeutralDark,
-                    tertiaryContainer = Color(0xFFF2F0EB), onTertiaryContainer = CasaPalette.NeutralDark,
-                    background = CasaPalette.NeutralBg, surface = CasaPalette.NeutralSurface,
-                    surfaceVariant = CasaPalette.NeutralVariant, onSurface = CasaPalette.NeutralDark,
-                    onSurfaceVariant = Color(0xFF716D66), onBackground = CasaPalette.NeutralDark,
-                    outline = Color(0xFFD1CCC3)
+                    primary = Color(0xFF287447), onPrimary = Color.White,
+                    primaryContainer = Color(0xFFDCEBDC), onPrimaryContainer = Color(0xFF245C39),
+                    secondary = Color(0xFF7A9D76), onSecondary = Color(0xFF142319),
+                    secondaryContainer = Color(0xFFE5ECDF), onSecondaryContainer = Color(0xFF294333),
+                    tertiary = Color(0xFFC2A56C), onTertiary = Color(0xFF332817),
+                    tertiaryContainer = Color(0xFFF1E9D8), onTertiaryContainer = Color(0xFF4A3A20),
+                    background = Color(0xFFF7F8F3), surface = Color(0xFFFFFEFA),
+                    surfaceVariant = Color(0xFFEEF2E9), onSurface = Color(0xFF202820),
+                    onSurfaceVariant = Color(0xFF667267), onBackground = Color(0xFF202820),
+                    outline = Color(0xFFDCE3D7)
                 )
                 else -> if (darkTheme) darkColorScheme(
                     primary = Color(0xFFF0C3CE), onPrimary = Color(0xFF49313E),
@@ -1162,7 +1162,7 @@ private fun SettingsScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             val swatches = when (value) {
                                 "masculino" -> listOf(Color(0xFF557A96), Color(0xFF6F9FCA), Color(0xFFDCEAF4))
-                                "neutro" -> listOf(Color(0xFF77736E), Color(0xFFA9A39A), Color(0xFFE7E3DC))
+                                "neutro" -> listOf(Color(0xFF287447), Color(0xFF7A9D76), Color(0xFFDCEBDC))
                                 else -> listOf(Color(0xFF9B6878), Color(0xFFE9A5A8), Color(0xFFDDD5EC))
                             }
                             swatches.forEach { swatch -> Surface(color = swatch, shape = RoundedCornerShape(50), modifier = Modifier.size(17.dp)) {} }
