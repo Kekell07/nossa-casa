@@ -1593,19 +1593,41 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(if (item.isInCart) Icons.Default.ShoppingCart else Icons.Default.ListAlt, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Text(item.title, Modifier.weight(1f).padding(start = 12.dp), textDecoration = if (item.isInCart) androidx.compose.ui.text.style.TextDecoration.LineThrough else androidx.compose.ui.text.style.TextDecoration.None, color = if (item.isInCart) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
-                            Checkbox(checked = item.isInCart, enabled = !busy, onCheckedChange = { checked ->
-                                val index = items.indexOfFirst { it.id == item.id }
-                                if (index >= 0) items[index] = items[index].copy(isInCart = checked)
-                                if (item.id.startsWith("pending-")) return@Checkbox
-                                scope.launch {
-                                    try { repository.setShoppingItemInCart(item.id, checked); message = if (checked) "Item movido para o carrinho." else "Item devolvido à lista." }
-                                    catch (_: Throwable) {
-                                        val rollback = items.indexOfFirst { it.id == item.id }
-                                        if (rollback >= 0) items[rollback] = items[rollback].copy(isInCart = !checked)
-                                        message = "Não foi possível atualizar o carrinho."
+                            if (item.isInCart) {
+                                IconButton(enabled = !busy, onClick = {
+                                    val index = items.indexOfFirst { it.id == item.id }
+                                    if (index >= 0) items[index] = items[index].copy(isInCart = false)
+                                    if (item.id.startsWith("pending-")) return@IconButton
+                                    scope.launch {
+                                        try {
+                                            repository.setShoppingItemInCart(item.id, false)
+                                            message = "Item devolvido à lista."
+                                        } catch (_: Throwable) {
+                                            val rollback = items.indexOfFirst { it.id == item.id }
+                                            if (rollback >= 0) items[rollback] = items[rollback].copy(isInCart = true)
+                                            message = "Não foi possível devolver o item à lista."
+                                        }
                                     }
+                                }) {
+                                    Icon(Icons.Default.Undo, contentDescription = "Devolver à lista", tint = MaterialTheme.colorScheme.primary)
                                 }
-                            })
+                            } else {
+                                Checkbox(checked = false, enabled = !busy, onCheckedChange = { checked ->
+                                    val index = items.indexOfFirst { it.id == item.id }
+                                    if (index >= 0) items[index] = items[index].copy(isInCart = checked)
+                                    if (item.id.startsWith("pending-")) return@Checkbox
+                                    scope.launch {
+                                        try {
+                                            repository.setShoppingItemInCart(item.id, checked)
+                                            message = "Item movido para o carrinho."
+                                        } catch (_: Throwable) {
+                                            val rollback = items.indexOfFirst { it.id == item.id }
+                                            if (rollback >= 0) items[rollback] = items[rollback].copy(isInCart = !checked)
+                                            message = "Não foi possível atualizar o carrinho."
+                                        }
+                                    }
+                                })
+                            }
                             IconButton(onClick = {
                                 if (item.id.startsWith("pending-")) { PendingLocalStore.remove(context, item.id); items.removeAll { it.id == item.id }; return@IconButton }
                                 scope.launch {
