@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -55,6 +56,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
     var category by remember { mutableStateOf("Casa") }
     var installmentPurchase by remember { mutableStateOf(false) }
     var installmentCountInput by remember { mutableStateOf("1") }
+    var installmentAmountInput by remember { mutableStateOf("") }
     var firstInstallmentDueDate by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
     val expenseInstallments = remember { mutableStateListOf<ExpenseInstallmentDto>() }
     var budgetCategory by remember { mutableStateOf("Casa") }
@@ -65,6 +67,21 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     val total = expenses.sumOf { it.amountMinor }
+
+    LaunchedEffect(installmentPurchase, amount, installmentCountInput) {
+        if (installmentPurchase) {
+            val totalMinor = amount.trim().replace(",", ".").toBigDecimalOrNull()
+                ?.let { runCatching { it.movePointRight(2).longValueExact() }.getOrNull() }
+            val count = installmentCountInput.toIntOrNull()?.takeIf { it in 1..180 }
+            if (totalMinor != null && totalMinor > 0L && count != null) {
+                installmentAmountInput = String.format(
+                    java.util.Locale.US,
+                    "%.2f",
+                    (totalMinor / count) / 100.0
+                )
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Finanças da casa", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -599,17 +616,56 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 singleLine = true
             )
             OutlinedTextField(
-                value = firstInstallmentDueDate,
-                onValueChange = { firstInstallmentDueDate = it.take(10) },
+                value = installmentAmountInput,
+                onValueChange = { value -> installmentAmountInput = value.filter { it.isDigit() || it == ',' || it == '.' }.take(12) },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Vencimento da 1ª parcela (AAAA-MM-DD)") },
+                label = { Text("Valor de cada parcela (R$)") },
+                singleLine = true
+            )
+            val selectedDueDate = runCatching { java.time.LocalDate.parse(firstInstallmentDueDate) }
+                .getOrDefault(java.time.LocalDate.now())
+            OutlinedTextField(
+                value = selectedDueDate.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")),
+                onValueChange = {},
+                modifier = Modifier.fillMaxWidth(),
+                readOnly = true,
+                label = { Text("Vencimento da 1ª parcela") },
+                trailingIcon = {
+                    IconButton(onClick = {
+                        android.app.DatePickerDialog(
+                            context,
+                            { _, year, month, day ->
+                                firstInstallmentDueDate = java.time.LocalDate.of(year, month + 1, day).toString()
+                            },
+                            selectedDueDate.year,
+                            selectedDueDate.monthValue - 1,
+                            selectedDueDate.dayOfMonth
+                        ).show()
+                    }) {
+                        Icon(Icons.Filled.DateRange, contentDescription = "Selecionar data")
+                    }
+                },
                 singleLine = true
             )
             val countPreview = installmentCountInput.toIntOrNull()?.takeIf { it in 1..180 }
             val totalPreview = amount.trim().replace(",", ".").toBigDecimalOrNull()?.let { runCatching { it.movePointRight(2).longValueExact() }.getOrNull() }
-            if (countPreview != null && totalPreview != null && totalPreview > 0L) {
-                val firstValue = totalPreview / countPreview + if (totalPreview % countPreview > 0L) 1L else 0L
-                Text("Valor aproximado por parcela: " + formatMoney(firstValue), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val installmentPreview = installmentAmountInput.trim().replace(",", ".").toBigDecimalOrNull()
+                ?.let { runCatching { it.movePointRight(2).longValueExact() }.getOrNull() }
+            if (countPreview != null && totalPreview != null && totalPreview > 0L &&
+                installmentPreview != null && installmentPreview > 0L &&
+                installmentPreview * (countPreview - 1) < totalPreview
+            ) {
+                val finalValue = totalPreview - installmentPreview * (countPreview - 1)
+                Text(
+                    if (countPreview == 1) {
+                        "Valor da parcela: " + formatMoney(totalPreview)
+                    } else {
+                        "Parcelas 1 a ${countPreview - 1}: " + formatMoney(installmentPreview) +
+                            " • Última parcela: " + formatMoney(finalValue)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
         Button(enabled = !busy, onClick = {
@@ -617,11 +673,18 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 runCatching { it.movePointRight(2).longValueExact() }.getOrNull()
             }
             val count = installmentCountInput.toIntOrNull()
+            val installmentCents = installmentAmountInput.trim().replace(",", ".").toBigDecimalOrNull()
+                ?.let { runCatching { it.movePointRight(2).longValueExact() }.getOrNull() }
             val dueDateValid = runCatching { java.time.LocalDate.parse(firstInstallmentDueDate); true }.getOrDefault(false)
             if (title.isBlank() || cents == null || cents <= 0 || category.isBlank()) {
                 message = "Informe descrição, valor válido e categoria."
-            } else if (installmentPurchase && (count == null || count !in 1..180 || !dueDateValid)) {
-                message = "Informe de 1 a 180 parcelas e uma data válida no formato AAAA-MM-DD."
+            } else if (installmentPurchase && (
+                    count == null || count !in 1..180 || !dueDateValid ||
+                    installmentCents == null || installmentCents <= 0L ||
+                    (count == 1 && installmentCents != cents) ||
+                    (count > 1 && installmentCents * (count - 1) >= cents)
+                )) {
+                message = "Informe a quantidade, o valor de cada parcela e o vencimento. A última parcela precisa ter um valor positivo."
             } else {
                 busy = true
                 val cleanTitle = title.trim()
@@ -633,7 +696,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                             val remoteId = java.util.UUID.randomUUID().toString()
                             val saved = repository.addExpense(remoteId, cleanTitle, cents, cleanCategory, count, firstInstallmentDueDate)
                             try {
-                                repository.createExpenseInstallments(saved.id, cents, count!!, firstInstallmentDueDate)
+                                repository.createExpenseInstallments(saved.id, cents, count!!, firstInstallmentDueDate, installmentCents!!)
                             } catch (error: Throwable) {
                                 runCatching { repository.deleteExpense(saved.id) }
                                 throw error
@@ -645,6 +708,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                             amount = ""
                             installmentPurchase = false
                             installmentCountInput = "1"
+                            installmentAmountInput = ""
                             firstInstallmentDueDate = java.time.LocalDate.now().toString()
                             message = "Compra parcelada adicionada ao histórico."
                         } catch (error: Throwable) {
