@@ -1537,6 +1537,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
     val visibleItems = if (showingCart) cartItems else items.filterNot { it.isInCart }
     LaunchedEffect(cartItems.isEmpty()) { if (cartItems.isEmpty()) showingCart = false }
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Compras", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Sua lista da casa, simples de acompanhar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1617,6 +1618,24 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                 }
             }
         }
+    }
+    if (cartItems.isNotEmpty()) {
+        FloatingActionButton(
+            onClick = { showingCart = !showingCart },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Default.ShoppingCart, contentDescription = null)
+                Text(cartItems.size.toString(), fontWeight = FontWeight.Bold)
+            }
+        }
+    }
     }
 }
 
