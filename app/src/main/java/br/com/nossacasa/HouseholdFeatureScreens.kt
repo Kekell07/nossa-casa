@@ -686,7 +686,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
         }
         OutlinedTextField(value = transactionSearch, onValueChange = { transactionSearch = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Buscar por descrição ou categoria") }, singleLine = true)
         val todayForInstallments = java.time.LocalDate.now().toString()
-        if (transactionFilter == "installments") {
+        if (transactionFilter == "all" || transactionFilter == "installments") {
             Text("Compras parceladas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             expenses.filter { it.installmentCount != null }.forEach { expense ->
                 val purchaseInstallments = expenseInstallments.filter { it.expenseId == expense.id }
