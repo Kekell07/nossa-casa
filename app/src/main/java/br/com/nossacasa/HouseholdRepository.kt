@@ -834,9 +834,11 @@ internal class HouseholdRepository {
         }
     }
 
-    suspend fun setTaskDone(id: String, done: Boolean) {
+    suspend fun setTaskDone(id: String, done: Boolean, completedBy: String? = null) {
+        if (done) require(!completedBy.isNullOrBlank()) { "Selecione quem concluiu a tarefa." }
         client.postgrest["household_tasks"].update({
             set("is_done", done)
+            set("completed_by", if (done) completedBy else null)
         }) {
             filter { eq("id", id) }
         }
