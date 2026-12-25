@@ -2,7 +2,7 @@
 create or replace function private.track_household_task_completion()
 returns trigger
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 begin
