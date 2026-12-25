@@ -1607,18 +1607,84 @@ private fun TaskSectionHeader(title: String, count: Int) {
 
 @Composable
 private fun TaskRow(task: HouseTask, memberNames: Map<String, String>, repository: HouseholdRepository, tasks: MutableList<HouseTask>, scope: kotlinx.coroutines.CoroutineScope, onMessage: (String) -> Unit) {
+    var completionDialogOpen by remember(task.remoteId) { mutableStateOf(false) }
+    var selectedCompleterId by remember(task.remoteId) { mutableStateOf<String?>(null) }
+    var completionBusy by remember(task.remoteId) { mutableStateOf(false) }
+
+    if (completionDialogOpen) {
+        AlertDialog(
+            onDismissRequest = { if (!completionBusy) completionDialogOpen = false },
+            title = { Text("Quem finalizou esta tarefa?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Selecione obrigatoriamente o morador que realizou a tarefa.")
+                    if (memberNames.isEmpty()) {
+                        Text("Não foi possível carregar os moradores. Feche e tente novamente.")
+                    } else {
+                        memberNames.entries.sortedBy { it.value.lowercase() }.forEach { (memberId, name) ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { selectedCompleterId = memberId }.padding(vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = selectedCompleterId == memberId,
+                                    onClick = { selectedCompleterId = memberId }
+                                )
+                                Text(name, modifier = Modifier.padding(start = 8.dp))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = selectedCompleterId != null && !completionBusy,
+                    onClick = {
+                        val id = task.remoteId ?: return@TextButton
+                        val completerId = selectedCompleterId ?: return@TextButton
+                        completionBusy = true
+                        scope.launch {
+                            try {
+                                repository.setTaskDone(id, true, completerId)
+                                val index = tasks.indexOfFirst { it.remoteId == id }
+                                if (index >= 0) {
+                                    tasks[index] = tasks[index].copy(
+                                        done = true,
+                                        completedBy = completerId,
+                                        completedAt = java.time.Instant.now().toString()
+                                    )
+                                }
+                                completionDialogOpen = false
+                            } catch (_: Throwable) {
+                                onMessage("Não foi possível concluir a tarefa. Confira sua conexão e tente novamente.")
+                            } finally {
+                                completionBusy = false
+                            }
+                        }
+                    }
+                ) { Text(if (completionBusy) "Salvando…" else "Confirmar conclusão") }
+            },
+            dismissButton = {
+                TextButton(enabled = !completionBusy, onClick = { completionDialogOpen = false }) { Text("Cancelar") }
+            }
+        )
+    }
+
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(18.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(task.done, { checked ->
                 val id = task.remoteId ?: return@Checkbox
-                scope.launch {
-                    try {
-                        repository.setTaskDone(id, checked)
-                        val actorId = if (checked) SupabaseProvider.client.auth.currentUserOrNull()?.id else null
-                        val completedAt = if (checked) java.time.Instant.now().toString() else null
-                        val index = tasks.indexOfFirst { it.remoteId == id }
-                        if (index >= 0) tasks[index] = tasks[index].copy(done = checked, completedBy = actorId, completedAt = completedAt)
-                    } catch (_: Throwable) { onMessage("Não foi possível atualizar a tarefa.") }
+                if (checked) {
+                    selectedCompleterId = null
+                    completionDialogOpen = true
+                } else {
+                    scope.launch {
+                        try {
+                            repository.setTaskDone(id, false)
+                            val index = tasks.indexOfFirst { it.remoteId == id }
+                            if (index >= 0) tasks[index] = tasks[index].copy(done = false, completedBy = null, completedAt = null)
+                        } catch (_: Throwable) { onMessage("Não foi possível atualizar a tarefa.") }
+                    }
                 }
             })
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
