@@ -39,7 +39,7 @@ internal object DevicePushRegistration {
     }
 
     private suspend fun sendToken(context: Context, token: String, action: String) {
-        val session = SupabaseProvider.client.gotrue.currentSessionOrNull() ?: return
+        val session = SupabaseProvider.client.auth.currentSessionOrNull() ?: return
         HttpClient(Android).use { client ->
             client.post("${BuildConfig.SUPABASE_URL}/functions/v1/nossa-casa-register-device") {
                 header("Authorization", "Bearer ${session.accessToken}")
