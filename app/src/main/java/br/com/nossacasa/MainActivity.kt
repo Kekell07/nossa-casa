@@ -574,27 +574,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var showSeatPurchaseDialog by remember { mutableStateOf(false) }
-    var purchaseTarget by remember { mutableStateOf<String?>(null) }
-    var paymentForTarget by remember { mutableStateOf<String?>(null) }
-    var checkoutName by remember { mutableStateOf("") }
-    var checkoutDocument by remember { mutableStateOf("") }
-    var checkoutIdempotencyKey by remember { mutableStateOf("") }
-    var pixPayment by remember { mutableStateOf<PixPaymentDto?>(null) }
-    var pixPaymentStatus by remember { mutableStateOf<String?>(null) }
-    var paymentBusy by remember { mutableStateOf(false) }
-    var paymentError by remember { mutableStateOf<String?>(null) }
     val isAdmin = household?.ownerUserId == currentUserId
-
-    LaunchedEffect(purchaseTarget) {
-        val target = purchaseTarget
-        if (target != null && paymentForTarget != target) {
-            paymentForTarget = target
-            checkoutIdempotencyKey = java.util.UUID.randomUUID().toString()
-            pixPayment = null
-            pixPaymentStatus = null
-            paymentError = null
-        }
-    }
 
     LaunchedEffect(Unit) {
         try {
@@ -719,7 +699,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                     Text("Integrante adicional", fontWeight = FontWeight.SemiBold)
                     if (household!!.planCode == "individual") {
                         Text("A vaga adicional está disponível para os planos Casal e Família.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = { purchaseTarget = "Casal" }, modifier = Modifier.align(Alignment.End)) { Text("Ver planos compartilhados") }
+                        TextButton(enabled = false, onClick = {}, modifier = Modifier.align(Alignment.End)) { Text("Planos compartilhados em preparação") }
                     } else {
                         Text("R$ 4,99 por integrante ao mês. Sem opção anual.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("Cada vaga adicional amplia o limite de integrantes da residência.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -795,7 +775,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text("Traga mais gente para o Nossa Casa", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                 Text("Conheça os planos Casal e Família para compartilhar a organização da casa e liberar vagas para novos integrantes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                Button(onClick = { purchaseTarget = "Casal" }, modifier = Modifier.fillMaxWidth()) { Text("Ver planos e valores") }
+                                Button(enabled = false, onClick = {}, modifier = Modifier.fillMaxWidth()) { Text("Assinaturas em preparação") }
                             }
                         }
                         if (invites.isNotEmpty()) {
@@ -1330,7 +1310,7 @@ private fun inviteFailureMessage(error: Throwable, planCode: String): String {
     return when {
         "household_capacity_reached" in detail || "capacity" in detail ->
             if (planCode == "individual") "O plano Gratuito permite 1 pessoa. Escolha Casal ou Família para compartilhar a residência."
-            else "Todas as vagas do plano (" + planLimit + ") estão ocupadas. Para adicionar outra pessoa, compre +1 integrante por R$ 4,90."
+            else "Todas as vagas do plano (" + planLimit + ") estão ocupadas. Um integrante adicional custa R$ 4,99 por mês; a contratação estará disponível em breve."
         "admin_required" in detail || "not allowed" in detail ->
             "Somente o administrador da residência pode enviar convites."
         "pending_invite_exists" in detail ->
