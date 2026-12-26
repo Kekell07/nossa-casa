@@ -249,17 +249,6 @@ internal data class CloudEntry(val id: String, val title: String)
 internal fun stablePendingRemoteId(ownerId: String, localId: String): String =
     java.util.UUID.nameUUIDFromBytes((ownerId + ":" + localId).toByteArray(Charsets.UTF_8)).toString()
 
-internal object PendingSyncGuard {
-    private val inFlight = mutableSetOf<String>()
-    @Synchronized fun tryBegin(id: String): Boolean {
-        if (id in inFlight) return false
-        inFlight.add(id)
-        return true
-    }
-    @Synchronized fun finish(id: String) { inFlight.remove(id) }
-    @Synchronized fun isInFlight(id: String): Boolean = id in inFlight
-}
-
 private suspend fun syncPendingEntries(
     context: Context,
     ownerId: String,
