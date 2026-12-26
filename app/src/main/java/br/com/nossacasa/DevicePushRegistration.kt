@@ -2,7 +2,6 @@ package br.com.nossacasa
 
 import android.content.Context
 import io.github.jan.supabase.auth.auth
-import io.github.jan.supabase.auth.currentSessionOrNull
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.android.Android
 import io.ktor.client.request.header
@@ -40,7 +39,7 @@ internal object DevicePushRegistration {
     }
 
     private suspend fun sendToken(context: Context, token: String, action: String) {
-        val session = SupabaseProvider.client.auth.currentSessionOrNull() ?: return
+        val session = SupabaseProvider.client.gotrue.currentSessionOrNull() ?: return
         HttpClient(Android).use { client ->
             client.post("${BuildConfig.SUPABASE_URL}/functions/v1/nossa-casa-register-device") {
                 header("Authorization", "Bearer ${session.accessToken}")
