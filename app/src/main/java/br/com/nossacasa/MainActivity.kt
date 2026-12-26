@@ -976,6 +976,43 @@ private fun SettingsScreen(
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text("Notificações", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Escolha quais avisos deseja receber da sua casa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (!notificationPreferencesLoaded) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                } else {
+                    listOf(
+                        Triple("Tarefas", notificationPreferences.tasks, "tasks"),
+                        Triple("Finanças e pagamentos", notificationPreferences.finance, "finance"),
+                        Triple("Agenda e compromissos", notificationPreferences.agenda, "agenda"),
+                        Triple("Mensagens da família", notificationPreferences.messages, "messages"),
+                        Triple("Lista de compras", notificationPreferences.shopping, "shopping")
+                    ).forEach { (label, enabled, category) ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, Modifier.weight(1f))
+                            Switch(checked = enabled, onCheckedChange = { checked ->
+                                val updated = when (category) {
+                                    "tasks" -> notificationPreferences.copy(tasks = checked)
+                                    "finance" -> notificationPreferences.copy(finance = checked)
+                                    "agenda" -> notificationPreferences.copy(agenda = checked)
+                                    "messages" -> notificationPreferences.copy(messages = checked)
+                                    else -> notificationPreferences.copy(shopping = checked)
+                                }
+                                updateNotificationPreference(updated)
+                            })
+                        }
+                    }
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(10.dp))
                     Column {
