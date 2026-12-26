@@ -672,8 +672,8 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
             val planCardColor = MaterialTheme.colorScheme.surfaceVariant
             listOf(
                 Triple("Individual", "Gratuito • 1 pessoa", household!!.planCode == "individual"),
-                Triple("Casal", "R$ 19,90 • pagamento único • até 2 pessoas", household!!.planCode == "casal"),
-                Triple("Família", "R$ 34,90 • pagamento único • até 4 pessoas", household!!.planCode == "familia")
+                Triple("Casal", "R$ 9,90/mês ou R$ 99,00/ano • até 2 pessoas", household!!.planCode == "casal"),
+                Triple("Família", "R$ 17,99/mês ou R$ 179,90/ano • até 4 pessoas", household!!.planCode == "familia")
             ).forEach { (name, details, isCurrent) ->
                 val premium = name != "Individual"
                 val benefits = when (name) {
@@ -709,7 +709,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                         }
                         if (name == "Individual") Text("Com anúncios", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if ((name == "Casal" || name == "Família") && !isCurrent) {
-                            TextButton(onClick = { purchaseTarget = name }, modifier = Modifier.align(Alignment.End)) { Text("Selecionar plano") }
+                            TextButton(enabled = false, onClick = {}, modifier = Modifier.align(Alignment.End)) { Text("Assinaturas em preparação") }
                         }
                     }
                 }
@@ -721,9 +721,9 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                         Text("A vaga adicional está disponível para os planos Casal e Família.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         TextButton(onClick = { purchaseTarget = "Casal" }, modifier = Modifier.align(Alignment.End)) { Text("Ver planos compartilhados") }
                     } else {
-                        Text("R$ 4,90 por pessoa, pagamento único. Sem renovação automática.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("R$ 4,99 por integrante ao mês. Sem opção anual.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("Cada vaga adicional amplia o limite de integrantes da residência.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = { purchaseTarget = "Integrante adicional" }, modifier = Modifier.align(Alignment.End)) { Text("Comprar +1 integrante") }
+                        TextButton(enabled = false, onClick = {}, modifier = Modifier.align(Alignment.End)) { Text("Disponível em breve") }
                     }
                 }
             }
@@ -893,139 +893,13 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                     if (household?.planCode == "individual") {
                         Text("O plano Gratuito é individual. Para compartilhar a residência, escolha o plano Casal ou Família.")
                     } else {
-                        Text("Todas as vagas do plano ${household?.planCode ?: ""} estão ocupadas. Para convidar mais uma pessoa, adicione 1 integrante por R$ 4,90, em pagamento único.")
+                        Text("Todas as vagas do plano ${household?.planCode ?: ""} estão ocupadas. Um integrante adicional custa R$ 4,99 por mês. A contratação estará disponível após a integração das assinaturas.")
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
-                        showSeatPurchaseDialog = false
-                        purchaseTarget = if (household?.planCode == "individual") "Casal" else "Integrante adicional"
-                    }) { Text(if (household?.planCode == "individual") "Ver planos" else "Continuar para compra") }
+                    TextButton(onClick = { showSeatPurchaseDialog = false }) { Text("Entendi") }
                 },
                 dismissButton = { TextButton(onClick = { showSeatPurchaseDialog = false }) { Text("Agora não") } }
-            )
-        }
-        if (purchaseTarget != null) {
-            val target = purchaseTarget!!
-            val price = when (target) { "Casal" -> "R$ 19,90"; "Família" -> "R$ 34,90"; else -> "R$ 4,90" }
-            val productId = when (target) {
-                "Casal" -> "nossa_casa_casal_lifetime"
-                "Família" -> "nossa_casa_familia_lifetime"
-                else -> "nossa_casa_seat_addon_lifetime"
-            }
-            AlertDialog(
-                onDismissRequest = { if (!paymentBusy) purchaseTarget = null },
-                title = { Text(if (pixPayment == null) "Finalizar compra: $target" else "Pagamento Pix: $target") },
-                text = {
-                    Column(
-                        Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        if (pixPayment == null) {
-                            Text("$target • $price • pagamento único, sem renovação automática.")
-                            Text("O PagBank exige nome completo e CPF/CNPJ para gerar a cobrança Pix. Esse documento é enviado ao PagBank e não é salvo no cadastro do Nossa Casa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            OutlinedTextField(
-                                value = checkoutName,
-                                onValueChange = { checkoutName = it.take(120); paymentError = null },
-                                label = { Text("Nome completo") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = checkoutDocument,
-                                onValueChange = { checkoutDocument = it.filter { ch -> ch.isDigit() }.take(14); paymentError = null },
-                                label = { Text("CPF ou CNPJ") },
-                                singleLine = true,
-                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            if (paymentError != null) Text(paymentError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                            Text("Ambiente de testes: nenhuma cobrança real será feita.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        } else {
-                            Text("Pix gerado. Abra o aplicativo do seu banco e use o código abaixo.")
-                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("Pix copia e cola", fontWeight = FontWeight.SemiBold)
-                                    Text(pixPayment!!.pixCopyPaste, style = MaterialTheme.typography.bodySmall)
-                                    OutlinedButton(onClick = {
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Pix Nossa Casa", pixPayment!!.pixCopyPaste))
-                                        message = "Código Pix copiado."
-                                    }, modifier = Modifier.fillMaxWidth()) {
-                                        Icon(Icons.Default.ContentCopy, contentDescription = null)
-                                        Spacer(Modifier.width(8.dp))
-                                        Text("Copiar código Pix")
-                                    }
-                                }
-                            }
-                            val pixExpirationLabel = pixPayment!!.expiresAt.replace('T', ' ').take(16)
-                            Text("Validade informada pelo PagBank: $pixExpirationLabel", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            val statusText = when (pixPaymentStatus ?: pixPayment!!.status.lowercase()) {
-                                "approved" -> "Pagamento confirmado"
-                                "pending", "waiting" -> "Aguardando pagamento"
-                                "rejected" -> "Pagamento recusado"
-                                "cancelled" -> "Pagamento cancelado"
-                                "review_required" -> "Pagamento em análise"
-                                else -> pixPaymentStatus ?: pixPayment!!.status
-                            }
-                            Text("Status: $statusText", fontWeight = FontWeight.SemiBold, color = if (pixPaymentStatus == "approved") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                            if (paymentError != null) Text(paymentError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(
-                        enabled = !paymentBusy && if (pixPayment == null) checkoutName.trim().length >= 3 && (checkoutDocument.length == 11 || checkoutDocument.length == 14) else true,
-                        onClick = {
-                            paymentBusy = true
-                            paymentError = null
-                            scope.launch {
-                                try {
-                                    if (pixPayment == null) {
-                                        pixPayment = repository.createPixPayment(
-                                            householdId = household!!.id,
-                                            productId = productId,
-                                            customerName = checkoutName,
-                                            document = checkoutDocument,
-                                            idempotencyKey = checkoutIdempotencyKey
-                                        )
-                                        pixPaymentStatus = pixPayment?.status?.lowercase()
-                                    } else {
-                                        val status = repository.checkPixPayment(pixPayment!!.paymentAttemptId)
-                                        pixPaymentStatus = status
-                                        if (status == "approved") {
-                                            household = repository.loadHouseholdSummary()
-                                            members.clear()
-                                            members.addAll(repository.loadHouseholdMembers(household!!.id))
-                                            invites.clear()
-                                            invites.addAll(repository.loadHouseholdInvites(household!!.id))
-                                            message = "Pagamento confirmado! Seu plano foi atualizado."
-                                            pixPayment = null
-                                            paymentForTarget = null
-                                            purchaseTarget = null
-                                        } else {
-                                            paymentError = "O PagBank ainda não confirmou o pagamento. Tente verificar novamente em alguns instantes."
-                                        }
-                                    }
-                                } catch (error: Throwable) {
-                                    paymentError = error.message ?: "Não foi possível concluir esta etapa."
-                                } finally { paymentBusy = false }
-                            }
-                        }
-                    ) {
-                        Text(
-                            when {
-                                paymentBusy && pixPayment == null -> "Gerando Pix…"
-                                paymentBusy -> "Verificando…"
-                                pixPayment == null -> "Gerar Pix"
-                                else -> "Já paguei, verificar"
-                            }
-                        )
-                    }
-                },
-                dismissButton = {
-                    TextButton(enabled = !paymentBusy, onClick = { purchaseTarget = null }) { Text("Fechar") }
-                }
             )
         }
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
