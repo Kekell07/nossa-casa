@@ -690,7 +690,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                         Text("A vaga adicional está disponível para os planos Casal e Família.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         TextButton(enabled = false, onClick = {}, modifier = Modifier.align(Alignment.End)) { Text("Planos compartilhados em preparação") }
                     } else {
-                        Text("R$ 4,99 por integrante ao mês. Sem opção anual.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("R$ 5,99 por integrante ao mês. Sem opção anual.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("Cada vaga adicional amplia o limite de integrantes da residência.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         TextButton(enabled = false, onClick = {}, modifier = Modifier.align(Alignment.End)) { Text("Disponível em breve") }
                     }
