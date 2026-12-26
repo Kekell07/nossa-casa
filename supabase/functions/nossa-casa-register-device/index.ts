@@ -1,1 +1,52 @@
-{"id":"83e1a80d-6c4b-4da5-bb7e-0b15046f796b","slug":"nossa-casa-register-device","name":"nossa-casa-register-device","status":"ACTIVE","version":1,"created_at":1798322398106,"updated_at":1798322398106,"verify_jwt":false,"import_map":false,"entrypoint_path":"/tmp/user_fn_fdzxdkhzcyeigqqunnji_83e1a80d-6c4b-4da5-bb7e-0b15046f796b_1/source/index.ts","ezbr_sha256":"5bf14146754f5ccdc8a8dc2ea84ec143243733b9c564550cb3d1781346630eb7","files":[{"name":"index.ts","content":"import { createClient } from \"npm:@supabase/supabase-js@2\";\n\nconst cors = {\n  \"Access-Control-Allow-Origin\": \"*\",\n  \"Access-Control-Allow-Headers\": \"authorization, x-client-info, apikey, content-type\",\n  \"Access-Control-Allow-Methods\": \"POST, OPTIONS\",\n  \"Content-Type\": \"application/json\",\n};\n\nDeno.serve(async (req) => {\n  if (req.method === \"OPTIONS\") return new Response(\"ok\", { headers: cors });\n  if (req.method !== \"POST\") return Response.json({ error: \"method_not_allowed\" }, { status: 405, headers: cors });\n\n  const authorization = req.headers.get(\"Authorization\") ?? \"\";\n  const jwt = authorization.replace(/^Bearer\\s+/i, \"\");\n  if (!jwt || jwt === authorization) {\n    return Response.json({ error: \"unauthorized\" }, { status: 401, headers: cors });\n  }\n\n  try {\n    const supabaseUrl = Deno.env.get(\"SUPABASE_URL\")!;\n    const serviceRoleKey = Deno.env.get(\"SUPABASE_SERVICE_ROLE_KEY\")!;\n    const admin = createClient(supabaseUrl, serviceRoleKey, {\n      auth: { persistSession: false, autoRefreshToken: false },\n    });\n    const { data: userData, error: userError } = await admin.auth.getUser(jwt);\n    if (userError || !userData.user) {\n      return Response.json({ error: \"invalid_session\" }, { status: 401, headers: cors });\n    }\n\n    const body = await req.json();\n    const token = typeof body?.token === \"string\" ? body.token.trim() : \"\";\n    if (token.length < 40 || token.length > 4096) {\n      return Response.json({ error: \"invalid_device_token\" }, { status: 400, headers: cors });\n    }\n\n    const { error } = await admin.from(\"device_push_tokens\").upsert({\n      user_id: userData.user.id,\n      token,\n      platform: \"android\",\n      active: true,\n      last_seen_at: new Date().toISOString(),\n      updated_at: new Date().toISOString(),\n    }, { onConflict: \"token\" });\n    if (error) throw error;\n\n    return Response.json({ ok: true }, { headers: cors });\n  } catch (error) {\n    console.error(\"device registration failed\", error);\n    return Response.json({ error: \"device_registration_failed\" }, { status: 500, headers: cors });\n  }\n});\n"}]}
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Content-Type": "application/json",
+};
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return Response.json({ error: "method_not_allowed" }, { status: 405, headers: cors });
+
+  const authorization = req.headers.get("Authorization") ?? "";
+  const jwt = authorization.replace(/^Bearer\s+/i, "");
+  if (!jwt || jwt === authorization) {
+    return Response.json({ error: "unauthorized" }, { status: 401, headers: cors });
+  }
+
+  try {
+    const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const admin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: userData, error: userError } = await admin.auth.getUser(jwt);
+    if (userError || !userData.user) {
+      return Response.json({ error: "invalid_session" }, { status: 401, headers: cors });
+    }
+
+    const body = await req.json();
+    const token = typeof body?.token === "string" ? body.token.trim() : "";
+    if (token.length < 40 || token.length > 4096) {
+      return Response.json({ error: "invalid_device_token" }, { status: 400, headers: cors });
+    }
+
+    const { error } = await admin.from("device_push_tokens").upsert({
+      user_id: userData.user.id,
+      token,
+      platform: "android",
+      active: true,
+      last_seen_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "token" });
+    if (error) throw error;
+
+    return Response.json({ ok: true }, { headers: cors });
+  } catch (error) {
+    console.error("device registration failed", error);
+    return Response.json({ error: "device_registration_failed" }, { status: 500, headers: cors });
+  }
+});
