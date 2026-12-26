@@ -65,4 +65,4 @@ A função está implantada com verificação JWT habilitada. Não desative essa
 - Mensagens: nova mensagem no espaço da família.
 - Compras: item adicionado à lista.
 
-As preferências ficam em `public.user_notification_preferences`, com opções independentes por categoria. Os valores padrão são ativados. A tela de preferências dentro do aplicativo ainda precisa ser conectada a esses campos antes de expor os controles ao usuário.
+As preferências ficam em `public.user_notification_preferences`, com opções independentes por categoria. Os valores padrão são ativados. A tela Configurações > Notificações já permite ativar ou desativar cada categoria. O token do aparelho também é removido da conta ao sair.
