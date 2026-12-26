@@ -554,7 +554,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                     Tab.FINANCE -> FinanceScreen(expenses, budgets, repository)
                     Tab.HABITS -> HabitsScreen(habits, completedHabits, repository)
                     Tab.CHAT -> ChatScreen(repository)
-                    Tab.SETTINGS -> SettingsScreen(themeMode, onThemeChange, paletteMode, onPaletteChange, biometricUiEnabled, { enabled -> biometricUiEnabled = enabled; if (enabled) onEnableBiometric() else onDisableBiometric() }, shortcuts, { key, checked -> shortcuts = if (checked) shortcuts + key else shortcuts - key; shortcutPrefs.edit().putStringSet("shortcuts", shortcuts).apply() }, homeDisplayName, if (householdPlan == "individual") "Como você quer ser chamado?" else "Como a família deseja ser chamada?", { value -> homeDisplayName = value; homePrefs.edit().putString("name_$pendingOwnerId", value).apply() }, onSignOut)
+                    Tab.SETTINGS -> SettingsScreen(themeMode, onThemeChange, paletteMode, onPaletteChange, biometricUiEnabled, { enabled -> biometricUiEnabled = enabled; if (enabled) onEnableBiometric() else onDisableBiometric() }, shortcuts, { key, checked -> shortcuts = if (checked) shortcuts + key else shortcuts - key; shortcutPrefs.edit().putStringSet("shortcuts", shortcuts).apply() }, homeDisplayName, if (householdPlan == "individual") "Como você quer ser chamado?" else "Como a família deseja ser chamada?", { value -> homeDisplayName = value; homePrefs.edit().putString("name_$pendingOwnerId", value).apply() }, onSignOut, repository)
                     Tab.USER -> UserScreen(repository, onSignOut)
                 }
             }
@@ -909,8 +909,23 @@ private fun SettingsScreen(
     displayName: String,
     displayNameLabel: String,
     onDisplayNameChange: (String) -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    repository: HouseholdRepository
 ) {
+    val notificationScope = rememberCoroutineScope()
+    var notificationPreferences by remember { mutableStateOf(NotificationPreferencesDto(userId = "")) }
+    var notificationPreferencesLoaded by remember { mutableStateOf(false) }
+    LaunchedEffect(repository) {
+        runCatching { repository.loadNotificationPreferences() }
+            .onSuccess { notificationPreferences = it }
+        notificationPreferencesLoaded = true
+    }
+    fun updateNotificationPreference(updated: NotificationPreferencesDto) {
+        notificationPreferences = updated
+        notificationScope.launch {
+            runCatching { repository.saveNotificationPreferences(updated) }
+        }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Personalize sua experiência", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
