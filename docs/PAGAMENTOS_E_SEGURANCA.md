@@ -11,10 +11,10 @@
 
 ## Trilhos de pagamento por plataforma
 ### Android distribuído pela Google Play
-Usar Google Play Billing para desbloquear funcionalidades digitais dentro do app, salvo se houver adesão formal a um programa de faturamento alternativo aplicável. Criar produtos de compra única (non-consumable) para Casal e Família. A validação deve consultar a Google Play Developer API no backend, conferir package name, product ID, purchase token, estado de compra, quantidade e usuário/household associado. Confirmar/acknowledge a compra apenas após o servidor persistir a validação. Consumir notificações RTDN via Pub/Sub como sinal para consultar novamente a API oficial, nunca como prova suficiente isolada.
+Usar Google Play Billing para as assinaturas digitais dentro do app, salvo se houver adesão formal a um programa de faturamento alternativo aplicável. Criar assinaturas auto-renováveis mensais e anuais para Casal e Família, além de uma assinatura mensal para cada integrante adicional. Não oferecer modalidade anual para integrante adicional. Configurar os planos-base e ofertas no Play Console, com IDs estáveis, períodos e preços aprovados. A validação deve consultar a Google Play Developer API no backend, conferir package name, product/base plan ID, purchase token, estado da assinatura, período de expiração e usuário/household associado. Confirmar a compra somente após o servidor persistir a validação. Consumir notificações RTDN via Pub/Sub como sinal para consultar novamente a API oficial, nunca como prova suficiente isolada. Cancelamento impede a próxima renovação; o acesso permanece até o fim do período pago, salvo revogação ou reembolso.
 
 ### iOS distribuído pela App Store
-Usar Apple In-App Purchase (StoreKit) para desbloqueio digital, com produtos não consumíveis. O backend valida JWS/transaction e App Store Server API; processa App Store Server Notifications V2, incluindo refund/revocation. Implementar Restore Purchases. Vincular transação à conta Nossa Casa com identificador estável de appAccountToken quando suportado.
+Usar Apple In-App Purchase (StoreKit) com assinaturas auto-renováveis para Casal e Família e assinatura mensal para integrante adicional, caso haja distribuição iOS. O backend valida JWS/transaction e App Store Server API; processa App Store Server Notifications V2, incluindo renovação, expiração, cancelamento, refund/revocation. Implementar gerenciamento e restauração de assinaturas. Vincular transação à conta Nossa Casa com identificador estável de appAccountToken quando suportado.
 
 ### Pix / web
 Não adicionar Pix como atalho dentro do app distribuído nas lojas sem confirmar que a política e o programa da loja permitem esse fluxo. Para checkout web independente, escolher um PSP (ex.: Mercado Pago) e validar assinatura do webhook, consultar o pagamento pela API do PSP, conferir valor, moeda, status, referência interna e beneficiário. QR Code ou print enviado pelo usuário nunca é prova de pagamento. Não ativar o caminho web_pix antes de decisão de distribuição e revisão das regras aplicáveis.
@@ -50,13 +50,15 @@ Não adicionar Pix como atalho dentro do app distribuído nas lojas sem confirma
 - Sessões persistidas em armazenamento seguro no aparelho; logout remoto e revogação de sessões em caso de risco.
 - Alteração de e-mail exige confirmação do endereço novo (e, conforme configuração, do antigo).
 
-## Catálogo inicial aprovado
+## Catálogo comercial atualizado (proposta)
 - Individual: grátis, 1 pessoa.
-- Casal: R$ 19,90, compra única, até 2 pessoas.
-- Família: R$ 34,90, compra única, até 4 pessoas.
-- Assento adicional: R$ 4,90 por pessoa, compra única, vinculado à residência.
-- Sem assinatura recorrente e sem renovação automática.
-- Os valores são a hipótese comercial aprovada, não preços publicados na loja. Google/Apple podem exigir tiers e apresentar preços localizados. Não prometer exatamente o mesmo preço em todos os países/canais antes de configurar os produtos.
+- Casal: R$ 9,90/mês ou R$ 99,00/ano, até 2 pessoas.
+- Família: R$ 17,99/mês ou R$ 179,90/ano, até 4 pessoas.
+- Integrante adicional: R$ 4,99/mês por pessoa adicional, sem opção anual.
+- Os planos anuais Casal e Família custam o equivalente a 10 mensalidades (2 meses de desconto).
+- Os planos pagos são assinaturas recorrentes: mensal ou anual para Casal/Família e somente mensal para integrante adicional. O cancelamento impede a próxima renovação; o acesso permanece até o fim do período pago, respeitadas as regras da loja e os direitos do consumidor.
+- Estes são os preços comerciais definidos para configuração. Google Play/App Store podem exigir tiers e apresentar preços localizados; confirmar os valores finais no console antes de publicar.
+- Não reativar os SKUs antigos de compra única/lifetime nem o checkout Pix sandbox para esta oferta recorrente.
 
 ## O que ainda bloqueia ativação real
-Nenhum projeto Supabase aparece conectado nas duas contas disponíveis. Ainda faltam projeto e região aprovados, credenciais OAuth Google/Apple, contas de desenvolvedor Google Play/Apple, configuração de produtos de compra única e credenciais de API/notificações. Não ativar cobrança real até concluir e testar esses pontos.
+A interface Android já apresenta a nova tabela de preços, mas a compra foi desativada temporariamente para não oferecer o antigo Pix de pagamento único. Ainda falta implementar Google Play Billing Subscriptions, configurar os base plans mensal/anual de Casal e Família e a assinatura mensal de integrante adicional, validar compras e renovações no backend, processar RTDN, gerenciar cancelamentos/expirações/reembolsos e testar os cenários de sandbox. Não ativar cobrança real até concluir e testar esses pontos.
