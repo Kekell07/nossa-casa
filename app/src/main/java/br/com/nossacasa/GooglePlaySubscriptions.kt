@@ -13,6 +13,7 @@ import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
+import java.security.MessageDigest
 
 /**
  * Google Play subscription transport.
@@ -84,7 +85,8 @@ internal class GooglePlaySubscriptions(
     fun launchSubscription(
         activity: Activity,
         productDetails: ProductDetails,
-        basePlanId: String
+        basePlanId: String,
+        userId: String
     ): BillingResult {
         val offer = productDetails.subscriptionOfferDetails
             ?.firstOrNull { it.basePlanId == basePlanId }
@@ -97,7 +99,11 @@ internal class GooglePlaySubscriptions(
             .setProductDetails(productDetails)
             .setOfferToken(offer.offerToken)
             .build()
+        val obfuscatedAccountId = MessageDigest.getInstance("SHA-256")
+            .digest(userId.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
         val flowParams = BillingFlowParams.newBuilder()
+            .setObfuscatedAccountId(obfuscatedAccountId)
             .setProductDetailsParamsList(listOf(productParams))
             .build()
         return billingClient.launchBillingFlow(activity, flowParams)
