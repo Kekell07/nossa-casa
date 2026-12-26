@@ -121,7 +121,12 @@ internal fun AuthGate(
                 onRecoveryFinished()
             }
         )
-        signedIn -> content { scope.launch { SupabaseProvider.client.auth.signOut() } }
+        signedIn -> content {
+            scope.launch {
+                DevicePushRegistration.unregister(context.applicationContext)
+                SupabaseProvider.client.auth.signOut()
+            }
+        }
         else -> AuthScreen(onAuthenticated = {})
     }
 }
