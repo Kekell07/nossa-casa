@@ -50,6 +50,7 @@ dependencies {
     implementation(composeBom)
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("androidx.biometric:biometric:1.1.0")
+    implementation("com.android.billingclient:billing:9.2.1")
     implementation("androidx.fragment:fragment-ktx:1.8.5")
     implementation(platform("io.github.jan-tennert.supabase:bom:3.9.0"))
     implementation("io.github.jan-tennert.supabase:auth-kt")
