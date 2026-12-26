@@ -229,6 +229,16 @@ internal data class HouseholdCapacityDto(
     @SerialName("available_seats") val availableSeats: Int
 )
 
+@Serializable
+internal data class NotificationPreferencesDto(
+    @SerialName("user_id") val userId: String,
+    val tasks: Boolean = true,
+    val finance: Boolean = true,
+    val agenda: Boolean = true,
+    val messages: Boolean = true,
+    val shopping: Boolean = true
+)
+
 internal class HouseholdRepository {
     private val client get() = SupabaseProvider.client
 
@@ -601,4 +611,20 @@ internal class HouseholdRepository {
             filter { eq("id", id) }
         }
     }
+
+    suspend fun loadNotificationPreferences(): NotificationPreferencesDto {
+        val (_, userId) = householdContext()
+        return client.postgrest["user_notification_preferences"].select {
+            filter { eq("user_id", userId) }
+        }.decodeList<NotificationPreferencesDto>().firstOrNull()
+            ?: NotificationPreferencesDto(userId = userId)
+    }
+
+    suspend fun saveNotificationPreferences(preferences: NotificationPreferencesDto) {
+        val (_, userId) = householdContext()
+        client.postgrest["user_notification_preferences"].upsert(preferences.copy(userId = userId)) {
+            onConflict = "user_id"
+        }
+    }
+
 }
