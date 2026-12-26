@@ -15,13 +15,14 @@ Aplicativo Android nativo para organizar tarefas, compras e compromissos da resi
 
 ## Modelo comercial planejado
 
-- **Individual:** gratuito.
-- **Casal:** R$ 19,90, pagamento único, até 2 pessoas.
-- **Família:** R$ 34,90, pagamento único, até 4 pessoas.
-- **Integrante adicional:** R$ 4,90, pagamento único por pessoa adicional.
-- Acesso vitalício, sem mensalidade ou renovação automática.
+- **Individual:** gratuito para 1 pessoa.
+- **Casal:** R$ 9,90 por mês ou R$ 99,00 por ano, até 2 pessoas.
+- **Família:** R$ 17,99 por mês ou R$ 179,90 por ano, até 4 pessoas.
+- **Integrante adicional:** R$ 4,99 por mês por pessoa adicional; sem opção anual.
+- Os planos anuais Casal e Família equivalem a 10 mensalidades, com desconto de 2 meses.
+- As assinaturas mensal e anual são recorrentes e renovam no ciclo contratado até o cancelamento.
 
-Esses produtos ainda não estão à venda. Não existe checkout funcional nem concessão de acesso após pagamento.
+Os preços são a nova proposta comercial. A cobrança recorrente ainda precisa ser integrada e validada com Google Play Billing, incluindo produtos, renovação, cancelamento, período de acesso e notificações do servidor. O antigo checkout Pix de pagamento único foi removido da interface do app e não deve ser usado para vender os novos planos.
 
 ## O que já está implementado
 
