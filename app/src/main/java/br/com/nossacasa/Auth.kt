@@ -82,6 +82,17 @@ internal fun AuthGate(
         initial = SessionStatus.Initializing
     )
     val signedIn = sessionStatus is SessionStatus.Authenticated
+
+    LaunchedEffect(signedIn) {
+        if (signedIn) {
+            runCatching {
+                com.google.firebase.messaging.FirebaseMessaging.getInstance().token
+                    .addOnSuccessListener { token ->
+                        DevicePushRegistration.register(context.applicationContext, token)
+                    }
+            }
+        }
+    }
     var recovering by remember(recoveryMode) { mutableStateOf(recoveryMode) }
 
     LaunchedEffect(sessionStatus, recoveryMode) {
