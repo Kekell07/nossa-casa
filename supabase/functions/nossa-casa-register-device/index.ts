@@ -30,20 +30,22 @@ Deno.serve(async (req) => {
 
     const body = await req.json();
     const token = typeof body?.token === "string" ? body.token.trim() : "";
+    const action = body?.action === "unregister" ? "unregister" : "register";
     if (token.length < 40 || token.length > 4096) {
       return Response.json({ error: "invalid_device_token" }, { status: 400, headers: cors });
     }
 
-    const { error } = await admin.from("device_push_tokens").upsert({
-      user_id: userData.user.id,
-      token,
-      platform: "android",
-      active: true,
-      last_seen_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "token" });
-    if (error) throw error;
-
+    if (action === "unregister") {
+      const { error } = await admin.from("device_push_tokens").delete()
+        .eq("user_id", userData.user.id).eq("token", token);
+      if (error) throw error;
+    } else {
+      const { error } = await admin.from("device_push_tokens").upsert({
+        user_id: userData.user.id, token, platform: "android", active: true,
+        last_seen_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      }, { onConflict: "token" });
+      if (error) throw error;
+    }
     return Response.json({ ok: true }, { headers: cors });
   } catch (error) {
     console.error("device registration failed", error);
