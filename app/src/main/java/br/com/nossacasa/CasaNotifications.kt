@@ -28,7 +28,38 @@ internal object CasaNotificationManager {
                 description = "Lembretes diários para acompanhar a organização da residência."
             }
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+            val updates = NotificationChannel(
+                "nossa_casa_updates",
+                "Atualizações da casa",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Avisos de tarefas, agenda, finanças, mensagens e compras."
+            }
+            context.getSystemService(NotificationManager::class.java).createNotificationChannel(updates)
         }
+    }
+
+    fun showRemoteNotification(context: Context, title: String, body: String) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        val contentIntent = launchIntent?.let {
+            PendingIntent.getActivity(
+                context, (System.currentTimeMillis() % Int.MAX_VALUE).toInt(), it,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+        val notification = NotificationCompat.Builder(context, "nossa_casa_updates")
+            .setSmallIcon(R.drawable.ic_nossa_casa)
+            .setContentTitle(title.ifBlank { "Nossa Casa" })
+            .setContentText(body)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .apply { if (contentIntent != null) setContentIntent(contentIntent) }
+            .build()
+        manager.notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notification)
     }
 
     fun scheduleDailyReminder(context: Context) {
