@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "621341179718",
+    "project_id": "nossa-casa-4ea16",
+    "storage_bucket": "nossa-casa-4ea16.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:621341179718:android:8b8a351c894a925df7ef47",
+        "android_client_info": {
+          "package_name": "br.com.nossacasa"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCejg9P2QPYrFlYtsAhbS88D-HKQw2lnVk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
