@@ -46,7 +46,7 @@ internal object DevicePushRegistration {
                 header("Authorization", "Bearer ${session.accessToken}")
                 header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
                 contentType(ContentType.Application.Json)
-                setBody("{\\\"token\\\":\\\"$token\\\",\\\"action\\\":\\\"$action\\\"}")
+                setBody("{\"token\":\"$token\",\"action\":\"$action\"}")
             }
         }
     }
