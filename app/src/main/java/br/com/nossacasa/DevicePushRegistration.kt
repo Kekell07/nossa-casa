@@ -14,22 +14,39 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 internal object DevicePushRegistration {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun register(context: Context, token: String) {
-        scope.launch {
-            runCatching {
-                val session = SupabaseProvider.client.auth.currentSessionOrNull() ?: return@runCatching
-                HttpClient(Android).use { client ->
-                    client.post("${BuildConfig.SUPABASE_URL}/functions/v1/nossa-casa-register-device") {
-                        header("Authorization", "Bearer ${session.accessToken}")
-                        header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
-                        contentType(ContentType.Application.Json)
-                        setBody(mapOf("token" to token))
-                    }
+        scope.launch { runCatching { sendToken(context, token, "register") } }
+    }
+
+    suspend fun unregister(context: Context) {
+        runCatching {
+            val task = com.google.firebase.messaging.FirebaseMessaging.getInstance().token
+            val token = suspendCancellableCoroutine<String> { continuation ->
+                task.addOnSuccessListener { value ->
+                    if (continuation.isActive) continuation.resume(value)
+                }.addOnFailureListener { error ->
+                    if (continuation.isActive) continuation.resumeWithException(error)
                 }
+            }
+            sendToken(context, token, "unregister")
+        }
+    }
+
+    private suspend fun sendToken(context: Context, token: String, action: String) {
+        val session = SupabaseProvider.client.auth.currentSessionOrNull() ?: return
+        HttpClient(Android).use { client ->
+            client.post("${BuildConfig.SUPABASE_URL}/functions/v1/nossa-casa-register-device") {
+                header("Authorization", "Bearer ${session.accessToken}")
+                header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+                contentType(ContentType.Application.Json)
+                setBody("{\\\"token\\\":\\\"$token\\\",\\\"action\\\":\\\"$action\\\"}")
             }
         }
     }
