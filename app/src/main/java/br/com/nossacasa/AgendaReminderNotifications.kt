@@ -39,6 +39,13 @@ internal object AgendaReminderNotifications {
             putExtra(EXTRA_DATE, day.toString())
             putExtra(EXTRA_RECURRENCE, recurrence)
         }
+        val existing = PendingIntent.getBroadcast(
+            context,
+            id.hashCode(),
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (existing != null) return
         val pending = PendingIntent.getBroadcast(
             context,
             id.hashCode(),
@@ -95,6 +102,7 @@ class NossaCasaAgendaReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val title = intent.getStringExtra(AgendaReminderNotifications.titleExtra) ?: return
         val id = intent.getStringExtra(AgendaReminderNotifications.idExtra) ?: return
+        AgendaReminderNotifications.cancel(context, id)
         AgendaReminderNotifications.show(context, id, title)
         val recurrence = intent.getStringExtra(AgendaReminderNotifications.recurrenceExtra) ?: "none"
         val date = intent.getStringExtra(AgendaReminderNotifications.dateExtra) ?: return
