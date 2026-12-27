@@ -22,6 +22,8 @@ import kotlin.coroutines.resumeWithException
 internal object PushNotifications {
     const val CHANNEL_ID = "nossa_casa_updates"
 
+    fun isConfigured(context: Context): Boolean = FirebaseApp.getApps(context).isNotEmpty()
+
     fun hasPermission(context: Context): Boolean =
         Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
