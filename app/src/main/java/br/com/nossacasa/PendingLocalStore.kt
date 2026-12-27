@@ -16,9 +16,11 @@ internal data class PendingLocalEntry(
     val priority: String = "normal",
     val assignedTo: String? = null,
     val eventDate: String? = null,
+    val eventTime: String? = null,
     val recurrence: String = "none",
     val customRecurrence: String? = null,
-    val isReminder: Boolean = false
+    val isReminder: Boolean = false,
+    val reminderMinutesBefore: Int? = null
 )
 
 internal object PendingLocalStore {
@@ -36,7 +38,7 @@ internal object PendingLocalStore {
                 val id = item.optString("id")
                 val title = item.optString("title")
                 if (type in setOf("task", "shopping", "event", "expense", "habit", "budget") && id.isNotBlank() && title.isNotBlank())
-                    PendingLocalEntry(type, id, title, item.optLong("amountMinor"), item.optString("category"), item.optString("frequency", "daily"), item.optString("ownerId"), item.optString("dueDate").takeIf { it.isNotBlank() }, item.optString("priority", "normal"), item.optString("assignedTo").takeIf { it.isNotBlank() }, item.optString("eventDate").takeIf { it.isNotBlank() }, item.optString("recurrence", "none"), item.optString("customRecurrence").takeIf { it.isNotBlank() }, item.optBoolean("isReminder", false)) .takeIf { it.ownerId == ownerId } else null
+                    PendingLocalEntry(type, id, title, item.optLong("amountMinor"), item.optString("category"), item.optString("frequency", "daily"), item.optString("ownerId"), item.optString("dueDate").takeIf { it.isNotBlank() }, item.optString("priority", "normal"), item.optString("assignedTo").takeIf { it.isNotBlank() }, item.optString("eventDate").takeIf { it.isNotBlank() }, item.optString("eventTime").takeIf { it.isNotBlank() }, item.optString("recurrence", "none"), item.optString("customRecurrence").takeIf { it.isNotBlank() }, item.optBoolean("isReminder", false), item.optInt("reminderMinutesBefore", -1).takeIf { it >= 0 }) .takeIf { it.ownerId == ownerId } else null
             }
         }.getOrDefault(emptyList())
     }
@@ -56,7 +58,7 @@ internal object PendingLocalStore {
         val owned = entry.copy(ownerId = ownerId)
         out.put(JSONObject().put("type", owned.type).put("id", owned.id).put("title", owned.title)
             .put("amountMinor", owned.amountMinor).put("category", owned.category)
-            .put("frequency", owned.frequency).put("ownerId", owned.ownerId).put("dueDate", owned.dueDate).put("priority", owned.priority) .put("assignedTo", owned.assignedTo).put("eventDate", owned.eventDate).put("recurrence", owned.recurrence).put("customRecurrence", owned.customRecurrence).put("isReminder", owned.isReminder))
+            .put("frequency", owned.frequency).put("ownerId", owned.ownerId).put("dueDate", owned.dueDate).put("priority", owned.priority) .put("assignedTo", owned.assignedTo).put("eventDate", owned.eventDate).put("eventTime", owned.eventTime).put("recurrence", owned.recurrence).put("customRecurrence", owned.customRecurrence).put("isReminder", owned.isReminder).put("reminderMinutesBefore", owned.reminderMinutesBefore))
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, out.toString()).apply()
     }
 
@@ -76,7 +78,7 @@ internal object PendingLocalStore {
         val array = JSONArray()
         entries.forEach { entry ->
             array.put(JSONObject().put("type", entry.type).put("id", entry.id).put("title", entry.title)
-                .put("amountMinor", entry.amountMinor).put("category", entry.category).put("frequency", entry.frequency).put("ownerId", entry.ownerId).put("dueDate", entry.dueDate).put("priority", entry.priority) .put("assignedTo", entry.assignedTo).put("eventDate", entry.eventDate).put("recurrence", entry.recurrence).put("customRecurrence", entry.customRecurrence).put("isReminder", entry.isReminder))
+                .put("amountMinor", entry.amountMinor).put("category", entry.category).put("frequency", entry.frequency).put("ownerId", entry.ownerId).put("dueDate", entry.dueDate).put("priority", entry.priority) .put("assignedTo", entry.assignedTo).put("eventDate", entry.eventDate).put("eventTime", entry.eventTime).put("recurrence", entry.recurrence).put("customRecurrence", entry.customRecurrence).put("isReminder", entry.isReminder).put("reminderMinutesBefore", entry.reminderMinutesBefore))
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, array.toString()).apply()
     }
