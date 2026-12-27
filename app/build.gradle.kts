@@ -5,6 +5,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+// Firebase is enabled when the Firebase Console config is supplied in app/google-services.json.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 val supabaseUrl = providers.gradleProperty("SUPABASE_URL").orElse(providers.environmentVariable("SUPABASE_URL")).orElse("").get().ifBlank { "https://fdzxdkhzcyeigqqunnji.supabase.co" }
 val supabasePublishableKey = providers.gradleProperty("SUPABASE_PUBLISHABLE_KEY").orElse(providers.environmentVariable("SUPABASE_PUBLISHABLE_KEY")).orElse("").get().ifBlank { "sb_publishable_VCK1bl2xmpV67f1SG-TlSA_gpUXYk1T" }
 
@@ -58,6 +63,8 @@ dependencies {
     implementation("io.ktor:ktor-client-android:3.1.3")
     // Google Play Billing: compras únicas (produtos não consumíveis).
     implementation("com.android.billingclient:billing-ktx:9.2.1")
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-messaging")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
