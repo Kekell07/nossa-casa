@@ -435,7 +435,10 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
             shopping.clear()
             remoteShopping.forEach { shopping.add(CloudEntry(it.id, it.title, it.isInCart)) }
             events.clear()
-            remoteEvents.forEach { events.add(CloudEntry(it.id, it.title, eventDate = it.eventDate, recurrence = it.recurrence, customRecurrence = it.customRecurrence, isReminder = it.isReminder)) }
+            remoteEvents.forEach { event ->
+                events.add(CloudEntry(event.id, event.title, eventDate = event.eventDate, recurrence = event.recurrence, customRecurrence = event.customRecurrence, isReminder = event.isReminder))
+                if (event.isReminder && event.eventDate != null) AgendaReminderNotifications.schedule(context, event.id, event.title, event.eventDate, event.recurrence)
+            }
             expenses.clear()
             expenses.addAll(remoteExpenses)
             budgets.clear()
