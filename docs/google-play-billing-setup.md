@@ -1,49 +1,83 @@
-# Configuração de compras pela Google Play
+# Assinaturas da Google Play
 
-O aplicativo usa compras únicas (INAPP). A confirmação da compra é feita no servidor, consultando a Google Play Developer API. A chave privada da conta de serviço nunca deve ficar no APK nem no GitHub.
+O Nossa Casa usa assinaturas recorrentes para Casal, Família e integrantes adicionais. A validação acontece no servidor, consultando a Google Play Developer API. A chave privada da conta de serviço nunca deve ficar no APK nem no GitHub.
 
-## Produtos na Play Console
+## Produtos e planos básicos
 
-Crie os quatro produtos no app, usando estes IDs exatamente:
+Crie os produtos de assinatura no app `br.com.nossacasa` com estes IDs exatos:
 
-| Produto | ID | Tipo no sistema | Preço inicial |
+| Produto | ID do produto | Plano básico | Preço |
 |---|---|---|---:|
-| Casal | `nossa_casa_casal_lifetime` | Não consumível | R$ 19,90 |
-| Família | `nossa_casa_familia_lifetime` | Não consumível | R$ 34,90 |
-| Integrante adicional | `nossa_casa_seat_addon_lifetime` | Consumível | R$ 4,90 |
-| Histórico financeiro (plano Gratuito) | `nossa_casa_finance_insights` | Não consumível | R$ 9,90 |
+| Casal | `nossacasa_casal` | `mensal` | R$ 12,90/mês |
+| Casal | `nossacasa_casal` | `anual` | R$ 129,00/ano |
+| Família | `nossacasa_familia` | `mensal` | R$ 19,90/mês |
+| Família | `nossacasa_familia` | `anual` | R$ 199,00/ano |
+| Integrante adicional | `nossacasa_integrante_adicional` | `mensal` | R$ 5,90/mês |
 
-O adicional é consumível na Google Play para permitir novas compras do mesmo produto. O histórico financeiro é uma compra única não consumível, exclusiva do plano Gratuito. Casal e Família já incluem gráficos e histórico coletivo automaticamente. O direito de acesso gerado por cada compra fica registrado permanentemente no banco de dados.
+Os planos anuais concedem 12 meses de acesso pelo valor de 10 mensalidades. Não crie plano anual Individual.
 
-## Conta de serviço para validar compras
+O plano Individual é gratuito para uma pessoa e não precisa de produto na Google Play.
+
+O complemento de histórico financeiro continua como compra única não consumível, ID `nossa_casa_finance_insights`, por R$ 9,90. Os antigos produtos vitalícios Casal/Família e o antigo adicional único ficam inativos para novas vendas; transações já verificadas e direitos existentes devem ser preservados.
+
+## Ativar os produtos no banco
+
+As linhas de catálogo já existem em `public.store_products`, com os valores oficiais atualizados. Elas permanecem com `active = false` até que os produtos e planos básicos sejam criados e publicados na Play Console.
+
+Depois de confirmar os cinco planos básicos acima, ative somente estas linhas:
+
+- `nc_casal_monthly`
+- `nc_casal_yearly`
+- `nc_familia_monthly`
+- `nc_familia_yearly`
+- `nc_extra_member_monthly`
+
+Não ative os antigos produtos vitalícios.
+
+## Conta de serviço para validação
 
 1. No Google Cloud, crie uma conta de serviço.
-2. Ative a **Google Play Android Developer API** no projeto.
-3. Gere uma chave JSON para a conta de serviço e guarde o arquivo em local seguro.
-4. Na Play Console, abra **Usuários e permissões** e convide o e-mail da conta de serviço.
-5. Conceda as permissões necessárias para compras: **Ver dados financeiros, pedidos e respostas de cancelamento** e **Gerenciar pedidos e assinaturas**.
-6. Restrinja o acesso ao aplicativo Nossa Casa sempre que a Play Console permitir.
+2. Ative a Google Play Android Developer API.
+3. Gere uma chave JSON e guarde-a em local seguro.
+4. Na Play Console, convide o e-mail da conta de serviço em Usuários e permissões.
+5. Conceda acesso de leitura aos dados de pedidos/assinaturas e permissão para reconhecer compras.
+6. Restrinja o acesso ao aplicativo Nossa Casa sempre que possível.
 
-A documentação oficial descreve a criação da conta e as permissões em:
-https://developers.google.com/android-publisher/getting_started
+Documentação oficial: https://developers.google.com/android-publisher/getting_started
 
 ## Segredos no Supabase
 
-No projeto Supabase, abra **Project Settings → Edge Functions → Secrets** e adicione:
+Em Project Settings → Edge Functions → Secrets, configure:
 
-- `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`: conteúdo completo do arquivo JSON da conta de serviço, em uma única variável secreta.
+- `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`: conteúdo completo do JSON da conta de serviço.
 - `GOOGLE_PLAY_PACKAGE_NAME`: `br.com.nossacasa`.
 
-Não coloque o conteúdo JSON no repositório, no aplicativo ou em mensagens. Os segredos de acesso ao Supabase são fornecidos pelo ambiente das Edge Functions.
+Não coloque o JSON no repositório, no aplicativo ou em mensagens.
 
-## Validação
+## Notificações em tempo real de assinaturas (RTDN)
+
+A função `nossa-casa-google-play-rtdn` já está implantada. Para que renovações, cancelamentos, períodos de carência e expirações atualizem o acesso automaticamente:
+
+1. Crie um tópico Pub/Sub no Google Cloud.
+2. Configure o tópico nas notificações em tempo real da Play Console.
+3. Crie uma assinatura push para `https://fdzxdkhzcyeigqqunnji.supabase.co/functions/v1/nossa-casa-google-play-rtdn`.
+4. Configure autenticação OIDC da assinatura push com uma conta de serviço.
+5. No Supabase, configure `GOOGLE_PUBSUB_AUDIENCE` com a audiência exata do endpoint e `GOOGLE_PUBSUB_SERVICE_ACCOUNT_EMAIL` com o e-mail da conta de serviço OIDC.
+6. Dê à conta de serviço permissão para publicar no tópico e à assinatura push permissão para invocar o endpoint.
+
+## Fluxo de validação
 
 A função `nossa-casa-verify-google-play`:
 
-1. Exige uma sessão autenticada do Nossa Casa.
-2. Consulta o produto e o token diretamente na Google Play Developer API.
-3. Exige estado de compra concluída e vincula a compra ao ID da conta Nossa Casa por identificador ofuscado.
-4. Registra o token uma única vez e concede o plano ou a vaga adicional no Supabase.
-5. Confirma a compra não consumível ou consome o adicional somente depois de liberar o direito no banco.
+1. Exige uma sessão autenticada e confirma que o usuário é administrador da residência.
+2. Consulta o token diretamente na Google Play Developer API.
+3. Confere o produto e o plano básico (mensal/anual).
+4. Confere o identificador ofuscado da conta.
+5. Registra a transação e libera o direito de acesso no Supabase.
+6. Reconhece a compra somente após a concessão do acesso.
 
-A conta de serviço e os produtos da Play Console ainda precisam ser configurados antes de uma compra real ou de teste ser validada.
+A função também mantém suporte às compras únicas antigas já registradas, evitando perder direitos vitalícios existentes.
+
+## Estado antes da publicação
+
+O código do aplicativo e as funções do Supabase estão preparados. As compras reais só devem ser liberadas depois de criar/publicar os produtos na Play Console, configurar a conta de serviço e ativar as linhas correspondentes em `store_products`.
