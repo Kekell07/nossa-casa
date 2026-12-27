@@ -74,6 +74,8 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
     var editingBudgetId by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var pendingDeleteInstallmentExpense by remember { mutableStateOf<ExpenseDto?>(null) }
+    var deletingInstallmentPurchase by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     val total = expenses.sumOf { it.amountMinor }
@@ -361,7 +363,43 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
             }
             if (!premiumFinance) Text("O plano Gratuito continua completo para uma pessoa. Os quatro modelos adicionais são liberados ao ampliar a residência para Casal ou Família.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            Text("Defina quanto cada integrante pagará em cada despesa. Os valores ficam salvos para toda a residência.", style = MaterialTheme.typography.bodyMedium)
+            val splitExpensesTotal = expenses.sumOf { it.amountMinor }
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("DIVISÃO DA CASA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
+                            Text(formatMoney(splitExpensesTotal), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text("Total das despesas cadastradas", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
+                        androidx.compose.material3.Surface(
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.People, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                    androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.18f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        financeProfiles.forEach { profile ->
+                            val memberName = financeNames[profile.userId] ?: "Morador"
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(memberName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1)
+                                Text(formatMoney(profile.distributableIncomeMinor), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                Text("Disponível", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            }
+                        }
+                    }
+                }
+            }
+            Text("Toque em uma despesa para configurar ou conferir quanto cada morador contribui.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!premiumFinance && financeModel != "assigned_bills") {
                 Text("A divisão compartilhada exige o plano Casal ou Família.")
             } else if (financeModel == "joint_pool") {
@@ -805,6 +843,22 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                         Text("Total: " + formatMoney(expense.amountMinor) + " • " + totalCount + "x")
                         Text("Pagas: $paidCount/$totalCount ($progressPercent%)")
                         Text("Em aberto: " + formatMoney(remainingAmount), fontWeight = FontWeight.Medium)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Progresso da compra", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("$progressPercent%", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            FilledTonalIconButton(
+                                enabled = !busy && !deletingInstallmentPurchase,
+                                onClick = { pendingDeleteInstallmentExpense = expense },
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(Icons.Default.Delete, contentDescription = "Excluir compra parcelada", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { progressPercent / 100f },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }
@@ -1006,6 +1060,44 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                     }) { Text(if (paymentBusy) "Salvando…" else "Confirmar pagamento") }
                 },
                 dismissButton = { TextButton(enabled = !paymentBusy, onClick = { paymentExpense = null }) { Text("Cancelar") } }
+            )
+        }
+        if (pendingDeleteInstallmentExpense != null) {
+            val target = pendingDeleteInstallmentExpense!!
+            val targetRows = expenseInstallments.filter { it.expenseId == target.id }
+            val paidRows = targetRows.count { it.paidAt != null }
+            NossaCasaAlertDialog(
+                onDismissRequest = { if (!deletingInstallmentPurchase) pendingDeleteInstallmentExpense = null },
+                title = { Text("Excluir compra parcelada?") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(target.title, fontWeight = FontWeight.SemiBold)
+                        Text("Esta ação removerá a compra, as ${targetRows.size} parcelas e os registros de divisão e pagamento vinculados.")
+                        Text("$paidRows parcela(s) já marcada(s) como paga(s) também serão removidas.", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                        Text("Essa exclusão não pode ser desfeita.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = !deletingInstallmentPurchase, onClick = {
+                        deletingInstallmentPurchase = true
+                        scope.launch {
+                            try {
+                                repository.deleteExpense(target.id)
+                                expenses.removeAll { it.id == target.id }
+                                expenseInstallments.removeAll { it.expenseId == target.id }
+                                financePayments = financePayments.filterNot { it.expenseId == target.id }
+                                pendingDeleteInstallmentExpense = null
+                                message = "Compra parcelada e parcelas removidas."
+                            } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
+                                message = "Não foi possível excluir a compra parcelada. Nenhum item foi removido da tela."
+                            } finally { deletingInstallmentPurchase = false }
+                        }
+                    }) { Text(if (deletingInstallmentPurchase) "Excluindo…" else "Sim, excluir compra", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(enabled = !deletingInstallmentPurchase, onClick = { pendingDeleteInstallmentExpense = null }) { Text("Cancelar") }
+                },
+                icon = { Icon(Icons.Default.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.error) }
             )
         }
         if (incomeDialogOpen) {
