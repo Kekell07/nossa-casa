@@ -260,7 +260,7 @@ class MainActivity : FragmentActivity() {
 
 private enum class Tab(val label: String) { HOME("Início"), TASKS("Tarefas"), SHOP("Compras"), AGENDA("Agenda"), FINANCE("Finanças"), HABITS("Rotina"), CHAT("Chat"), USER("Usuário"), SETTINGS("Config.") }
 internal data class HouseTask(val id: Int, val title: String, val done: Boolean = false, val remoteId: String? = null, val dueDate: String? = null, val priority: String = "normal", val assignedTo: String? = null, val completedBy: String? = null, val completedAt: String? = null)
-internal data class CloudEntry(val id: String, val title: String, val isInCart: Boolean = false)
+internal data class CloudEntry(val id: String, val title: String, val isInCart: Boolean = false, val eventAt: String? = null)
 
 internal fun stablePendingRemoteId(ownerId: String, localId: String): String =
     java.util.UUID.nameUUIDFromBytes((ownerId + ":" + localId).toByteArray(Charsets.UTF_8)).toString()
@@ -388,6 +388,49 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
     val habits = remember { mutableStateListOf<HabitDto>() }
     val completedHabits = remember { mutableStateListOf<String>() }
     var loading by remember { mutableStateOf(true) }
+
+    // Verifica lembretes de prazos enquanto o app está aberto. Cada aviso é emitido uma vez por dia.
+    LaunchedEffect(pendingOwnerId) {
+        if (pendingOwnerId.isBlank()) return@LaunchedEffect
+        while (true) {
+            if (!loading) {
+                val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                val calendar = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_YEAR, 1) }
+                val tomorrow = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(calendar.time)
+
+                fun notifyOnce(category: String, key: String, title: String, body: String) {
+                    if (!notificationPrefs.getBoolean(category, true)) return
+                    val storageKey = "sent_${category}_${key}_${today}"
+                    if (!notificationPrefs.getBoolean(storageKey, false)) {
+                        CasaNotifications.show(context, storageKey.hashCode(), title, body)
+                        notificationPrefs.edit().putBoolean(storageKey, true).apply()
+                    }
+                }
+
+                tasks.filter { !it.done && !it.dueDate.isNullOrBlank() && it.dueDate!! <= tomorrow }.forEach { task ->
+                    val due = task.dueDate.orEmpty()
+                    val status = when { due < today -> "Tarefa atrasada"; due == today -> "Tarefa vence hoje"; else -> "Tarefa vence amanhã" }
+                    notifyOnce("tasks", task.remoteId ?: task.id.toString(), status, task.title)
+                }
+                expenses.filter { !it.isPaid && !it.firstDueDate.isNullOrBlank() && it.firstDueDate!! <= tomorrow }.forEach { expense ->
+                    val due = expense.firstDueDate.orEmpty()
+                    val status = if (due < today) "Conta atrasada" else if (due == today) "Conta vence hoje" else "Conta vence amanhã"
+                    notifyOnce("finance", expense.id, status, expense.title)
+                }
+                events.filter { !it.eventAt.isNullOrBlank() }.forEach { event ->
+                    val eventDate = event.eventAt.orEmpty().take(10)
+                    if (eventDate <= tomorrow) {
+                        val status = if (eventDate < today) "Compromisso pendente" else if (eventDate == today) "Compromisso de hoje" else "Compromisso amanhã"
+                        notifyOnce("agenda", event.id, status, event.title)
+                    }
+                }
+                habits.filter { it.active && it.frequency == "daily" && it.id !in completedHabits }.forEach { habit ->
+                    notifyOnce("habits", habit.id, "Rotina pendente", habit.title)
+                }
+            }
+            delay(60_000)
+        }
+    }
     var syncError by remember { mutableStateOf<String?>(null) }
     val homePrefs = remember { context.getSharedPreferences("nossa_casa_names", Context.MODE_PRIVATE) }
     var homeDisplayName by remember { mutableStateOf(homePrefs.getString("name_$pendingOwnerId", "") ?: "") }
@@ -456,7 +499,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
             shopping.clear()
             remoteShopping.forEach { shopping.add(CloudEntry(it.id, it.title, it.isInCart)) }
             events.clear()
-            remoteEvents.forEach { events.add(CloudEntry(it.id, it.title)) }
+            remoteEvents.forEach { events.add(CloudEntry(it.id, it.title, eventAt = it.eventAt)) }
             expenses.clear()
             expenses.addAll(remoteExpenses)
             budgets.clear()
