@@ -901,7 +901,7 @@ internal class HouseholdRepository {
         }.decodeList()
     }
 
-    suspend fun addEvent(id: String, title: String, eventDate: String, recurrence: String, customRecurrence: String?, isReminder: Boolean): HouseholdEventDto {
+    suspend fun addEvent(id: String, title: String, eventDate: String? = null, recurrence: String = "none", customRecurrence: String? = null, isReminder: Boolean = false): HouseholdEventDto {
         val (householdId, userId) = householdContext()
         return client.postgrest["household_events"].upsert(EventInsertDto(id = id, householdId = householdId, title = title, eventDate = eventDate, recurrence = recurrence, customRecurrence = customRecurrence, isReminder = isReminder, createdBy = userId)) {
             onConflict = "id"
