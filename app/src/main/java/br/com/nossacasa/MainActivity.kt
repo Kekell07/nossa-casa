@@ -2156,7 +2156,8 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                         Icon(if (event.isReminder) Icons.Default.NotificationsActive else Icons.Default.CalendarMonth, null, tint = MaterialTheme.colorScheme.primary)
                         Column(Modifier.weight(1f).padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(event.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                            val dateText = runCatching { java.time.LocalDate.parse(event.eventDate).format(formatter) }.getOrDefault("Sem data")
+                            val displayDate = if (event.recurrence != "none") nextDate(event) else runCatching { java.time.LocalDate.parse(event.eventDate) }.getOrNull()
+                            val dateText = displayDate?.format(formatter) ?: "Sem data"
                             val repeatText = if (event.recurrence == "custom") event.customRecurrence ?: "Personalizada" else labels[event.recurrence] ?: "Não se repete"
                             Text(dateText + " • " + repeatText + if (event.isReminder) " • Lembrete" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
