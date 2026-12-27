@@ -23,6 +23,7 @@ internal object AgendaReminderNotifications {
     private const val EXTRA_RECURRENCE = "agenda_reminder_recurrence"
     private const val EXTRA_TIME = "agenda_reminder_time"
     private const val EXTRA_OFFSET = "agenda_reminder_offset"
+    private const val SCHEDULE_PREFS = "nossa_casa_agenda_alarm_signatures"
 
     fun schedule(context: Context, id: String, title: String, date: String, time: String, recurrence: String = "none", minutesBefore: Int = 60) {
         var day = runCatching { LocalDate.parse(date) }.getOrNull() ?: return
@@ -53,13 +54,19 @@ internal object AgendaReminderNotifications {
             putExtra(EXTRA_TIME, eventTime.toString())
             putExtra(EXTRA_OFFSET, minutesBefore)
         }
+        val signature = "$title|$day|$eventTime|$recurrence|$minutesBefore"
+        val prefs = context.getSharedPreferences(SCHEDULE_PREFS, Context.MODE_PRIVATE)
         val existing = PendingIntent.getBroadcast(
             context,
             id.hashCode(),
             intent,
             PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
         )
-        if (existing != null) return
+        if (existing != null && prefs.getString(id, null) == signature) return
+        if (existing != null) {
+            (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(existing)
+            existing.cancel()
+        }
         val pending = PendingIntent.getBroadcast(
             context,
             id.hashCode(),
@@ -68,6 +75,7 @@ internal object AgendaReminderNotifications {
         )
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending)
+        prefs.edit().putString(id, signature).apply()
     }
 
     fun cancel(context: Context, id: String) {
@@ -80,6 +88,7 @@ internal object AgendaReminderNotifications {
         ) ?: return
         (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pending)
         pending.cancel()
+        context.getSharedPreferences(SCHEDULE_PREFS, Context.MODE_PRIVATE).edit().remove(id).apply()
     }
 
     internal fun show(context: Context, id: String, title: String, date: String, time: String) {
@@ -94,11 +103,14 @@ internal object AgendaReminderNotifications {
             openApp,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val formattedDate = runCatching {
+            LocalDate.parse(date).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+        }.getOrDefault(date)
         val notification = NotificationCompat.Builder(context, PushNotifications.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_nossa_casa)
             .setContentTitle("Lembrete • Nossa Casa")
-            .setContentText("$title • $date às $time")
-            .setStyle(NotificationCompat.BigTextStyle().bigText("$title\\n$date às $time"))
+            .setContentText("$title • $formattedDate às $time")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$title\\n$formattedDate às $time"))
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
