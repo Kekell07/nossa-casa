@@ -487,7 +487,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                 when (pending.type) {
                     "task" -> if (tasks.none { it.remoteId == pending.id }) tasks.add(0, HouseTask(nextTaskId(tasks), pending.title, false, pending.id, pending.dueDate, pending.priority, pending.assignedTo))
                     "shopping" -> if (shopping.none { it.id == pending.id }) shopping.add(0, CloudEntry(pending.id, pending.title))
-                    "event" -> if (events.none { it.id == pending.id }) events.add(0, CloudEntry(pending.id, pending.title, eventDate = pending.eventDate, recurrence = pending.recurrence, customRecurrence = pending.customRecurrence, isReminder = pending.isReminder))
+                    "event" -> if (events.none { it.id == pending.id }) events.add(0, CloudEntry(pending.id, pending.title, eventDate = pending.eventDate, eventTime = pending.eventTime, recurrence = pending.recurrence, customRecurrence = pending.customRecurrence, isReminder = pending.isReminder, reminderMinutesBefore = pending.reminderMinutesBefore))
                     "expense" -> if (expenses.none { it.id == pending.id }) expenses.add(0, ExpenseDto(pending.id, "", pending.title, pending.amountMinor, pending.category, java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()), false))
                     "habit" -> if (habits.none { it.id == pending.id }) habits.add(0, HabitDto(pending.id, "", pending.title, pending.frequency, true))
                     "budget" -> if (budgets.none { it.id == pending.id }) budgets.add(0, BudgetDto(pending.id, "", pending.category, java.text.SimpleDateFormat("yyyy-MM-01", java.util.Locale.US).format(java.util.Date()), pending.amountMinor))
@@ -522,8 +522,8 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                 remoteShopping.forEach { shopping.add(CloudEntry(it.id, it.title, it.isInCart)) }
                 events.clear()
                 remoteEvents.forEach { event ->
-                    events.add(CloudEntry(event.id, event.title, eventDate = event.eventDate, recurrence = event.recurrence, customRecurrence = event.customRecurrence, isReminder = event.isReminder))
-                    if (event.isReminder && event.eventDate != null) AgendaReminderNotifications.schedule(context, event.id, event.title, event.eventDate, event.recurrence)
+                    events.add(CloudEntry(event.id, event.title, eventDate = event.eventDate, eventTime = event.eventTime, recurrence = event.recurrence, customRecurrence = event.customRecurrence, isReminder = event.isReminder, reminderMinutesBefore = event.reminderMinutesBefore))
+                    if (event.isReminder && event.eventDate != null && event.eventTime != null && event.reminderMinutesBefore != null) AgendaReminderNotifications.schedule(context, event.id, event.title, event.eventDate, event.eventTime, event.recurrence, event.reminderMinutesBefore)
                 }
                 expenses.clear()
                 expenses.addAll(remoteExpenses)
@@ -1060,7 +1060,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
             }
         }
         if (inviteDialogStep == 1) {
-            AlertDialog(
+            NossaCasaAlertDialog(
                 onDismissRequest = { if (!busy) inviteDialogStep = 0 },
                 title = { Text("Essa pessoa terá acesso à sua família?") },
                 text = { Text("Escolha se o e-mail será apenas um convite para conhecer o aplicativo ou se dará acesso à sua residência.") },
@@ -1083,7 +1083,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
             )
         }
         if (inviteDialogStep == 2) {
-            AlertDialog(
+            NossaCasaAlertDialog(
                 onDismissRequest = { if (!busy) inviteDialogStep = 1 },
                 title = { Text("Tem certeza?") },
                 text = { Text("Este convite permitirá que a pessoa solicite entrada na sua família usando o código de convite.") },
@@ -1111,7 +1111,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
         }
         if (message != null) Text(message!!, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
         if (showSeatPurchaseDialog) {
-            AlertDialog(
+            NossaCasaAlertDialog(
                 onDismissRequest = { showSeatPurchaseDialog = false },
                 title = { Text("Limite de integrantes atingido") },
                 text = {
@@ -1175,7 +1175,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                 "anual" -> "Cobrança recorrente anual pela Google Play. O plano dá acesso por 12 meses pelo preço de 10 mensalidades."
                 else -> "Compra única pela Google Play, sem renovação automática."
             }
-            AlertDialog(
+            NossaCasaAlertDialog(
                 onDismissRequest = { if (!paymentBusy) purchaseTarget = null },
                 shape = RoundedCornerShape(28.dp),
                 containerColor = MaterialTheme.colorScheme.surface,
@@ -1765,7 +1765,7 @@ private fun TaskBalanceDialog(
     val counts = recorded.groupingBy { it.completedBy!! }.eachCount().toList().sortedByDescending { it.second }
     val total = recorded.size
     val legacyCount = completedTasks.count { it.completedBy == null }
-    AlertDialog(
+    NossaCasaAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Equilíbrio das tarefas") },
         text = {
@@ -1815,7 +1815,7 @@ private fun TaskRow(task: HouseTask, memberNames: Map<String, String>, repositor
     var completionBusy by remember(task.remoteId) { mutableStateOf(false) }
 
     if (completionDialogOpen) {
-        AlertDialog(
+        NossaCasaAlertDialog(
             onDismissRequest = { if (!completionBusy) completionDialogOpen = false },
             title = { Text("Quem finalizou esta tarefa?") },
             text = {
@@ -2036,7 +2036,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
         }
     }
     if (clearAllDialogStep == 1) {
-        AlertDialog(
+        NossaCasaAlertDialog(
             onDismissRequest = { clearAllDialogStep = 0 },
             title = { Text("Apagar todos os itens?") },
             text = { Text("Isso removerá todos os itens da lista de compras e do carrinho desta residência.") },
@@ -2045,7 +2045,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
         )
     }
     if (clearAllDialogStep == 2) {
-        AlertDialog(
+        NossaCasaAlertDialog(
             onDismissRequest = { clearAllDialogStep = 0 },
             title = { Text("Confirmação final") },
             text = { Text("Tem certeza? Todos os itens serão apagados definitivamente para os integrantes da casa.") },
@@ -2285,7 +2285,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                                 val repeatText = if (event.recurrence == "custom") event.customRecurrence ?: "Personalizada" else labels[event.recurrence] ?: "Não se repete"
                                 Text("$dateText • ${event.eventTime ?: "Sem horário"}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(
-                                    repeatText + if (event.isReminder) " • Lembrete ${event.reminderMinutesBefore?.let { if (it == 0) "no horário" else "com antecedência" } ?: ""}" else "",
+                                    repeatText + if (event.isReminder) " • Lembrete ${event.reminderMinutesBefore?.let { when (it) { 0 -> "no horário"; 15 -> "15 min antes"; 30 -> "30 min antes"; 60 -> "1 h antes"; 120 -> "2 h antes"; 1440 -> "1 dia antes"; else -> "$it min antes" } } ?: ""}" else "",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
