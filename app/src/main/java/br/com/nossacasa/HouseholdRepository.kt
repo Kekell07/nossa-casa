@@ -213,6 +213,10 @@ internal data class HouseholdEventDto(
     @SerialName("household_id") val householdId: String,
     val title: String,
     @SerialName("event_at") val eventAt: String? = null,
+    @SerialName("event_date") val eventDate: String? = null,
+    val recurrence: String = "none",
+    @SerialName("custom_recurrence") val customRecurrence: String? = null,
+    @SerialName("is_reminder") val isReminder: Boolean = false,
     @SerialName("created_by") val createdBy: String
 )
 
@@ -221,6 +225,10 @@ internal data class EventInsertDto(
     val id: String,
     @SerialName("household_id") val householdId: String,
     val title: String,
+    @SerialName("event_date") val eventDate: String? = null,
+    val recurrence: String = "none",
+    @SerialName("custom_recurrence") val customRecurrence: String? = null,
+    @SerialName("is_reminder") val isReminder: Boolean = false,
     @SerialName("created_by") val createdBy: String
 )
 
@@ -893,9 +901,9 @@ internal class HouseholdRepository {
         }.decodeList()
     }
 
-    suspend fun addEvent(id: String, title: String): HouseholdEventDto {
+    suspend fun addEvent(id: String, title: String, eventDate: String, recurrence: String, customRecurrence: String?, isReminder: Boolean): HouseholdEventDto {
         val (householdId, userId) = householdContext()
-        return client.postgrest["household_events"].upsert(EventInsertDto(id = id, householdId = householdId, title = title, createdBy = userId)) {
+        return client.postgrest["household_events"].upsert(EventInsertDto(id = id, householdId = householdId, title = title, eventDate = eventDate, recurrence = recurrence, customRecurrence = customRecurrence, isReminder = isReminder, createdBy = userId)) {
             onConflict = "id"
             select()
         }.decodeSingle()
@@ -904,6 +912,13 @@ internal class HouseholdRepository {
     suspend fun deleteEvent(id: String) {
         client.postgrest["household_events"].delete {
             filter { eq("id", id) }
+        }
+    }
+
+    suspend fun deleteAllEvents() {
+        val (householdId, _) = householdContext()
+        client.postgrest["household_events"].delete {
+            filter { eq("household_id", householdId) }
         }
     }
 }
