@@ -258,7 +258,7 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-private enum class Tab(val label: String) { HOME("Início"), TASKS("Tarefas"), SHOP("Compras"), AGENDA("Agenda"), FINANCE("Finanças"), HABITS("Rotina"), CHAT("Chat"), USER("Usuário"), SETTINGS("Config.") }
+private enum class Tab(val label: String) { HOME("Início"), TASKS("Tarefas"), SHOP("Compras"), AGENDA("Agenda"), FINANCE("Finanças"), HABITS("Rotina"), CHAT("Chat"), USER("Usuário"), SETTINGS("Config."), NOTIFICATIONS("Notificações") }
 internal data class HouseTask(val id: Int, val title: String, val done: Boolean = false, val remoteId: String? = null, val dueDate: String? = null, val priority: String = "normal", val assignedTo: String? = null, val completedBy: String? = null, val completedAt: String? = null)
 internal data class CloudEntry(val id: String, val title: String, val isInCart: Boolean = false, val eventAt: String? = null)
 
@@ -581,10 +581,10 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    if (tab == Tab.SETTINGS || tab == Tab.USER || tab == Tab.CHAT) IconButton(onClick = { navigateTo(Tab.HOME) }) { Icon(Icons.Default.ArrowBack, contentDescription = "Voltar") }
+                    if (tab == Tab.SETTINGS || tab == Tab.USER || tab == Tab.CHAT || tab == Tab.NOTIFICATIONS) IconButton(onClick = { navigateTo(if (tab == Tab.NOTIFICATIONS) Tab.SETTINGS else Tab.HOME) }) { Icon(Icons.Default.ArrowBack, contentDescription = "Voltar") }
                 },
                 actions = {
-                    if (tab != Tab.SETTINGS && tab != Tab.USER && tab != Tab.CHAT) {
+                    if (tab != Tab.SETTINGS && tab != Tab.USER && tab != Tab.CHAT && tab != Tab.NOTIFICATIONS) {
                         IconButton(onClick = { navigateTo(Tab.USER) }) { Icon(Icons.Default.Person, contentDescription = "Usuário") }
                         IconButton(onClick = { navigateTo(Tab.CHAT) }) { Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Conversa da casa") }
                         IconButton(onClick = { navigateTo(Tab.SETTINGS) }) { Icon(Icons.Default.Settings, contentDescription = "Configurações") }
@@ -597,6 +597,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                     if (tab == Tab.SETTINGS) Text("Configurações", fontWeight = FontWeight.Bold)
                     else if (tab == Tab.USER) Text("Usuário", fontWeight = FontWeight.Bold)
                     else if (tab == Tab.CHAT) Text("Conversa da casa", fontWeight = FontWeight.Bold)
+                    else if (tab == Tab.NOTIFICATIONS) Text("Notificações", fontWeight = FontWeight.Bold)
                     else Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), modifier = Modifier.size(34.dp)) {
                             Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Home, contentDescription = "Nossa Casa", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp)) }
@@ -611,7 +612,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
             )
         },
         bottomBar = {
-            if (tab != Tab.SETTINGS && tab != Tab.USER && tab != Tab.CHAT) NavigationBar {
+            if (tab != Tab.SETTINGS && tab != Tab.USER && tab != Tab.CHAT && tab != Tab.NOTIFICATIONS) NavigationBar {
                 Tab.entries.filter { it != Tab.SETTINGS && it != Tab.USER && it != Tab.CHAT }.forEach { item ->
                     NavigationBarItem(
                         selected = tab == item,
@@ -646,7 +647,8 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                     Tab.FINANCE -> FinanceScreen(expenses, budgets, repository) { accountPurchaseTarget = "Histórico financeiro"; navigateTo(Tab.USER) }
                     Tab.HABITS -> HabitsScreen(habits, completedHabits, repository)
                     Tab.CHAT -> ChatScreen(repository)
-                    Tab.SETTINGS -> SettingsScreen(themeMode, onThemeChange, paletteMode, onPaletteChange, biometricUiEnabled, { enabled -> biometricUiEnabled = enabled; if (enabled) onEnableBiometric() else onDisableBiometric() }, shortcuts, { key, checked -> shortcuts = if (checked) shortcuts + key else shortcuts - key; shortcutPrefs.edit().putStringSet("shortcuts", shortcuts).apply() }, notificationSettings, { key, checked -> notificationSettings = notificationSettings + (key to checked); notificationPrefs.edit().putBoolean(key, checked).apply() }, homeDisplayName, if (householdPlan == "individual") "Como você quer ser chamado?" else "Como a família deseja ser chamada?", { value -> homeDisplayName = value; homePrefs.edit().putString("name_$pendingOwnerId", value).apply() }, onSignOut)
+                    Tab.SETTINGS -> SettingsScreen(themeMode, onThemeChange, paletteMode, onPaletteChange, biometricUiEnabled, { enabled -> biometricUiEnabled = enabled; if (enabled) onEnableBiometric() else onDisableBiometric() }, shortcuts, { key, checked -> shortcuts = if (checked) shortcuts + key else shortcuts - key; shortcutPrefs.edit().putStringSet("shortcuts", shortcuts).apply() }, homeDisplayName, if (householdPlan == "individual") "Como você quer ser chamado?" else "Como a família deseja ser chamada?", { value -> homeDisplayName = value; homePrefs.edit().putString("name_$pendingOwnerId", value).apply() }, onSignOut, { navigateTo(Tab.NOTIFICATIONS) })
+                    Tab.NOTIFICATIONS -> NotificationsScreen(notificationSettings, { key, checked -> notificationSettings = notificationSettings + (key to checked); notificationPrefs.edit().putBoolean(key, checked).apply() })
                     Tab.USER -> UserScreen(repository, onSignOut, accountPurchaseTarget) { accountPurchaseTarget = null }
                 }
             }
@@ -1263,55 +1265,23 @@ private fun SettingsScreen(
     onBiometricChange: (Boolean) -> Unit,
     shortcuts: Set<String>,
     onShortcutChange: (String, Boolean) -> Unit,
-    notificationSettings: Map<String, Boolean>,
-    onNotificationChange: (String, Boolean) -> Unit,
     displayName: String,
     displayNameLabel: String,
     onDisplayNameChange: (String) -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onOpenNotifications: () -> Unit
 ) {
-    val context = LocalContext.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Personalize sua experiência", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Notificações", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("Escolha quais avisos o Nossa Casa pode enviar.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+        Card(Modifier.fillMaxWidth().clickable(onClick = onOpenNotifications), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Notificações", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Chat, tarefas, agenda, finanças e outros avisos.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                val notificationItems = listOf(
-                    "tasks" to ("Tarefas" to "Prazos próximos e tarefas atrasadas"),
-                    "agenda" to ("Agenda" to "Lembretes de compromissos"),
-                    "finance" to ("Finanças" to "Contas próximas do vencimento e atrasadas"),
-                    "habits" to ("Hábitos" to "Lembretes da rotina da casa"),
-                    "home" to ("Atividades da casa" to "Atualizações importantes da residência"),
-                    "chat" to ("Chat" to "Novas mensagens dos moradores")
-                )
-                notificationItems.forEach { (key, item) ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(item.first, fontWeight = FontWeight.Medium)
-                            Text(item.second, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(checked = notificationSettings[key] ?: true, onCheckedChange = { onNotificationChange(key, it) })
-                    }
-                }
-                val permissionGranted = Build.VERSION.SDK_INT < 33 ||
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-                if (!permissionGranted) {
-                    Text("O Android ainda não autorizou o envio de notificações neste aparelho.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    OutlinedButton(onClick = {
-                        if (Build.VERSION.SDK_INT >= 33 && context is Activity) {
-                            ActivityCompat.requestPermissions(context, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 301)
-                        }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Ativar notificações no aparelho") }
-                } else {
-                    Text("Notificações autorizadas neste aparelho.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                }
+                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -1402,6 +1372,56 @@ private fun SettingsScreen(
                 }
                 Text("Encerre sua sessão neste aparelho.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = onSignOut) { Icon(Icons.Default.Logout, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Sair da conta") }
+            }
+        }
+    }
+
+}
+
+@Composable
+private fun NotificationsScreen(
+    notificationSettings: Map<String, Boolean>,
+    onNotificationChange: (String, Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    val notificationItems = listOf(
+        "chat" to ("Chat" to "Novas mensagens dos moradores"),
+        "tasks" to ("Tarefas" to "Prazos próximos e tarefas atrasadas"),
+        "agenda" to ("Agenda" to "Lembretes de compromissos"),
+        "finance" to ("Finanças" to "Contas próximas do vencimento e atrasadas"),
+        "habits" to ("Hábitos" to "Lembretes da rotina da casa"),
+        "home" to ("Atividades da casa" to "Atualizações importantes da residência")
+    )
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Escolha quais avisos o Nossa Casa pode enviar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                notificationItems.forEach { (key, item) ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(item.first, fontWeight = FontWeight.SemiBold)
+                            Text(item.second, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = notificationSettings[key] ?: true, onCheckedChange = { onNotificationChange(key, it) })
+                    }
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Permissão do aparelho", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                val permissionGranted = Build.VERSION.SDK_INT < 33 ||
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                if (!permissionGranted) {
+                    Text("O Android ainda não autorizou o envio de notificações neste aparelho.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    OutlinedButton(onClick = {
+                        if (Build.VERSION.SDK_INT >= 33 && context is Activity) {
+                            ActivityCompat.requestPermissions(context, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 301)
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Ativar notificações no aparelho") }
+                } else {
+                    Text("Notificações autorizadas neste aparelho.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
             }
         }
     }
