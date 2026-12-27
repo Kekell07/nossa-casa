@@ -2240,15 +2240,22 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                     }
                 }
                 Box(Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = if (recurrence == "weekly" && selectedWeekdays.isNotEmpty()) "Semanal • " + selectedWeekdays.sorted().joinToString(", ") { listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")[it - 1] } else labels[recurrence] ?: "Escolher recorrência",
-                        onValueChange = {},
-                        modifier = Modifier.fillMaxWidth().clickable { recurrenceExpanded = true },
-                        readOnly = true,
-                        label = { Text("Repetição") },
-                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) },
-                        shape = RoundedCornerShape(16.dp)
-                    )
+                    OutlinedButton(
+                        onClick = { recurrenceExpanded = true },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
+                            Text("Repetição", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                if (recurrence == "weekly" && selectedWeekdays.isNotEmpty()) "Semanal • " + selectedWeekdays.sorted().joinToString(", ") { listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")[it - 1] } else labels[recurrence] ?: "Escolher recorrência",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Icon(Icons.Default.ArrowDropDown, null)
+                    }
                     DropdownMenu(expanded = recurrenceExpanded, onDismissRequest = { recurrenceExpanded = false }) {
                         labels.forEach { (key, label) ->
                             DropdownMenuItem(text = { Text(label) }, onClick = {
@@ -2323,7 +2330,11 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                                 Text(event.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                 val displayDate = if (event.recurrence != "none") nextDate(event) else runCatching { java.time.LocalDate.parse(event.eventDate) }.getOrNull()
                                 val dateText = displayDate?.format(formatter) ?: "Sem data"
-                                val repeatText = if (event.recurrence == "custom") event.customRecurrence ?: "Personalizada" else labels[event.recurrence] ?: "Não se repete"
+                                val repeatText = when {
+                                    event.recurrence == "custom" -> event.customRecurrence ?: "Personalizada"
+                                    event.recurrence == "weekly" && event.customRecurrence?.startsWith("days:") == true -> "Semanal • " + event.customRecurrence.removePrefix("days:").split(",").mapNotNull { it.toIntOrNull() }.sorted().joinToString(", ") { listOf("Seg", "Ter", "Qua", "Qui", Sex, "Sáb", "Dom").getOrNull(it - 1) ?: "" }
+                                    else -> labels[event.recurrence] ?: "Não se repete"
+                                }
                                 val timeText = runCatching { java.time.LocalTime.parse(event.eventTime).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) }.getOrDefault(event.eventTime ?: "Sem horário")
                                 Text("$dateText • $timeText", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(
