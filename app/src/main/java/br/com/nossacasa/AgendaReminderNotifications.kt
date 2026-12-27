@@ -82,7 +82,7 @@ internal object AgendaReminderNotifications {
         pending.cancel()
     }
 
-    internal fun show(context: Context, id: String, title: String) {
+    internal fun show(context: Context, id: String, title: String, date: String, time: String) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -97,8 +97,8 @@ internal object AgendaReminderNotifications {
         val notification = NotificationCompat.Builder(context, PushNotifications.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_nossa_casa)
             .setContentTitle("Lembrete • Nossa Casa")
-            .setContentText(title)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(title))
+            .setContentText("$title • $date às $time")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$title\\n$date às $time"))
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -119,7 +119,7 @@ class NossaCasaAgendaReminderReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra(AgendaReminderNotifications.titleExtra) ?: return
         val id = intent.getStringExtra(AgendaReminderNotifications.idExtra) ?: return
         AgendaReminderNotifications.cancel(context, id)
-        AgendaReminderNotifications.show(context, id, title)
+        AgendaReminderNotifications.show(context, id, title, date, time)
         val recurrence = intent.getStringExtra(AgendaReminderNotifications.recurrenceExtra) ?: "none"
         val time = intent.getStringExtra(AgendaReminderNotifications.timeExtra) ?: return
         val offset = intent.getIntExtra(AgendaReminderNotifications.offsetExtra, 60)
