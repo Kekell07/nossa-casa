@@ -1,6 +1,12 @@
 package br.com.nossacasa
 
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.app.Activity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import android.widget.Toast
@@ -90,6 +96,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CasaNotifications.createChannel(this)
         WindowCompat.setDecorFitsSystemWindows(window, true)
         window.statusBarColor = android.graphics.Color.WHITE
         window.navigationBarColor = android.graphics.Color.WHITE
@@ -335,6 +342,7 @@ internal fun nextTaskId(tasks: List<HouseTask>): Int = (tasks.maxOfOrNull { it.i
 @Composable
 internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Unit, onDisableBiometric: () -> Unit, onSignOut: () -> Unit, pendingInviteToken: String?, onInviteAccepted: () -> Unit, themeMode: String, onThemeChange: (String) -> Unit, paletteMode: String, onPaletteChange: (String) -> Unit) {
     var tab by remember { mutableStateOf(Tab.HOME) }
+    val currentTab by rememberUpdatedState(tab)
     var accountPurchaseTarget by remember { mutableStateOf<String?>(null) }
     val tabHistory = remember { mutableStateListOf<Tab>() }
     fun navigateTo(destination: Tab) {
@@ -351,7 +359,27 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
     val pendingOwnerId = SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty()
     val shortcutPrefs = remember { context.getSharedPreferences("nossa_casa_ui", Context.MODE_PRIVATE) }
     var shortcuts by remember { mutableStateOf(shortcutPrefs.getStringSet("shortcuts", setOf("tasks", "shopping", "agenda"))?.toSet() ?: setOf("tasks", "shopping", "agenda")) }
+    val notificationPrefs = remember { context.getSharedPreferences("nossa_casa_notifications", Context.MODE_PRIVATE) }
+    val notificationKeys = listOf("tasks", "agenda", "finance", "habits", "home", "chat")
+    var notificationSettings by remember { mutableStateOf(notificationKeys.associateWith { notificationPrefs.getBoolean(it, true) }) }
     val repository = remember { HouseholdRepository() }
+    LaunchedEffect(pendingOwnerId) {
+        if (pendingOwnerId.isBlank()) return@LaunchedEffect
+        var knownIds: Set<String>? = null
+        while (true) {
+            val latest = runCatching { repository.loadChatMessages() }.getOrNull()
+            if (latest != null) {
+                val previous = knownIds
+                if (previous != null && currentTab != Tab.CHAT && notificationPrefs.getBoolean("chat", true)) {
+                    latest.filter { it.id !in previous && it.senderId != pendingOwnerId }.forEach { message ->
+                        CasaNotifications.show(context, message.id.hashCode(), "Nova mensagem • ${message.senderName}", message.body)
+                    }
+                }
+                knownIds = latest.map { it.id }.toSet()
+            }
+            delay(15_000)
+        }
+    }
     val tasks = remember { mutableStateListOf<HouseTask>() }
     val shopping = remember { mutableStateListOf<CloudEntry>() }
     val events = remember { mutableStateListOf<CloudEntry>() }
@@ -572,7 +600,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                     Tab.FINANCE -> FinanceScreen(expenses, budgets, repository) { accountPurchaseTarget = "Histórico financeiro"; navigateTo(Tab.USER) }
                     Tab.HABITS -> HabitsScreen(habits, completedHabits, repository)
                     Tab.CHAT -> ChatScreen(repository)
-                    Tab.SETTINGS -> SettingsScreen(themeMode, onThemeChange, paletteMode, onPaletteChange, biometricUiEnabled, { enabled -> biometricUiEnabled = enabled; if (enabled) onEnableBiometric() else onDisableBiometric() }, shortcuts, { key, checked -> shortcuts = if (checked) shortcuts + key else shortcuts - key; shortcutPrefs.edit().putStringSet("shortcuts", shortcuts).apply() }, homeDisplayName, if (householdPlan == "individual") "Como você quer ser chamado?" else "Como a família deseja ser chamada?", { value -> homeDisplayName = value; homePrefs.edit().putString("name_$pendingOwnerId", value).apply() }, onSignOut)
+                    Tab.SETTINGS -> SettingsScreen(themeMode, onThemeChange, paletteMode, onPaletteChange, biometricUiEnabled, { enabled -> biometricUiEnabled = enabled; if (enabled) onEnableBiometric() else onDisableBiometric() }, shortcuts, { key, checked -> shortcuts = if (checked) shortcuts + key else shortcuts - key; shortcutPrefs.edit().putStringSet("shortcuts", shortcuts).apply() }, notificationSettings, { key, checked -> notificationSettings = notificationSettings + (key to checked); notificationPrefs.edit().putBoolean(key, checked).apply() }, homeDisplayName, if (householdPlan == "individual") "Como você quer ser chamado?" else "Como a família deseja ser chamada?", { value -> homeDisplayName = value; homePrefs.edit().putString("name_$pendingOwnerId", value).apply() }, onSignOut)
                     Tab.USER -> UserScreen(repository, onSignOut, accountPurchaseTarget) { accountPurchaseTarget = null }
                 }
             }
@@ -1189,6 +1217,8 @@ private fun SettingsScreen(
     onBiometricChange: (Boolean) -> Unit,
     shortcuts: Set<String>,
     onShortcutChange: (String, Boolean) -> Unit,
+    notificationSettings: Map<String, Boolean>,
+    onNotificationChange: (String, Boolean) -> Unit,
     displayName: String,
     displayNameLabel: String,
     onDisplayNameChange: (String) -> Unit,
@@ -1196,6 +1226,47 @@ private fun SettingsScreen(
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Personalize sua experiência", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Notificações", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Escolha quais avisos o Nossa Casa pode enviar.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                val notificationItems = listOf(
+                    "tasks" to ("Tarefas" to "Prazos próximos e tarefas atrasadas"),
+                    "agenda" to ("Agenda" to "Lembretes de compromissos"),
+                    "finance" to ("Finanças" to "Contas próximas do vencimento e atrasadas"),
+                    "habits" to ("Hábitos" to "Lembretes da rotina da casa"),
+                    "home" to ("Atividades da casa" to "Atualizações importantes da residência"),
+                    "chat" to ("Chat" to "Novas mensagens dos moradores")
+                )
+                notificationItems.forEach { (key, item) ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(item.first, fontWeight = FontWeight.Medium)
+                            Text(item.second, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = notificationSettings[key] ?: true, onCheckedChange = { onNotificationChange(key, it) })
+                    }
+                }
+                val permissionGranted = Build.VERSION.SDK_INT < 33 ||
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                if (!permissionGranted) {
+                    Text("O Android ainda não autorizou o envio de notificações neste aparelho.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    OutlinedButton(onClick = {
+                        if (Build.VERSION.SDK_INT >= 33 && context is Activity) {
+                            ActivityCompat.requestPermissions(context, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 301)
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Ativar notificações no aparelho") }
+                } else {
+                    Text("Notificações autorizadas neste aparelho.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Nome de boas-vindas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
