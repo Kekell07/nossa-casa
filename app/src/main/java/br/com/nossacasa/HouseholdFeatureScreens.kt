@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.Button
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -970,7 +969,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
             val targetExpense = paymentExpense!!
             val alreadyPaid = financePayments.filter { it.expenseId == targetExpense.id }.sumOf { it.amountMinor }
             val remaining = (targetExpense.amountMinor - alreadyPaid).coerceAtLeast(0L)
-            AlertDialog(
+            NossaCasaAlertDialog(
                 onDismissRequest = { if (!paymentBusy) paymentExpense = null },
                 title = { Text("Registrar pagamento") },
                 text = {
