@@ -1126,6 +1126,7 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
     var busy by remember { mutableStateOf(false) }
     var editingHabitId by remember { mutableStateOf<String?>(null) }
     var weekCompletions by remember { mutableStateOf<List<HabitCompletionDto>>(emptyList()) }
+    var clearAllHabitsStep by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) { try { weekCompletions = repository.loadHabitCompletionsLast7Days() } catch (_: Throwable) { weekCompletions = emptyList() } }
@@ -1195,7 +1196,19 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
                 }
             }
         }
-        Text("Hábitos ativos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Hábitos ativos", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (habits.isNotEmpty()) {
+                FilledTonalIconButton(
+                    enabled = !busy,
+                    onClick = { clearAllHabitsStep = 1 },
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(Icons.Default.DeleteSweep, contentDescription = "Apagar toda a lista de rotinas")
+                }
+            }
+        }
         if (habits.isEmpty()) Text("Nenhum hábito cadastrado.")
         habits.forEach { habit ->
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
@@ -1242,4 +1255,42 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
             }
         }
     }
+    if (clearAllHabitsStep == 1) NossaCasaAlertDialog(
+        onDismissRequest = { clearAllHabitsStep = 0 },
+        title = { Text("Apagar todas as rotinas?") },
+        text = { Text("Todas as rotinas desta residência serão removidas.") },
+        confirmButton = { TextButton(onClick = { clearAllHabitsStep = 2 }) { Text("Continuar") } },
+        dismissButton = { TextButton(onClick = { clearAllHabitsStep = 0 }) { Text("Cancelar") } },
+        icon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) }
+    )
+    if (clearAllHabitsStep == 2) NossaCasaAlertDialog(
+        onDismissRequest = { clearAllHabitsStep = 0 },
+        title = { Text("Confirmação final") },
+        text = { Text("Tem certeza? Esta ação não poderá ser desfeita.") },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = {
+                clearAllHabitsStep = 0
+                busy = true
+                scope.launch {
+                    try {
+                        habits.toList().forEach { habit ->
+                            if (habit.id.startsWith("pending-")) PendingLocalStore.remove(context, habit.id)
+                            else repository.deleteHabit(habit.id)
+                        }
+                        habits.clear()
+                        completedToday.clear()
+                        weekCompletions = emptyList()
+                        editingHabitId = null
+                        title = ""
+                        frequency = "daily"
+                        message = "Lista de rotinas apagada."
+                    } catch (_: Throwable) {
+                        message = "Não foi possível apagar todas as rotinas. Tente novamente."
+                    } finally { busy = false }
+                }
+            }) { Text("Sim, apagar tudo", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = { clearAllHabitsStep = 0 }) { Text("Cancelar") } },
+        icon = { Icon(Icons.Default.WarningAmber, null, tint = MaterialTheme.colorScheme.error) }
+    )
 }
