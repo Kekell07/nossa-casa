@@ -176,7 +176,11 @@ internal fun AdminManagementSection(section: String) {
                 else -> emptyList()
             }
             if (section == "finance") {
+                val financeCosts = data?.array("costs").orEmpty()
+                val activeCosts = financeCosts.filter { it.string("active") == "true" }
+                val registeredCostTotal = activeCosts.sumOf { it.string("amount_minor").toLongOrNull() ?: 0L }
                 Text("Transações: " + rows.size + " • Verificadas: " + rows.count { it.string("status") == "verified" })
+                Text("Custos ativos: " + activeCosts.size + " • Soma dos lançamentos: " + String.format(java.util.Locale("pt","BR"), "R$ %.2f", registeredCostTotal / 100.0))
                 Text(data?.string("note").orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (rows.isEmpty()) {
