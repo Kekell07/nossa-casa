@@ -85,9 +85,11 @@ internal object AgendaReminderNotifications {
             id.hashCode(),
             intent,
             PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-        ) ?: return
-        (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pending)
-        pending.cancel()
+        )
+        if (pending != null) {
+            (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pending)
+            pending.cancel()
+        }
         context.getSharedPreferences(SCHEDULE_PREFS, Context.MODE_PRIVATE).edit().remove(id).apply()
     }
 
