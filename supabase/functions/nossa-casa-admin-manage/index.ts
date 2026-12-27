@@ -60,13 +60,13 @@ Deno.serve(async (req: Request) => {
     switch (action) {
       case "admin_roles": {
         if (adminRole !== "owner") return json({ error: "owner_required" }, 403);
-        const { data: roles, error } = await admin.schema("private").from("platform_admins")
-          .select("user_id,role,active,created_at,last_access_at").order("created_at", { ascending: true });
+        const { data: roles, error } = await admin.rpc("admin_list_platform_admins");
         if (error) throw new Error("admin_roles_query_failed");
         const { data: authUsers, error: usersError } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
         if (usersError) throw new Error("admin_roles_users_query_failed");
         const emailById = new Map(authUsers.users.map((u) => [u.id, u.email || ""]));
-        result = { administrators: (roles || []).map((x) => ({ ...x, email: emailById.get(x.user_id) || "" })) };
+        const roleRows = Array.isArray(roles) ? roles as Array<Record<string, unknown>> : [];
+        result = { administrators: roleRows.map((x) => ({ ...x, email: emailById.get(String(x.user_id)) || "" })) };
         break;
       }
       case "set_admin_role": {
@@ -81,21 +81,12 @@ Deno.serve(async (req: Request) => {
         if (usersError) throw new Error("admin_user_lookup_failed");
         const target = authUsers.users.find((u) => (u.email || "").toLowerCase() === email);
         if (!target) return json({ error: "admin_user_not_found", message: "O usuário precisa criar uma conta no Nossa Casa antes de receber uma função administrativa." }, 404);
-        const { data: existing } = await admin.schema("private").from("platform_admins")
-          .select("role").eq("user_id", target.id).maybeSingle();
-        if (existing?.role === "owner" || target.id === authData.user.id) {
-          return json({ error: "owner_protected" }, 403);
-        }
-        const { error } = await admin.schema("private").from("platform_admins").upsert({
-          user_id: target.id, role, active, created_by: authData.user.id, updated_at: new Date().toISOString()
-        }, { onConflict: "user_id" });
-        if (error) throw new Error("admin_role_save_failed");
-        const { error: logError } = await admin.schema("private").from("platform_admin_audit_log").insert({
-          actor_user_id: authData.user.id, action: "admin.role.updated", resource_type: "platform_admin",
-          resource_id: target.id, metadata: { role, active, email }
+        if (target.id === authData.user.id) return json({ error: "owner_protected" }, 403);
+        const { data: saved, error } = await admin.rpc("admin_upsert_platform_admin", {
+          p_user_id: target.id, p_role: role, p_active: active, p_actor: authData.user.id
         });
-        if (logError) throw new Error("admin_role_audit_failed");
-        result = { email, role, active };
+        if (error) throw new Error("admin_role_save_failed");
+        result = { email, ...(saved || {}) };
         break;
       }
       case "users": {
