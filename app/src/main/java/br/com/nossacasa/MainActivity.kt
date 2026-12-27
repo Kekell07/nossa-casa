@@ -952,7 +952,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                                 Text("Traga mais gente para o Nossa Casa", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                 if (household!!.planCode == "individual") {
                                     Text("Conheça os planos Casal e Família para compartilhar a organização da casa e liberar vagas para novos integrantes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                    Button(onClick = { purchaseTarget = "Casal" }, modifier = Modifier.fillMaxWidth()) { Text("Ver planos e valores") }
+                                    Button(onClick = { purchaseTarget = "Casal mensal" }, modifier = Modifier.fillMaxWidth()) { Text("Ver planos e valores") }
                                 } else {
                                     Text("Sua residência já tem um plano compartilhado. Para ampliar o limite, adicione mais um integrante por R$ 5,90/mês.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                     Button(onClick = { purchaseTarget = "Integrante adicional" }, modifier = Modifier.fillMaxWidth()) { Text("Adquirir +1 Acesso") }
@@ -1060,7 +1060,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                 confirmButton = {
                     TextButton(onClick = {
                         showSeatPurchaseDialog = false
-                        purchaseTarget = if (household?.planCode == "individual") "Casal" else "Integrante adicional"
+                        purchaseTarget = if (household?.planCode == "individual") "Casal mensal" else "Integrante adicional"
                     }) { Text(if (household?.planCode == "individual") "Ver planos" else "Continuar para compra") }
                 },
                 dismissButton = { TextButton(onClick = { showSeatPurchaseDialog = false }) { Text("Agora não") } }
