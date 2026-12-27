@@ -214,9 +214,11 @@ internal data class HouseholdEventDto(
     val title: String,
     @SerialName("event_at") val eventAt: String? = null,
     @SerialName("event_date") val eventDate: String? = null,
+    @SerialName("event_time") val eventTime: String? = null,
     val recurrence: String = "none",
     @SerialName("custom_recurrence") val customRecurrence: String? = null,
     @SerialName("is_reminder") val isReminder: Boolean = false,
+    @SerialName("reminder_minutes_before") val reminderMinutesBefore: Int? = null,
     @SerialName("created_by") val createdBy: String
 )
 
@@ -226,9 +228,11 @@ internal data class EventInsertDto(
     @SerialName("household_id") val householdId: String,
     val title: String,
     @SerialName("event_date") val eventDate: String? = null,
+    @SerialName("event_time") val eventTime: String? = null,
     val recurrence: String = "none",
     @SerialName("custom_recurrence") val customRecurrence: String? = null,
     @SerialName("is_reminder") val isReminder: Boolean = false,
+    @SerialName("reminder_minutes_before") val reminderMinutesBefore: Int? = null,
     @SerialName("created_by") val createdBy: String
 )
 
@@ -901,9 +905,9 @@ internal class HouseholdRepository {
         }.decodeList()
     }
 
-    suspend fun addEvent(id: String, title: String, eventDate: String? = null, recurrence: String = "none", customRecurrence: String? = null, isReminder: Boolean = false): HouseholdEventDto {
+    suspend fun addEvent(id: String, title: String, eventDate: String? = null, recurrence: String = "none", customRecurrence: String? = null, isReminder: Boolean = false, eventTime: String? = null, reminderMinutesBefore: Int? = null): HouseholdEventDto {
         val (householdId, userId) = householdContext()
-        return client.postgrest["household_events"].upsert(EventInsertDto(id = id, householdId = householdId, title = title, eventDate = eventDate, recurrence = recurrence, customRecurrence = customRecurrence, isReminder = isReminder, createdBy = userId)) {
+        return client.postgrest["household_events"].upsert(EventInsertDto(id = id, householdId = householdId, title = title, eventDate = eventDate, eventTime = eventTime, recurrence = recurrence, customRecurrence = customRecurrence, isReminder = isReminder, reminderMinutesBefore = reminderMinutesBefore, createdBy = userId)) {
             onConflict = "id"
             select()
         }.decodeSingle()
