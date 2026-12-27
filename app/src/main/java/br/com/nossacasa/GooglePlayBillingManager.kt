@@ -29,6 +29,7 @@ internal class GooglePlayBillingManager(
                 .enableOneTimeProducts()
                 .build()
         )
+        .enableAutoServiceReconnection()
         .build()
 
     private var connecting = false
@@ -43,26 +44,8 @@ internal class GooglePlayBillingManager(
                     onProductsLoaded(result, emptyList())
                     return
                 }
-                val products = PRODUCT_IDS.map { id ->
-                    QueryProductDetailsParams.Product.newBuilder()
-                        .setProductId(id)
-                        .setProductType(BillingClient.ProductType.INAPP)
-                        .build()
-                }
-                val query = QueryProductDetailsParams.newBuilder()
-                    .setProductList(products)
-                    .build()
-                billingClient.queryProductDetailsAsync(query) { queryResult, details ->
-                    onProductsLoaded(queryResult, details.productDetailsList)
-                    if (queryResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                        val ownedQuery = QueryPurchasesParams.newBuilder()
-                            .setProductType(BillingClient.ProductType.INAPP)
-                            .build()
-                        billingClient.queryPurchasesAsync(ownedQuery) { ownedResult, purchases ->
-                            onRestoredPurchases(ownedResult, purchases)
-                        }
-                    }
-                }
+                queryAllProductDetails()
+                refreshOwnedPurchases()
             }
 
             override fun onBillingServiceDisconnected() {
@@ -70,6 +53,40 @@ internal class GooglePlayBillingManager(
                 onDisconnected()
             }
         })
+    }
+
+    private fun queryAllProductDetails() {
+        val loaded = linkedMapOf<String, ProductDetails>()
+        var completed = 0
+        var successfulQueries = 0
+        var lastResult: BillingResult? = null
+
+        fun finish(result: BillingResult, details: List<ProductDetails>) {
+            loaded.putAll(details.associateBy { it.productId })
+            completed++
+            if (result.responseCode == BillingClient.BillingResponseCode.OK) successfulQueries++
+            lastResult = result
+            if (completed == 2) {
+                val finalResult = if (successfulQueries > 0) result else (lastResult ?: result)
+                onProductsLoaded(finalResult, loaded.values.toList())
+            }
+        }
+
+        listOf(
+            BillingClient.ProductType.INAPP to INAPP_PRODUCT_IDS,
+            BillingClient.ProductType.SUBS to SUBS_PRODUCT_IDS
+        ).forEach { (type, ids) ->
+            val products = ids.map { id ->
+                QueryProductDetailsParams.Product.newBuilder()
+                    .setProductId(id)
+                    .setProductType(type)
+                    .build()
+            }
+            val params = QueryProductDetailsParams.newBuilder().setProductList(products).build()
+            billingClient.queryProductDetailsAsync(params) { queryResult, result ->
+                finish(queryResult, result.productDetailsList)
+            }
+        }
     }
 
     fun launchPurchase(
@@ -82,9 +99,29 @@ internal class GooglePlayBillingManager(
             ?.offerToken
         val productParams = BillingFlowParams.ProductDetailsParams.newBuilder()
             .setProductDetails(productDetails)
-            .apply {
-                if (!offerToken.isNullOrBlank()) setOfferToken(offerToken)
-            }
+            .apply { if (!offerToken.isNullOrBlank()) setOfferToken(offerToken) }
+            .build()
+        val flowParams = BillingFlowParams.newBuilder()
+            .setProductDetailsParamsList(listOf(productParams))
+            .setObfuscatedAccountId(obfuscatedAccountId)
+            .build()
+        return billingClient.launchBillingFlow(activity, flowParams)
+    }
+
+    fun launchSubscriptionPurchase(
+        activity: Activity,
+        productDetails: ProductDetails,
+        basePlanId: String,
+        obfuscatedAccountId: String
+    ): BillingResult? {
+        val offers = productDetails.subscriptionOfferDetails.orEmpty()
+        val selectedOffer = offers.firstOrNull {
+            it.basePlanId == basePlanId && it.offerId == null
+        } ?: offers.firstOrNull { it.basePlanId == basePlanId }
+        val offerToken = selectedOffer?.offerToken ?: return null
+        val productParams = BillingFlowParams.ProductDetailsParams.newBuilder()
+            .setProductDetails(productDetails)
+            .setOfferToken(offerToken)
             .build()
         val flowParams = BillingFlowParams.newBuilder()
             .setProductDetailsParamsList(listOf(productParams))
@@ -95,11 +132,27 @@ internal class GooglePlayBillingManager(
 
     fun refreshOwnedPurchases() {
         if (!billingClient.isReady) return
-        val query = QueryPurchasesParams.newBuilder()
-            .setProductType(BillingClient.ProductType.INAPP)
-            .build()
-        billingClient.queryPurchasesAsync(query) { result, purchases ->
-            onRestoredPurchases(result, purchases)
+        val purchases = mutableListOf<Purchase>()
+        var completed = 0
+        var successfulQueries = 0
+        var lastResult: BillingResult? = null
+
+        fun finish(result: BillingResult, found: List<Purchase>) {
+            purchases.addAll(found)
+            completed++
+            if (result.responseCode == BillingClient.BillingResponseCode.OK) successfulQueries++
+            lastResult = result
+            if (completed == 2) {
+                val finalResult = if (successfulQueries > 0) result else (lastResult ?: result)
+                onRestoredPurchases(finalResult, purchases.distinctBy { it.purchaseToken })
+            }
+        }
+
+        listOf(BillingClient.ProductType.INAPP, BillingClient.ProductType.SUBS).forEach { type ->
+            val params = QueryPurchasesParams.newBuilder().setProductType(type).build()
+            billingClient.queryPurchasesAsync(params) { result, owned ->
+                finish(result, owned)
+            }
         }
     }
 
@@ -113,12 +166,18 @@ internal class GooglePlayBillingManager(
     }
 
     companion object {
-        val PRODUCT_IDS = listOf(
+        val INAPP_PRODUCT_IDS = listOf("nossa_casa_finance_insights")
+        val SUBS_PRODUCT_IDS = listOf(
+            "nossacasa_casal",
+            "nossacasa_familia",
+            "nossacasa_integrante_adicional"
+        )
+        val LEGACY_PRODUCT_IDS = listOf(
             "nossa_casa_casal_lifetime",
             "nossa_casa_familia_lifetime",
-            "nossa_casa_seat_addon_lifetime",
-            "nossa_casa_finance_insights"
+            "nossa_casa_seat_addon_lifetime"
         )
+        val SUPPORTED_PRODUCT_IDS = INAPP_PRODUCT_IDS + SUBS_PRODUCT_IDS + LEGACY_PRODUCT_IDS
     }
 }
 
