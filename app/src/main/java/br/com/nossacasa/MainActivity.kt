@@ -2045,6 +2045,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdRepository) {
     var draft by remember { mutableStateOf("") }
