@@ -258,7 +258,7 @@ class MainActivity : FragmentActivity() {
 
 private enum class Tab(val label: String) { HOME("Início"), TASKS("Tarefas"), SHOP("Compras"), AGENDA("Agenda"), FINANCE("Finanças"), HABITS("Rotina"), CHAT("Chat"), USER("Usuário"), SETTINGS("Config.") }
 internal data class HouseTask(val id: Int, val title: String, val done: Boolean = false, val remoteId: String? = null, val dueDate: String? = null, val priority: String = "normal", val assignedTo: String? = null, val completedBy: String? = null, val completedAt: String? = null)
-internal data class CloudEntry(val id: String, val title: String, val isInCart: Boolean = false)
+internal data class CloudEntry(val id: String, val title: String, val isInCart: Boolean = false, val eventDate: String? = null, val recurrence: String = "none", val customRecurrence: String? = null, val isReminder: Boolean = false)
 
 internal fun stablePendingRemoteId(ownerId: String, localId: String): String =
     java.util.UUID.nameUUIDFromBytes((ownerId + ":" + localId).toByteArray(Charsets.UTF_8)).toString()
@@ -306,7 +306,7 @@ private suspend fun syncPendingEntries(
                 "event" -> {
                     val saved = repository.addEvent(stablePendingRemoteId(ownerId, pending.id), pending.title)
                     val index = events.indexOfFirst { it.id == pending.id }
-                    if (index >= 0) events[index] = CloudEntry(saved.id, saved.title)
+                    if (index >= 0) events[index] = CloudEntry(saved.id, saved.title, eventDate = saved.eventDate, recurrence = saved.recurrence, customRecurrence = saved.customRecurrence, isReminder = saved.isReminder)
                 }
                 "expense" -> {
                     val saved = repository.addExpense(stablePendingRemoteId(ownerId, pending.id), pending.title, pending.amountMinor, pending.category)
@@ -433,7 +433,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
             shopping.clear()
             remoteShopping.forEach { shopping.add(CloudEntry(it.id, it.title, it.isInCart)) }
             events.clear()
-            remoteEvents.forEach { events.add(CloudEntry(it.id, it.title)) }
+            remoteEvents.forEach { events.add(CloudEntry(it.id, it.title, eventDate = it.eventDate, recurrence = it.recurrence, customRecurrence = it.customRecurrence, isReminder = it.isReminder)) }
             expenses.clear()
             expenses.addAll(remoteExpenses)
             budgets.clear()
@@ -1258,6 +1258,8 @@ private fun SettingsScreen(
     var notificationPreferences by remember { mutableStateOf<UserNotificationPreferencesDto?>(null) }
     var notificationSaving by remember { mutableStateOf(false) }
     var notificationMessage by remember { mutableStateOf<String?>(null) }
+    var shortcutsExpanded by remember { mutableStateOf(false) }
+    var notificationsExpanded by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
@@ -1368,38 +1370,33 @@ private fun SettingsScreen(
                 }
             }
         }
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().clickable { shortcutsExpanded = !shortcutsExpanded }.padding(horizontal = 18.dp, vertical = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.DashboardCustomize, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text("Acessos rápidos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("Escolha os atalhos exibidos na página inicial.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    Text("Acessos rápidos", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Icon(if (shortcutsExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, contentDescription = if (shortcutsExpanded) "Recolher" else "Expandir")
                 }
-                listOf("tasks" to "Tarefas", "shopping" to "Compras", "agenda" to "Agenda").forEach { (key, label) ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, Modifier.weight(1f))
-                        Checkbox(checked = key in shortcuts, onCheckedChange = { onShortcutChange(key, it) })
+                if (shortcutsExpanded) {
+                    Spacer(Modifier.height(8.dp))
+                    listOf("tasks" to "Tarefas", "shopping" to "Compras", "agenda" to "Agenda").forEach { (key, label) ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, Modifier.weight(1f))
+                            Checkbox(checked = key in shortcuts, onCheckedChange = { onShortcutChange(key, it) })
+                        }
                     }
                 }
             }
         }
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().clickable { notificationsExpanded = !notificationsExpanded }.padding(horizontal = 18.dp, vertical = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text("Notificações", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("Escolha quais avisos deseja receber.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    Text("Notificações", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Icon(if (notificationsExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, contentDescription = if (notificationsExpanded) "Recolher" else "Expandir")
                 }
-                if (notificationPreferences == null) {
-                    CircularProgressIndicator()
-                } else {
-                    listOf(
+                if (notificationsExpanded) {
+                    Spacer(Modifier.height(8.dp))
+                    if (notificationPreferences == null) CircularProgressIndicator()
+                    else listOf(
                         "messages" to ("Chat" to notificationPreferences!!.messages),
                         "tasks" to ("Tarefas" to notificationPreferences!!.tasks),
                         "finance" to ("Finanças" to notificationPreferences!!.finance),
@@ -1410,43 +1407,30 @@ private fun SettingsScreen(
                     ).forEach { (key, item) ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(item.first, Modifier.weight(1f))
-                            Switch(
-                                checked = item.second,
-                                enabled = !notificationSaving,
-                                onCheckedChange = { enabled -> updateNotificationPreference(key, enabled) }
-                            )
+                            Switch(checked = item.second, enabled = !notificationSaving, onCheckedChange = { enabled -> updateNotificationPreference(key, enabled) })
                         }
                     }
-                }
-                if (notificationSaving) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (!PushNotifications.isConfigured(context)) {
-                    Text("O Firebase ainda não está conectado ao APK. Falta adicionar o arquivo google-services.json do aplicativo Android.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                } else {
-                    Button(
-                        enabled = PushNotifications.hasPermission(context),
-                        onClick = {
+                    if (notificationSaving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (!PushNotifications.isConfigured(context)) {
+                        Text("O Firebase ainda não está conectado ao APK. Falta adicionar o arquivo google-services.json do aplicativo Android.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    } else {
+                        Button(enabled = PushNotifications.hasPermission(context), onClick = {
                             notificationScope.launch {
                                 val registered = PushNotifications.syncToken(context, notificationRepository)
                                 notificationMessage = if (registered) "Este aparelho está registrado para receber notificações." else "Não foi possível registrar este aparelho. Verifique sua conexão e a sessão."
                             }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (PushNotifications.hasPermission(context)) "Registrar este aparelho" else "Permissão de notificações necessária") }
-                    if (!PushNotifications.hasPermission(context)) {
-                        OutlinedButton(
-                            onClick = {
+                        }, modifier = Modifier.fillMaxWidth()) { Text(if (PushNotifications.hasPermission(context)) "Registrar este aparelho" else "Permissão de notificações necessária") }
+                        if (!PushNotifications.hasPermission(context)) {
+                            OutlinedButton(onClick = {
                                 if (Build.VERSION.SDK_INT >= 33) permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 else notificationScope.launch {
                                     val registered = PushNotifications.syncToken(context, notificationRepository)
                                     notificationMessage = if (registered) "Notificações ativadas neste aparelho." else "Não foi possível registrar este aparelho."
                                 }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Permitir notificações") }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Permitir notificações") }
+                        }
                     }
-                }
-                if (notificationMessage != null) {
-                    Text(notificationMessage!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (notificationMessage != null) Text(notificationMessage!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
