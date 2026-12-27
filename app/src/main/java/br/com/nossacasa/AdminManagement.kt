@@ -85,6 +85,7 @@ internal fun AdminManagementSection(section: String) {
             when (section) {
                 "users" -> "Usuários cadastrados"
                 "subscriptions" -> "Assinaturas e pagamentos"
+                "finance" -> "Atividade financeira"
                 "costs" -> "Custos operacionais"
                 "audit" -> "Registro de auditoria"
                 else -> "Gestão administrativa"
@@ -96,6 +97,7 @@ internal fun AdminManagementSection(section: String) {
             when (section) {
                 "users" -> "Contas, e-mails, data de cadastro e residências vinculadas."
                 "subscriptions" -> "Situação informada pela loja e validade das assinaturas. Alterações de cobrança são feitas pela loja."
+                "finance" -> "Transações registradas e custos operacionais. Valores de catálogo não são receita conciliada."
                 "costs" -> "Registre os custos do produto para acompanhar as despesas operacionais."
                 "audit" -> "Histórico de acessos e operações administrativas."
                 else -> ""
@@ -168,9 +170,14 @@ internal fun AdminManagementSection(section: String) {
             val rows = when (section) {
                 "users" -> data?.array("users").orEmpty()
                 "subscriptions" -> data?.array("subscriptions").orEmpty()
+                "finance" -> data?.array("transactions").orEmpty()
                 "costs" -> data?.array("costs").orEmpty()
                 "audit" -> data?.array("events").orEmpty()
                 else -> emptyList()
+            }
+            if (section == "finance") {
+                Text("Transações: " + rows.size + " • Verificadas: " + rows.count { it.string("status") == "verified" })
+                Text(data?.string("note").orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (rows.isEmpty()) {
                 Text("Nenhum registro encontrado.")
@@ -191,6 +198,14 @@ internal fun AdminManagementSection(section: String) {
                                     Text("Bloqueio: " + row.string("banned_until").ifBlank { "Não bloqueado" }.take(19))
                                     val owned = row.array("owned_households")
                                     if (owned.isNotEmpty()) Text("Residência própria: " + owned.joinToString { it.string("name") })
+                                }
+                                "finance" -> {
+                                    val product = row["product"] as? JsonObject
+                                    Text(product?.string("plan_code")?.ifBlank { row.string("product_id") } ?: row.string("product_id"), fontWeight = FontWeight.SemiBold)
+                                    Text("Loja: " + row.string("store") + " • Status: " + row.string("status"))
+                                    Text("Data: " + row.string("created_at").take(19))
+                                    val catalogAmount = product?.string("amount_minor")?.toLongOrNull()
+                                    Text("Valor de catálogo: " + (catalogAmount?.let { "R$ " + String.format(java.util.Locale("pt","BR"), "%.2f", it / 100.0) } ?: "Não informado"))
                                 }
                                 "subscriptions" -> {
                                     val product = row["product"] as? JsonObject
