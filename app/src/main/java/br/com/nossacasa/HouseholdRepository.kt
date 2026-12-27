@@ -727,6 +727,10 @@ internal class HouseholdRepository {
     }
 
     suspend fun deleteExpense(id: String) {
+        // Remove dependent records first so deletion does not leave orphaned finance data.
+        client.postgrest["household_expense_installments"].delete { filter { eq("expense_id", id) } }
+        client.postgrest["household_expense_allocations"].delete { filter { eq("expense_id", id) } }
+        client.postgrest["household_expense_payments"].delete { filter { eq("expense_id", id) } }
         client.postgrest["household_expenses"].delete { filter { eq("id", id) } }
     }
 
