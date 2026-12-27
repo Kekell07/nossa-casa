@@ -94,6 +94,7 @@ internal fun AdminModeGate(
     val userId = SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty()
     var refreshKey by remember(userId) { mutableIntStateOf(0) }
     var state by remember(userId) { mutableStateOf<AdminAccessState>(AdminAccessState.Checking) }
+    var showNormalApp by remember(userId) { mutableStateOf(false) }
 
     LaunchedEffect(userId, refreshKey) {
         state = AdminAccessState.Checking
@@ -125,11 +126,27 @@ internal fun AdminModeGate(
             }
         }
         AdminAccessState.NotAdmin -> normalContent()
-        is AdminAccessState.Authorized -> AdminDashboardScreen(
-            overview = current.overview,
-            onRefresh = { refreshKey++ },
-            onSignOut = onSignOut
-        )
+        is AdminAccessState.Authorized -> if (showNormalApp) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = { showNormalApp = false }) {
+                        Icon(Icons.Default.Shield, contentDescription = null)
+                        Text(" Voltar à Central")
+                    }
+                }
+                normalContent()
+            }
+        } else {
+            AdminDashboardScreen(
+                overview = current.overview,
+                onRefresh = { refreshKey++ },
+                onSignOut = onSignOut,
+                onOpenApp = { showNormalApp = true }
+            )
+        }
         is AdminAccessState.Unavailable -> AdminUnavailableScreen(
             message = current.message,
             onRetry = { refreshKey++ },
@@ -160,7 +177,8 @@ private fun AdminUnavailableScreen(message: String, onRetry: () -> Unit, onSignO
 private fun AdminDashboardScreen(
     overview: AdminOverview,
     onRefresh: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onOpenApp: () -> Unit
 ) {
     val metrics = listOf(
         "Usuários" to overview.users.total,
@@ -217,6 +235,15 @@ private fun AdminDashboardScreen(
                         }
                     }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            item {
+                androidx.compose.material3.Button(
+                    onClick = onOpenApp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Home, contentDescription = null)
+                    Text("  Acessar meu Nossa Casa")
                 }
             }
             item {
