@@ -2164,7 +2164,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                 if (index >= 0) events[index] = CloudEntry(saved.id, saved.title, eventDate = saved.eventDate, eventTime = saved.eventTime, recurrence = saved.recurrence, customRecurrence = saved.customRecurrence, isReminder = saved.isReminder, reminderMinutesBefore = saved.reminderMinutesBefore)
                 AgendaReminderNotifications.cancel(context, tempId)
                 if (saved.isReminder && saved.eventDate != null && saved.eventTime != null && saved.reminderMinutesBefore != null) {
-                    AgendaReminderNotifications.schedule(context, saved.id, saved.title, saved.eventDate, saved.eventTime, saved.recurrence, saved.reminderMinutesBefore)
+                    AgendaReminderNotifications.schedule(context, saved.id, saved.title, saved.eventDate, saved.eventTime, saved.recurrence, saved.reminderMinutesBefore, saved.customRecurrence)
                 }
                 PendingLocalStore.remove(context, tempId)
                 message = if (withReminder) "Compromisso agendado com lembrete." else "Compromisso agendado sem lembrete."
@@ -2332,7 +2332,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                                 val dateText = displayDate?.format(formatter) ?: "Sem data"
                                 val repeatText = when {
                                     event.recurrence == "custom" -> event.customRecurrence ?: "Personalizada"
-                                    event.recurrence == "weekly" && event.customRecurrence?.startsWith("days:") == true -> "Semanal • " + event.customRecurrence.removePrefix("days:").split(",").mapNotNull { it.toIntOrNull() }.sorted().joinToString(", ") { listOf("Seg", "Ter", "Qua", "Qui", Sex, "Sáb", "Dom").getOrNull(it - 1) ?: "" }
+                                    event.recurrence == "weekly" && event.customRecurrence?.startsWith("days:") == true -> "Semanal • " + event.customRecurrence.removePrefix("days:").split(",").mapNotNull { it.toIntOrNull() }.sorted().joinToString(", ") { listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom").getOrNull(it - 1) ?: "" }
                                     else -> labels[event.recurrence] ?: "Não se repete"
                                 }
                                 val timeText = runCatching { java.time.LocalTime.parse(event.eventTime).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) }.getOrDefault(event.eventTime ?: "Sem horário")
