@@ -37,7 +37,16 @@ internal class NotificationRepository {
         val userId = client.auth.currentUserOrNull()?.id
             ?: error("Sua sessão expirou. Entre novamente.")
         require(preferences.userId == userId) { "Preferências de outra conta não podem ser alteradas." }
-        return client.postgrest["user_notification_preferences"].upsert(preferences) {
+        return client.postgrest["user_notification_preferences"].upsert(buildJsonObject {
+            put("user_id", preferences.userId)
+            put("tasks", preferences.tasks)
+            put("finance", preferences.finance)
+            put("agenda", preferences.agenda)
+            put("messages", preferences.messages)
+            put("shopping", preferences.shopping)
+            put("habits", preferences.habits)
+            put("household", preferences.household)
+        }) {
             onConflict = "user_id"
             select()
         }.decodeSingle()
