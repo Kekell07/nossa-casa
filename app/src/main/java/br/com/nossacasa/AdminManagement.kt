@@ -67,7 +67,7 @@ internal fun AdminManagementSection(section: String) {
             val response = SupabaseProvider.client.functions.invoke(
                 function = "nossa-casa-admin-manage",
                 body = buildJsonObject {
-                    put("action", section)
+                    put("action", if (section == "access") "admin_roles" else section)
                     put("page", 1)
                     put("per_page", 50)
                 }
