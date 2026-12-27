@@ -1889,6 +1889,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var showingCart by remember { mutableStateOf(false) }
+    var clearAllDialogStep by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val cartItems = items.filter { it.isInCart }
@@ -1912,6 +1913,13 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !showingCart, onClick = { showingCart = false }, label = { Text("Lista (${items.count { !it.isInCart }})") })
             FilterChip(selected = showingCart, onClick = { showingCart = true }, enabled = cartItems.isNotEmpty(), label = { Text("Carrinho (${cartItems.size})") })
+        }
+        if (items.isNotEmpty()) {
+            TextButton(enabled = !busy, onClick = { clearAllDialogStep = 1 }, modifier = Modifier.align(Alignment.End)) {
+                Icon(Icons.Default.Delete, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Apagar todos os itens")
+            }
         }
         if (!showingCart) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1998,6 +2006,39 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                 }
             }
         }
+    }
+    if (clearAllDialogStep == 1) {
+        AlertDialog(
+            onDismissRequest = { clearAllDialogStep = 0 },
+            title = { Text("Apagar todos os itens?") },
+            text = { Text("Isso removerá todos os itens da lista de compras e do carrinho desta residência.") },
+            confirmButton = { TextButton(onClick = { clearAllDialogStep = 2 }) { Text("Continuar") } },
+            dismissButton = { TextButton(onClick = { clearAllDialogStep = 0 }) { Text("Cancelar") } }
+        )
+    }
+    if (clearAllDialogStep == 2) {
+        AlertDialog(
+            onDismissRequest = { clearAllDialogStep = 0 },
+            title = { Text("Confirmação final") },
+            text = { Text("Tem certeza? Todos os itens serão apagados definitivamente para os integrantes da casa.") },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    clearAllDialogStep = 0
+                    busy = true
+                    scope.launch {
+                        try {
+                            repository.deleteAllShoppingItems()
+                            items.filter { it.id.startsWith("pending-") }.forEach { PendingLocalStore.remove(context, it.id) }
+                            items.clear()
+                            message = "Todos os itens foram apagados."
+                        } catch (_: Throwable) {
+                            message = "Não foi possível apagar todos os itens. Tente novamente."
+                        } finally { busy = false }
+                    }
+                }) { Text("Sim, apagar tudo", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { clearAllDialogStep = 0 }) { Text("Cancelar") } }
+        )
     }
     if (cartItems.isNotEmpty()) {
         FloatingActionButton(
