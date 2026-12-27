@@ -621,6 +621,13 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
     val playProductDetails = remember { mutableStateMapOf<String, ProductDetails>() }
     val processingPurchaseTokens = remember { mutableSetOf<String>() }
     var billingReady by remember { mutableStateOf(false) }
+    val storeCatalogRepository = remember { StoreCatalogRepository() }
+    var activeStoreProductIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(household?.id) {
+        activeStoreProductIds = if (household != null) {
+            runCatching { storeCatalogRepository.loadActiveGooglePlayProductIds() }.getOrDefault(emptySet())
+        } else emptySet()
+    }
 
     fun processGooglePlayPurchase(purchase: Purchase) {
         if (purchase.purchaseState == Purchase.PurchaseState.PENDING) {
@@ -1079,6 +1086,15 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                 "Casal anual", "Família anual" -> "anual"
                 else -> null
             }
+            val internalProductId = when (target) {
+                "Casal mensal" -> "nc_casal_monthly"
+                "Casal anual" -> "nc_casal_yearly"
+                "Família mensal" -> "nc_familia_monthly"
+                "Família anual" -> "nc_familia_yearly"
+                "Integrante adicional" -> "nc_extra_member_monthly"
+                else -> "nossa_casa_finance_insights"
+            }
+            val productActive = internalProductId in activeStoreProductIds
             val productDetails = playProductDetails[productId]
             val subscriptionOffer = if (basePlanId != null) {
                 productDetails?.subscriptionOfferDetails?.firstOrNull { it.basePlanId == basePlanId && it.offerId == null }
@@ -1141,6 +1157,8 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                             Text("Somente o administrador da residência pode contratar ou alterar o plano.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         } else if (!billingReady) {
                             Text("Conectando à Google Play…", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                        } else if (!productActive) {
+                            Text("Este produto ainda não foi habilitado no catálogo do servidor. Nenhuma cobrança será iniciada.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         } else if (productDetails == null) {
                             Text("Este produto ainda não está disponível na Google Play. A configuração do produto e do plano básico precisa ser concluída na Play Console.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         } else if (basePlanId != null && subscriptionOffer == null) {
@@ -1151,7 +1169,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                 },
                 confirmButton = {
                     Button(
-                        enabled = !paymentBusy && isAdmin && billingReady && productDetails != null &&
+                        enabled = !paymentBusy && isAdmin && billingReady && productActive && productDetails != null &&
                             (basePlanId == null || subscriptionOffer != null),
                         onClick = {
                             val activity = context.findActivity()
