@@ -381,14 +381,32 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
     var tab by remember { mutableStateOf(Tab.HOME) }
     var accountPurchaseTarget by remember { mutableStateOf<String?>(null) }
     val tabHistory = remember { mutableStateListOf<Tab>() }
+    var lastNavigationAt by remember { mutableStateOf(0L) }
+
+    // Ignore navigation bursts. Rapidly switching destinations can repeatedly
+    // create and dispose complex screens while their asynchronous work is active.
+    fun canNavigate(): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastNavigationAt < 350L) return false
+        lastNavigationAt = now
+        return true
+    }
+
     fun navigateTo(destination: Tab) {
-        if (destination != tab) {
-            tabHistory.add(tab)
+        if (destination != tab && canNavigate()) {
+            if (tabHistory.lastOrNull() != tab) {
+                if (tabHistory.size >= 20) tabHistory.removeAt(0)
+                tabHistory.add(tab)
+            }
             tab = destination
         }
     }
+
     BackHandler(enabled = tab != Tab.HOME || tabHistory.isNotEmpty()) {
-        if (tabHistory.isNotEmpty()) tab = tabHistory.removeAt(tabHistory.lastIndex) else tab = Tab.HOME
+        if (canNavigate()) {
+            if (tabHistory.isNotEmpty()) tab = tabHistory.removeAt(tabHistory.lastIndex)
+            else tab = Tab.HOME
+        }
     }
     var biometricUiEnabled by remember { mutableStateOf(biometricEnabled) }
     val context = LocalContext.current
