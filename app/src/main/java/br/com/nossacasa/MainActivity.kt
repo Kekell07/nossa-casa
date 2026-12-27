@@ -2124,6 +2124,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                                 val saved = repository.addEvent(stablePendingRemoteId(SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty(), tempId), value, selectedDate, recurrence, customRecurrence.takeIf { recurrence == "custom" }, isReminder)
                                 val index = events.indexOfFirst { it.id == tempId }
                                 if (index >= 0) events[index] = CloudEntry(saved.id, saved.title, eventDate = saved.eventDate, recurrence = saved.recurrence, customRecurrence = saved.customRecurrence, isReminder = saved.isReminder)
+                                if (saved.isReminder && saved.eventDate != null) AgendaReminderNotifications.schedule(context, saved.id, saved.title, saved.eventDate)
                                 PendingLocalStore.remove(context, tempId)
                                 message = if (isReminder) "Lembrete salvo." else "Compromisso salvo."
                             } catch (_: Throwable) {
@@ -2161,6 +2162,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                             scope.launch {
                                 try {
                                     if (!event.id.startsWith("pending-")) repository.deleteEvent(event.id)
+                                    AgendaReminderNotifications.cancel(context, event.id)
                                     PendingLocalStore.remove(context, event.id)
                                     events.removeAll { it.id == event.id }
                                 } catch (_: Throwable) { message = "Não foi possível remover este item." }
@@ -2197,6 +2199,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
             scope.launch {
                 try {
                     repository.deleteAllEvents()
+                    events.filter { it.isReminder }.forEach { AgendaReminderNotifications.cancel(context, it.id) }
                     events.filter { it.id.startsWith("pending-") }.forEach { PendingLocalStore.remove(context, it.id) }
                     events.clear()
                     message = "Agenda limpa."
