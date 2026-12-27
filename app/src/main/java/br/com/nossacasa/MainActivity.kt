@@ -35,7 +35,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
@@ -364,7 +367,7 @@ private suspend fun syncPendingEntries(
                 }
             }
             PendingLocalStore.remove(context, pending.id)
-        } catch (_: Throwable) {
+        } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
             // Keep the durable local entry for the next synchronization attempt.
         } finally {
             PendingSyncGuard.finish(pending.id)
@@ -414,6 +417,8 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
     val shortcutPrefs = remember { context.getSharedPreferences("nossa_casa_ui", Context.MODE_PRIVATE) }
     var shortcuts by remember { mutableStateOf(shortcutPrefs.getStringSet("shortcuts", setOf("tasks", "shopping", "agenda"))?.toSet() ?: setOf("tasks", "shopping", "agenda")) }
     val repository = remember { HouseholdRepository() }
+    // Serialize refreshes that replace the shared household state lists.
+    val householdSyncMutex = remember { Mutex() }
     val tasks = remember { mutableStateListOf<HouseTask>() }
     val shopping = remember { mutableStateListOf<CloudEntry>() }
     val events = remember { mutableStateListOf<CloudEntry>() }
@@ -453,7 +458,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                 val notice = if (acceptance == "joined") "Convite aceito. Você já faz parte da residência!" else "Cadastro confirmado! Sua indicação foi registrada. Você poderá entrar na residência quando houver uma vaga no plano."
                 Toast.makeText(context, notice, Toast.LENGTH_LONG).show()
                 onInviteAccepted()
-            } catch (_: Throwable) {
+            } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
                 Toast.makeText(context, "Não foi possível aceitar o convite. Verifique se ele ainda está válido e pertence a este e-mail.", Toast.LENGTH_LONG).show()
                 onInviteAccepted()
             }
@@ -476,6 +481,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
             }
         }
         try {
+            householdSyncMutex.withLock {
             val remoteTasks = repository.loadTasks()
             val remoteShopping = repository.loadShopping()
             val remoteEvents = repository.loadEvents()
@@ -513,7 +519,8 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                 }
             }
             syncPendingEntries(context, pendingOwnerId, repository, tasks, shopping, events, expenses, habits, budgets)
-        } catch (error: Throwable) {
+            }
+        } catch (cancelled: CancellationException) { throw cancelled } catch (error: Throwable) {
             syncError = "Não foi possível sincronizar os dados agora. Tente novamente em instantes."
         } finally {
             loading = false
@@ -526,6 +533,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
         while (true) {
             delay(30_000)
             try {
+                householdSyncMutex.withLock {
                 val remoteTasks = repository.loadTasks()
                 val remoteShopping = repository.loadShopping()
                 val remoteEvents = repository.loadEvents()
@@ -563,8 +571,9 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                     }
                 }
                 syncPendingEntries(context, pendingOwnerId, repository, tasks, shopping, events, expenses, habits, budgets)
+                }
                 syncError = null
-            } catch (error: Throwable) {
+            } catch (cancelled: CancellationException) { throw cancelled } catch (error: Throwable) {
                 syncError = "A sincronização está temporariamente indisponível."
             }
         }
@@ -731,7 +740,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                     "Compra confirmada! Seu plano foi atualizado."
                 }
                 purchaseTarget = null
-            } catch (error: Throwable) {
+            } catch (cancelled: CancellationException) { throw cancelled } catch (error: Throwable) {
                 paymentError = error.message ?: "Não foi possível validar a compra. Tente novamente."
             } finally {
                 paymentBusy = false
@@ -792,7 +801,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
             members.clear()
             members.addAll(repository.loadHouseholdMembers(summary.id))
             inviteCode = repository.loadMyInviteCode()
-        } catch (_: Throwable) {
+        } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
             message = "Não foi possível carregar os dados da conta."
         } finally { loading = false }
     }
@@ -824,7 +833,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                                 else repository.removeHouseholdMember(household!!.id, member.userId)
                                 members.removeAll { it.userId == member.userId }
                                 message = if (shouldBlock) "Integrante bloqueado e removido." else "Integrante removido. Ele poderá retornar pelo código de convite."
-                            } catch (_: Throwable) {
+                            } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
                                 message = if (shouldBlock) "Não foi possível bloquear este integrante." else "Não foi possível excluir este integrante."
                             } finally {
                                 memberActionBusy = false
@@ -883,7 +892,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                             val refreshed = repository.loadHouseholdSummary()
                             household = refreshed
                             members.clear(); members.addAll(repository.loadHouseholdMembers(refreshed.id))
-                        } catch (error: Throwable) {
+                        } catch (cancelled: CancellationException) { throw cancelled } catch (error: Throwable) {
                             joinCodeMessage = when {
                                 error.message?.contains("member_blocked_requires_owner_email_invite", true) == true -> "Sua entrada foi bloqueada. Peça ao responsável que envie um novo convite por e-mail."
                                 error.message?.contains("invite_code_not_found", true) == true -> "Código não encontrado. Confira os cinco caracteres."
@@ -1023,7 +1032,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                                         message = "Link de convite criado. Ele expira em 7 dias."
                                         invites.clear()
                                         invites.addAll(repository.loadHouseholdInvites(household!!.id))
-                                    } catch (error: Throwable) {
+                                    } catch (cancelled: CancellationException) { throw cancelled } catch (error: Throwable) {
                                         message = inviteFailureMessage(error, household?.planCode ?: "individual")
                                     } finally { busy = false }
                                 }
@@ -1057,7 +1066,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                                                         members.clear(); members.addAll(repository.loadHouseholdMembers(household!!.id))
                                                         invites.clear(); invites.addAll(repository.loadHouseholdInvites(household!!.id))
                                                         message = "Indicação aprovada. Integrante adicionado à residência."
-                                                    } catch (_: Throwable) { message = "Ainda não há vaga disponível neste plano." }
+                                                    } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) { message = "Ainda não há vaga disponível neste plano." }
                                                 }
                                             }) { Text("Adicionar à família") }
                                         }
@@ -1068,7 +1077,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                                                 repository.revokeInvite(invite.id)
                                                 invites.removeAll { it.id == invite.id }
                                                 message = "Convite cancelado."
-                                            } catch (_: Throwable) { message = "Não foi possível cancelar o convite." }
+                                            } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) { message = "Não foi possível cancelar o convite." }
                                         }
                                     }) { Text("Cancelar") }
                                 }
@@ -1093,7 +1102,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                             message = "Pronto, seu convite foi enviado!"
                             delay(5000)
                             if (message == "Pronto, seu convite foi enviado!") message = null
-                        } catch (_: Throwable) {
+                        } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
                             message = "Não foi possível enviar o convite de apresentação. O serviço de e-mail precisa estar configurado."
                         } finally { busy = false }
                     }
@@ -1120,7 +1129,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                             message = "Pronto, seu convite foi enviado!"
                             delay(5000)
                             if (message == "Pronto, seu convite foi enviado!") message = null
-                        } catch (error: Throwable) {
+                        } catch (cancelled: CancellationException) { throw cancelled } catch (error: Throwable) {
                             message = inviteFailureMessage(error, household?.planCode ?: "individual")
                         } finally { busy = false }
                     }
@@ -1338,7 +1347,7 @@ private fun SettingsScreen(
     LaunchedEffect(Unit) {
         try {
             notificationPreferences = notificationRepository.loadPreferences()
-        } catch (_: Throwable) {
+        } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
             notificationMessage = "Não foi possível carregar suas preferências de notificações."
         }
     }
@@ -1361,7 +1370,7 @@ private fun SettingsScreen(
             try {
                 notificationPreferences = notificationRepository.savePreferences(updated)
                 notificationMessage = "Preferências atualizadas."
-            } catch (_: Throwable) {
+            } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
                 notificationPreferences = current
                 notificationMessage = "Não foi possível salvar as preferências. Tente novamente."
             } finally {
@@ -1620,7 +1629,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val today = java.time.LocalDate.now().toString()
-    LaunchedEffect(Unit) { try { memberNames = repository.loadMemberFinanceNames() } catch (_: Throwable) { memberNames = emptyMap() } }
+    LaunchedEffect(Unit) { try { memberNames = repository.loadMemberFinanceNames() } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) { memberNames = emptyMap() } }
     val openTasks = tasks.filter { !it.done }
     val overdue = openTasks.filter { !it.dueDate.isNullOrBlank() && it.dueDate < today }
     val dueToday = openTasks.filter { it.dueDate == today }
@@ -1669,7 +1678,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
                     IconButton(onClick = {
                         val parsed = try {
                             java.time.LocalDate.parse(dueDate, java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu"))
-                        } catch (_: Throwable) { java.time.LocalDate.now() }
+                        } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) { java.time.LocalDate.now() }
                         datePickerState.selectedDateMillis = parsed.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
                         showDatePicker = true
                     }, modifier = Modifier.size(40.dp)) {
@@ -1718,7 +1727,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
             val cleanDate = dueDate.trim().takeIf { it.isNotBlank() }?.let {
                 try {
                     java.time.LocalDate.parse(it, java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu")).toString()
-                } catch (_: Throwable) { null }
+                } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) { null }
             }
             if (dueDate.isNotBlank() && cleanDate == null) {
                 message = "Confira o prazo. Use uma data válida no formato DD/MM/AAAA."
@@ -1737,7 +1746,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
                     val index = tasks.indexOfFirst { it.remoteId == tempId }
                     if (index >= 0) tasks[index] = pending.copy(remoteId = saved.id, title = saved.title, done = saved.isDone, dueDate = saved.dueDate, priority = saved.priority, assignedTo = saved.assignedTo)
                     PendingLocalStore.remove(context, tempId)
-                } catch (_: Throwable) { message = "Tarefa guardada neste aparelho. Os detalhes extras serão sincronizados quando houver conexão." }
+                } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) { message = "Tarefa guardada neste aparelho. Os detalhes extras serão sincronizados quando houver conexão." }
                 finally { PendingSyncGuard.finish(tempId); busy = false }
             }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Salvando…" else "Adicionar tarefa") }
@@ -1804,7 +1813,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
                         }
                         tasks.clear()
                         message = "Lista de tarefas apagada."
-                    } catch (_: Throwable) {
+                    } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
                         message = "Não foi possível apagar todas as tarefas. Tente novamente."
                     } finally { busy = false }
                 }
@@ -1926,7 +1935,7 @@ private fun TaskRow(task: HouseTask, memberNames: Map<String, String>, repositor
                                     )
                                 }
                                 completionDialogOpen = false
-                            } catch (_: Throwable) {
+                            } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
                                 onMessage("Não foi possível concluir a tarefa. Confira sua conexão e tente novamente.")
                             } finally {
                                 completionBusy = false
@@ -1954,7 +1963,7 @@ private fun TaskRow(task: HouseTask, memberNames: Map<String, String>, repositor
                             repository.setTaskDone(id, false)
                             val index = tasks.indexOfFirst { it.remoteId == id }
                             if (index >= 0) tasks[index] = tasks[index].copy(done = false, completedBy = null, completedAt = null)
-                        } catch (_: Throwable) { onMessage("Não foi possível atualizar a tarefa.") }
+                        } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) { onMessage("Não foi possível atualizar a tarefa.") }
                     }
                 }
             })
@@ -1972,7 +1981,7 @@ private fun TaskRow(task: HouseTask, memberNames: Map<String, String>, repositor
                 val id = task.remoteId ?: return@IconButton
                 scope.launch {
                     try { repository.deleteTask(id); tasks.removeAll { it.remoteId == id } }
-                    catch (_: Throwable) { onMessage("Não foi possível remover a tarefa.") }
+                    catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) { onMessage("Não foi possível remover a tarefa.") }
                 }
             }) { Icon(Icons.Default.Delete, contentDescription = "Excluir tarefa", tint = MaterialTheme.colorScheme.primary) }
         }
@@ -2046,7 +2055,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                                 if (index >= 0) items[index] = CloudEntry(saved.id, saved.title, saved.isInCart)
                                 PendingLocalStore.remove(context, tempId)
                                 message = "Item salvo."
-                            } catch (_: Throwable) { message = "Item salvo. A sincronização será concluída quando houver conexão." }
+                            } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) { message = "Item salvo. A sincronização será concluída quando houver conexão." }
                             finally { PendingSyncGuard.finish(tempId); busy = false }
                         }
                     }
@@ -2074,7 +2083,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                                         try {
                                             repository.setShoppingItemInCart(item.id, false)
                                             message = "Item devolvido à lista."
-                                        } catch (_: Throwable) {
+                                        } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
                                             val rollback = items.indexOfFirst { it.id == item.id }
                                             if (rollback >= 0) items[rollback] = items[rollback].copy(isInCart = true)
                                             message = "Não foi possível devolver o item à lista."
@@ -2092,7 +2101,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                                         try {
                                             repository.setShoppingItemInCart(item.id, checked)
                                             message = "Item movido para o carrinho."
-                                        } catch (_: Throwable) {
+                                        } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
                                             val rollback = items.indexOfFirst { it.id == item.id }
                                             if (rollback >= 0) items[rollback] = items[rollback].copy(isInCart = !checked)
                                             message = "Não foi possível atualizar o carrinho."
@@ -2104,7 +2113,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                                 if (item.id.startsWith("pending-")) { PendingLocalStore.remove(context, item.id); items.removeAll { it.id == item.id }; return@IconButton }
                                 scope.launch {
                                     try { repository.deleteShoppingItem(item.id); items.removeAll { it.id == item.id } }
-                                    catch (_: Throwable) { message = "Não foi possível remover o item." }
+                                    catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) { message = "Não foi possível remover o item." }
                                 }
                             }) { Icon(Icons.Default.Delete, contentDescription = "Remover item", tint = MaterialTheme.colorScheme.primary) }
                         }
@@ -2137,7 +2146,7 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                             items.filter { it.id.startsWith("pending-") }.forEach { PendingLocalStore.remove(context, it.id) }
                             items.clear()
                             message = "Todos os itens foram apagados."
-                        } catch (_: Throwable) {
+                        } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
                             message = "Não foi possível apagar todos os itens. Tente novamente."
                         } finally { busy = false }
                     }
@@ -2247,7 +2256,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                 }
                 PendingLocalStore.remove(context, tempId)
                 message = if (withReminder) "Compromisso agendado com lembrete." else "Compromisso agendado sem lembrete."
-            } catch (_: Throwable) {
+            } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
                 message = "Salvo no aparelho. A sincronização será concluída quando houver conexão."
             } finally {
                 PendingSyncGuard.finish(tempId)
@@ -2426,7 +2435,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                                         AgendaReminderNotifications.cancel(context, event.id)
                                         PendingLocalStore.remove(context, event.id)
                                         events.removeAll { it.id == event.id }
-                                    } catch (_: Throwable) { message = "Não foi possível remover este compromisso." }
+                                    } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) { message = "Não foi possível remover este compromisso." }
                                 }
                             }) { Icon(Icons.Default.Delete, "Remover", tint = MaterialTheme.colorScheme.error) }
                         }
@@ -2564,7 +2573,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                         events.filter { it.id.startsWith("pending-") }.forEach { PendingLocalStore.remove(context, it.id) }
                         events.clear()
                         message = "Agenda limpa."
-                    } catch (_: Throwable) { message = "Não foi possível apagar todos os itens." }
+                    } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) { message = "Não foi possível apagar todos os itens." }
                     finally { busy = false }
                 }
             }) { Text("Sim, apagar tudo", color = MaterialTheme.colorScheme.error) }
