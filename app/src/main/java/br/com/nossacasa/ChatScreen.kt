@@ -63,7 +63,7 @@ internal fun ChatScreen(repository: HouseholdRepository) {
             shape = RoundedCornerShape(12.dp)
         ) {
             Text(
-                "Aviso: as mensagens são apagadas automaticamente após 48 horas para ajudar a liberar espaço.",
+                "Mensagens disponíveis por até 48h.",
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
