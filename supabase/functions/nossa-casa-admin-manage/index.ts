@@ -58,6 +58,23 @@ Deno.serve(async (req: Request) => {
 
     let result: unknown;
     switch (action) {
+      case "plans": {
+        const { data: products, error } = await admin.from("store_products")
+          .select("id,plan_code,store,purchase_type,seats_included,active,product_kind,amount_minor,currency,google_product_id,base_plan_id,billing_period,recurring")
+          .order("plan_code", { ascending: true });
+        if (error) throw new Error("plans_query_failed");
+        const { data: transactions, error: txError } = await admin.from("store_transactions")
+          .select("product_id,subscription_status,status").limit(5000);
+        if (txError) throw new Error("plans_transactions_query_failed");
+        const counts = new Map<string, number>();
+        for (const tx of transactions || []) {
+          if (tx.subscription_status === "active" || tx.status === "verified") {
+            counts.set(tx.product_id, (counts.get(tx.product_id) || 0) + 1);
+          }
+        }
+        result = { plans: (products || []).map((p) => ({ ...p, recorded_purchases: counts.get(p.id) || 0 })) };
+        break;
+      }
       case "admin_roles": {
         if (adminRole !== "owner") return json({ error: "owner_required" }, 403);
         const { data: roles, error } = await admin.rpc("admin_list_platform_admins");
