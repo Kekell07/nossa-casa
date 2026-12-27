@@ -162,6 +162,7 @@ private val adminSections = listOf(
     AdminSection("system", "Saúde do sistema", "Saúde do sistema", "Disponibilidade, falhas e integrações."),
     AdminSection("costs", "Custos", "Custos operacionais", "Despesas fixas, variáveis e recorrentes."),
     AdminSection("audit", "Auditoria", "Auditoria e segurança", "Acessos e alterações administrativas."),
+    AdminSection("access", "Acessos", "Acessos administrativos", "Gerencie funções e permissões da equipe."),
     AdminSection("settings", "Configurações", "Configurações", "Parâmetros da plataforma e funções administrativas.")
 )
 
@@ -179,7 +180,7 @@ private fun AdminDashboardScreen(
         "finance" -> adminSections.filter { it.key in setOf("overview", "subscriptions", "finance", "costs") }
         "support" -> adminSections.filter { it.key in setOf("overview", "users", "subscriptions", "support") }
         "viewer" -> adminSections.filter { it.key != "settings" }
-        else -> adminSections
+        else -> adminSections.filter { it.key != "access" || role == "owner" }
     }
     val section = adminSections.first { it.key == selectedSection }
 
@@ -252,7 +253,7 @@ private fun AdminDashboardScreen(
                         Text("  Acessar meu Nossa Casa")
                     }
                 }
-            } else if (selectedSection in setOf("users", "subscriptions", "finance", "costs", "audit")) {
+            } else if (selectedSection in setOf("users", "subscriptions", "finance", "costs", "audit", "access")) {
                 item { AdminManagementSection(section = selectedSection) }
             } else {
                 item { AdminModuleStatus(section = section, role = role) }
