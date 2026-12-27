@@ -53,9 +53,9 @@ set search_path = ''
 as $$
 declare v_row private.platform_admins;
 begin
-  if p_actor is null or public.get_platform_admin_role(p_actor) <> 'owner'
+  if p_actor is null or public.get_platform_admin_role(p_actor) is distinct from 'owner'
      or p_user_id is null or p_user_id = p_actor
-     or p_role not in ('admin','finance','support','viewer')
+     or p_role is null or p_role not in ('admin','finance','support','viewer')
      or p_active is null
   then raise exception 'owner_required_or_invalid_data' using errcode = '42501'; end if;
 
