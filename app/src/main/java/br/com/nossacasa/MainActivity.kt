@@ -308,7 +308,7 @@ private suspend fun syncPendingEntries(
                     val saved = repository.addEvent(stablePendingRemoteId(ownerId, pending.id), pending.title, pending.eventDate, pending.recurrence, pending.customRecurrence, pending.isReminder)
                     val index = events.indexOfFirst { it.id == pending.id }
                     if (index >= 0) events[index] = CloudEntry(saved.id, saved.title, eventDate = saved.eventDate, recurrence = saved.recurrence, customRecurrence = saved.customRecurrence, isReminder = saved.isReminder)
-                    if (saved.isReminder && saved.eventDate != null) AgendaReminderNotifications.schedule(context, saved.id, saved.title, saved.eventDate)
+                    if (saved.isReminder && saved.eventDate != null) AgendaReminderNotifications.schedule(context, saved.id, saved.title, saved.eventDate, saved.recurrence)
                 }
                 "expense" -> {
                     val saved = repository.addExpense(stablePendingRemoteId(ownerId, pending.id), pending.title, pending.amountMinor, pending.category)
