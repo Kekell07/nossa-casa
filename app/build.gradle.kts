@@ -1,3 +1,4 @@
+// Mark 2 Firebase Android configuration is supplied in app/google-services.json.
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
