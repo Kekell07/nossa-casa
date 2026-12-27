@@ -25,11 +25,12 @@ internal object AgendaReminderNotifications {
     private const val EXTRA_OFFSET = "agenda_reminder_offset"
     private const val EXTRA_WEEKDAYS = "agenda_reminder_weekdays"
     private const val SCHEDULE_PREFS = "nossa_casa_agenda_alarm_signatures"
+    private val BRAZIL_ZONE = ZoneId.of("America/Sao_Paulo")
 
     fun schedule(context: Context, id: String, title: String, date: String, time: String, recurrence: String = "none", minutesBefore: Int = 60, customRecurrence: String? = null) {
         var day = runCatching { LocalDate.parse(date) }.getOrNull() ?: return
         val eventTime = runCatching { LocalTime.parse(time) }.getOrNull() ?: return
-        val today = LocalDate.now()
+        val today = LocalDate.now(BRAZIL_ZONE)
         if (recurrence == "daily") while (day < today) day = day.plusDays(1)
         val weekdays = customRecurrence?.takeIf { it.startsWith("days:") }
             ?.removePrefix("days:")?.split(",")?.mapNotNull { it.toIntOrNull()?.takeIf { value -> value in 1..7 } }?.toSet().orEmpty()
@@ -41,7 +42,7 @@ internal object AgendaReminderNotifications {
         if (recurrence == "none" && day < today) return
 
         var trigger = day.atTime(eventTime).minusMinutes(minutesBefore.toLong())
-            .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            .atZone(BRAZIL_ZONE).toInstant().toEpochMilli()
         val now = System.currentTimeMillis()
         if (trigger <= now) {
             if (recurrence == "daily") day = day.plusDays(1)
