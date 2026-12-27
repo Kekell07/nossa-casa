@@ -1,0 +1,89 @@
+package br.com.nossacasa
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import android.Manifest
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.util.Calendar
+
+internal object AgendaReminderNotifications {
+    private const val EXTRA_TITLE = "agenda_reminder_title"
+    private const val EXTRA_ID = "agenda_reminder_id"
+
+    fun schedule(context: Context, id: String, title: String, date: String) {
+        val day = runCatching { LocalDate.parse(date) }.getOrNull() ?: return
+        val now = System.currentTimeMillis()
+        var trigger = day.atTime(LocalTime.of(9, 0)).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        if (trigger <= now) trigger = now + 60_000L
+
+        val intent = Intent(context, NossaCasaAgendaReminderReceiver::class.java).apply {
+            putExtra(EXTRA_TITLE, title)
+            putExtra(EXTRA_ID, id)
+        }
+        val pending = PendingIntent.getBroadcast(
+            context,
+            id.hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending)
+    }
+
+    fun cancel(context: Context, id: String) {
+        val intent = Intent(context, NossaCasaAgendaReminderReceiver::class.java)
+        val pending = PendingIntent.getBroadcast(
+            context,
+            id.hashCode(),
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        ) ?: return
+        (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pending)
+        pending.cancel()
+    }
+
+    internal fun show(context: Context, id: String, title: String) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        PushNotifications.createChannel(context)
+        val openApp = Intent(context, MainActivity::class.java)
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            id.hashCode(),
+            openApp,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, PushNotifications.CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_nossa_casa)
+            .setContentTitle("Lembrete • Nossa Casa")
+            .setContentText(title)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(title))
+            .setContentIntent(contentIntent)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        NotificationManagerCompat.from(context).notify(id.hashCode(), notification)
+    }
+
+    internal const val titleExtra = EXTRA_TITLE
+    internal const val idExtra = EXTRA_ID
+}
+
+class NossaCasaAgendaReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val title = intent.getStringExtra(AgendaReminderNotifications.titleExtra) ?: return
+        val id = intent.getStringExtra(AgendaReminderNotifications.idExtra) ?: return
+        AgendaReminderNotifications.show(context, id, title)
+    }
+}
