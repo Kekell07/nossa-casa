@@ -1397,7 +1397,7 @@ private fun SettingsScreen(
                             notificationScope.launch {
                                 val registered = PushNotifications.syncToken(context, notificationRepository)
                                 notificationMessage = if (registered) "Este aparelho está registrado para receber notificações." else "Não foi possível registrar este aparelho. Verifique sua conexão e a sessão."
-                            },
+                            }
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(if (PushNotifications.hasPermission(context)) "Registrar este aparelho" else "Permissão de notificações necessária") }
