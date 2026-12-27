@@ -96,7 +96,7 @@ class NossaCasaMessagingService : FirebaseMessagingService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = NotificationCompat.Builder(this, PushNotifications.CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_nossa_casa)
+            .setSmallIcon(R.drawable.ic_notification_nossa_casa)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
