@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -180,6 +182,7 @@ private fun AdminDashboardScreen(
     onSignOut: () -> Unit,
     onOpenApp: () -> Unit
 ) {
+    var selectedSection by remember { mutableStateOf("overview") }
     val metrics = listOf(
         "Usuários" to overview.users.total,
         "Novos no mês" to overview.users.new_this_month,
@@ -220,6 +223,25 @@ private fun AdminDashboardScreen(
                     Text("Indicadores operacionais do produto", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf(
+                        "overview" to "Visão geral",
+                        "users" to "Usuários",
+                        "subscriptions" to "Assinaturas",
+                        "costs" to "Custos",
+                        "audit" to "Auditoria"
+                    ).forEach { (key, label) ->
+                        TextButton(onClick = { selectedSection = key }) {
+                            Text(if (selectedSection == key) "• $label" else label)
+                        }
+                    }
+                }
+            }
+            if (selectedSection == "overview") {
             items(metrics.chunked(2)) { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     pair.forEach { (label, value) ->
@@ -270,13 +292,9 @@ private fun AdminDashboardScreen(
                     }
                 }
             }
-            item {
-                Text(
-                    "Gestão de usuários, relatórios, custos e auditoria serão liberados nas próximas etapas do painel.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 8.dp)
-                )
+            }
+            } else {
+                item { AdminManagementSection(section = selectedSection) }
             }
         }
     }
