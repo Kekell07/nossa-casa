@@ -1,0 +1,7 @@
+# Gradle and Android build outputs
+.gradle/
+**/build/
+local.properties
+
+# Firebase app configuration is supplied to CI through GOOGLE_SERVICES_JSON
+app/google-services.json
