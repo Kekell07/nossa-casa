@@ -305,9 +305,10 @@ private suspend fun syncPendingEntries(
                     }
                 }
                 "event" -> {
-                    val saved = repository.addEvent(stablePendingRemoteId(ownerId, pending.id), pending.title)
+                    val saved = repository.addEvent(stablePendingRemoteId(ownerId, pending.id), pending.title, pending.eventDate, pending.recurrence, pending.customRecurrence, pending.isReminder)
                     val index = events.indexOfFirst { it.id == pending.id }
                     if (index >= 0) events[index] = CloudEntry(saved.id, saved.title, eventDate = saved.eventDate, recurrence = saved.recurrence, customRecurrence = saved.customRecurrence, isReminder = saved.isReminder)
+                    if (saved.isReminder && saved.eventDate != null) AgendaReminderNotifications.schedule(context, saved.id, saved.title, saved.eventDate)
                 }
                 "expense" -> {
                     val saved = repository.addExpense(stablePendingRemoteId(ownerId, pending.id), pending.title, pending.amountMinor, pending.category)
@@ -410,7 +411,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
             when (pending.type) {
                 "task" -> if (tasks.none { it.remoteId == pending.id }) tasks.add(0, HouseTask(nextTaskId(tasks), pending.title, false, pending.id, pending.dueDate, pending.priority, pending.assignedTo))
                 "shopping" -> if (shopping.none { it.id == pending.id }) shopping.add(0, CloudEntry(pending.id, pending.title))
-                "event" -> if (events.none { it.id == pending.id }) events.add(0, CloudEntry(pending.id, pending.title))
+                "event" -> if (events.none { it.id == pending.id }) events.add(0, CloudEntry(pending.id, pending.title, eventDate = pending.eventDate, recurrence = pending.recurrence, customRecurrence = pending.customRecurrence, isReminder = pending.isReminder))
                 "expense" -> if (expenses.none { it.id == pending.id }) expenses.add(0, ExpenseDto(pending.id, "", pending.title, pending.amountMinor, pending.category, java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()), false))
                 "habit" -> if (habits.none { it.id == pending.id }) habits.add(0, HabitDto(pending.id, "", pending.title, pending.frequency, true))
                 "budget" -> if (budgets.none { it.id == pending.id }) budgets.add(0, BudgetDto(pending.id, "", pending.category, java.text.SimpleDateFormat("yyyy-MM-01", java.util.Locale.US).format(java.util.Date()), pending.amountMinor))
@@ -2117,7 +2118,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                         val tempId = "pending-" + System.nanoTime()
                         PendingSyncGuard.tryBegin(tempId)
                         events.add(0, CloudEntry(tempId, value, eventDate = selectedDate, recurrence = recurrence, customRecurrence = customRecurrence.takeIf { recurrence == "custom" }, isReminder = isReminder))
-                        PendingLocalStore.put(context, PendingLocalEntry("event", tempId, value), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
+                        PendingLocalStore.put(context, PendingLocalEntry("event", tempId, value, eventDate = selectedDate, recurrence = recurrence, customRecurrence = customRecurrence.takeIf { recurrence == "custom" }, isReminder = isReminder), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
                         draft = ""
                         message = "Salvando…"
                         scope.launch {
