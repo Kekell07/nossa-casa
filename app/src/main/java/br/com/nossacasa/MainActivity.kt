@@ -2126,7 +2126,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                                 val saved = repository.addEvent(stablePendingRemoteId(SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty(), tempId), value, selectedDate, recurrence, customRecurrence.takeIf { recurrence == "custom" }, isReminder)
                                 val index = events.indexOfFirst { it.id == tempId }
                                 if (index >= 0) events[index] = CloudEntry(saved.id, saved.title, eventDate = saved.eventDate, recurrence = saved.recurrence, customRecurrence = saved.customRecurrence, isReminder = saved.isReminder)
-                                if (saved.isReminder && saved.eventDate != null) AgendaReminderNotifications.schedule(context, saved.id, saved.title, saved.eventDate)
+                                if (saved.isReminder && saved.eventDate != null) AgendaReminderNotifications.schedule(context, saved.id, saved.title, saved.eventDate, saved.recurrence)
                                 PendingLocalStore.remove(context, tempId)
                                 message = if (isReminder) "Lembrete salvo." else "Compromisso salvo."
                             } catch (_: Throwable) {
