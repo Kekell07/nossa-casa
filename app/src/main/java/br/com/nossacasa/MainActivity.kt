@@ -2401,7 +2401,6 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
     )
 }
 
-private fun inviteFailureMessage
 private fun inviteFailureMessage(error: Throwable, planCode: String): String {
     val detail = error.message.orEmpty().lowercase()
     val planLimit = when (planCode) { "casal" -> "2 pessoas"; "familia" -> "4 pessoas"; else -> "1 pessoa" }
