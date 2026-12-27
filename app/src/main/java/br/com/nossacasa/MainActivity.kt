@@ -836,55 +836,68 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
         } else if (household != null) {
             Text("Planos e assinatura", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text("Residência: " + household!!.name, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Individual", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("Gratuito • 1 pessoa", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                    Text("Organização individual de tarefas, compras, agenda, rotina e finanças.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (household!!.planCode == "individual") Text("Plano atual", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            Text("Escolha o nível de organização que acompanha o tamanho da sua casa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+            val currentPlanCode = household!!.planCode.lowercase()
+            val planOptions = listOf(
+                listOf("individual", "Individual", "Grátis", "—", "1 pessoa", "Tarefas, compras, agenda, hábitos e finanças para uso individual."),
+                listOf("casal", "Casal", "R$ 12,90", "R$ 129,00", "Até 2 pessoas", "Organização compartilhada, divisão de contas, tarefas, compras, agenda e rotina."),
+                listOf("familia", "Família", "R$ 19,90", "R$ 199,00", "Até 4 pessoas", "Tudo do Casal, com espaço para a família organizar a casa em conjunto.")
+            )
+            planOptions.forEach { plan ->
+                val code = plan[0]
+                val title = plan[1]
+                val monthlyPrice = plan[2]
+                val annualPrice = plan[3]
+                val capacity = plan[4]
+                val benefits = plan[5]
+                val current = currentPlanCode == code
+                val storeProductId = when (code) { "casal" -> "nossacasa_casal"; "familia" -> "nossacasa_familia"; else -> "" }
+                val monthlyCatalogId = when (code) { "casal" -> "nc_casal_monthly"; "familia" -> "nc_familia_monthly"; else -> "" }
+                val annualCatalogId = when (code) { "casal" -> "nc_casal_yearly"; "familia" -> "nc_familia_yearly"; else -> "" }
+                val storeDetails = playProductDetails[storeProductId]
+                val monthlyAvailable = code != "individual" && monthlyCatalogId in activeStoreProductIds && storeDetails?.subscriptionOfferDetails.orEmpty().any { it.basePlanId == "mensal" }
+                val annualAvailable = code != "individual" && annualCatalogId in activeStoreProductIds && storeDetails?.subscriptionOfferDetails.orEmpty().any { it.basePlanId == "anual" }
+                Card(colors = CardDefaults.cardColors(containerColor = if (current) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), border = androidx.compose.foundation.BorderStroke(if (current) 1.5.dp else 1.dp, if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                Text(capacity, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (current) Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(50)) { Text("PLANO ATUAL", modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold) }
+                        }
+                        if (code == "individual") {
+                            Text(monthlyPrice, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text("Sem cobrança e sem prazo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) { Text("MENSAL", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold); Text(monthlyPrice + "/mês", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) { Text("ANUAL", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold); Text(annualPrice + "/ano", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary); Text("12 meses pelo preço de 10", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            }
+                            Text(if (code == "casal") "Economize R$ 25,80 no plano anual." else "Economize R$ 39,80 no plano anual.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.SemiBold)
+                        }
+                        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Text(benefits, style = MaterialTheme.typography.bodyMedium)
+                        if (code == "individual") { Text(if (current) "Você está usando o plano gratuito." else "Plano gratuito disponível para uma pessoa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        else {
+                            val canStartPurchase = isAdmin && currentPlanCode == "individual"
+                            Button(enabled = canStartPurchase && monthlyAvailable, onClick = { purchaseTarget = title + " mensal" }, modifier = Modifier.fillMaxWidth()) { Text(if (current) "Plano atual" else if (monthlyAvailable) "Assinar mensal" else "Mensal • aguardando Google Play") }
+                            OutlinedButton(enabled = canStartPurchase && annualAvailable, onClick = { purchaseTarget = title + " anual" }, modifier = Modifier.fillMaxWidth()) { Text(if (annualAvailable) "Assinar anual" else "Anual • aguardando Google Play") }
+                            if (!isAdmin) Text("Somente o administrador pode contratar ou alterar o plano.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            else if (currentPlanCode != "individual" && !current) Text("A troca de plano ficará disponível quando a contratação pela Google Play estiver configurada.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            else if (!monthlyAvailable || !annualAvailable) Text("Os valores e benefícios já estão preparados. A contratação será liberada depois que os produtos forem cadastrados e publicados na Google Play.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
             }
-            if (household!!.planCode == "individual") {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        Text("Casal", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text("Até 2 pessoas • organização compartilhada")
-                        Text("Mensal: R$ 12,90", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                        Button(onClick = { purchaseTarget = "Casal mensal" }, modifier = Modifier.fillMaxWidth()) { Text("Assinar mensal") }
-                        Divider()
-                        Text("Anual: R$ 129,00", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                        Text("12 meses pelo preço de 10. Economia de R$ 25,80.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        OutlinedButton(onClick = { purchaseTarget = "Casal anual" }, modifier = Modifier.fillMaxWidth()) { Text("Assinar anual") }
-                        Text("Inclui divisão de contas, tarefas, compras, agenda e rotina compartilhadas.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        Text("Família", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text("Até 4 pessoas • organização compartilhada")
-                        Text("Mensal: R$ 19,90", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                        Button(onClick = { purchaseTarget = "Família mensal" }, modifier = Modifier.fillMaxWidth()) { Text("Assinar mensal") }
-                        Divider()
-                        Text("Anual: R$ 199,00", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                        Text("12 meses pelo preço de 10. Economia de R$ 39,80.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        OutlinedButton(onClick = { purchaseTarget = "Família anual" }, modifier = Modifier.fillMaxWidth()) { Text("Assinar anual") }
-                        Text("Inclui divisão de contas, tarefas, compras, agenda e rotina compartilhadas.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            } else {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text("Plano compartilhado ativo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(if (household!!.planCode == "familia") "Família • até 4 pessoas" else "Casal • até 2 pessoas", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                        Text("O acesso compartilhado desta residência está ativo. Para evitar cobranças duplicadas, uma segunda assinatura de plano não pode ser iniciada por esta tela.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            if (currentPlanCode != "individual") {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text("Integrante adicional", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("R$ 5,90 por integrante adicional/mês.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                        Text("Cada assinatura adicional libera mais uma vaga enquanto estiver ativa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Button(onClick = { purchaseTarget = "Integrante adicional" }, modifier = Modifier.fillMaxWidth()) { Text("Adicionar integrante") }
+                        Text("R$ 5,90 por mês para cada vaga extra.", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        Text("Cada assinatura adicional libera mais uma vaga enquanto estiver ativa. Também ficará disponível após a configuração da Google Play.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Button(enabled = isAdmin && "nc_extra_member_monthly" in activeStoreProductIds && playProductDetails["nossacasa_integrante_adicional"]?.subscriptionOfferDetails.orEmpty().any { it.basePlanId == "mensal" }, onClick = { purchaseTarget = "Integrante adicional" }, modifier = Modifier.fillMaxWidth()) { Text("Adicionar integrante") }
                     }
                 }
             }
@@ -1387,10 +1400,10 @@ private fun SettingsScreen(
                     CircularProgressIndicator()
                 } else {
                     listOf(
+                        "messages" to ("Chat" to notificationPreferences!!.messages),
                         "tasks" to ("Tarefas" to notificationPreferences!!.tasks),
                         "finance" to ("Finanças" to notificationPreferences!!.finance),
                         "agenda" to ("Agenda" to notificationPreferences!!.agenda),
-                        "messages" to ("Mensagens" to notificationPreferences!!.messages),
                         "shopping" to ("Compras" to notificationPreferences!!.shopping),
                         "habits" to ("Hábitos" to notificationPreferences!!.habits),
                         "household" to ("Atividades domésticas" to notificationPreferences!!.household)
