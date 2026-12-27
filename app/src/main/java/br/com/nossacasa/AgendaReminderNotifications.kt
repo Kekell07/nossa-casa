@@ -21,23 +21,37 @@ internal object AgendaReminderNotifications {
     private const val EXTRA_ID = "agenda_reminder_id"
     private const val EXTRA_DATE = "agenda_reminder_date"
     private const val EXTRA_RECURRENCE = "agenda_reminder_recurrence"
+    private const val EXTRA_TIME = "agenda_reminder_time"
+    private const val EXTRA_OFFSET = "agenda_reminder_offset"
 
-    fun schedule(context: Context, id: String, title: String, date: String, recurrence: String = "none") {
+    fun schedule(context: Context, id: String, title: String, date: String, time: String, recurrence: String = "none", minutesBefore: Int = 60) {
         var day = runCatching { LocalDate.parse(date) }.getOrNull() ?: return
+        val eventTime = runCatching { LocalTime.parse(time) }.getOrNull() ?: return
         val today = LocalDate.now()
         if (recurrence == "daily") while (day < today) day = day.plusDays(1)
         if (recurrence == "weekly") while (day < today) day = day.plusWeeks(1)
         if (recurrence == "monthly") while (day < today) day = day.plusMonths(1)
         if (recurrence == "none" && day < today) return
+
+        var trigger = day.atTime(eventTime).minusMinutes(minutesBefore.toLong())
+            .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val now = System.currentTimeMillis()
-        var trigger = day.atTime(LocalTime.of(9, 0)).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        if (trigger <= now) trigger = now + 60_000L
+        if (trigger <= now) {
+            if (recurrence == "daily") day = day.plusDays(1)
+            else if (recurrence == "weekly") day = day.plusWeeks(1)
+            else if (recurrence == "monthly") day = day.plusMonths(1)
+            else return
+            trigger = day.atTime(eventTime).minusMinutes(minutesBefore.toLong())
+                .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        }
 
         val intent = Intent(context, NossaCasaAgendaReminderReceiver::class.java).apply {
             putExtra(EXTRA_TITLE, title)
             putExtra(EXTRA_ID, id)
             putExtra(EXTRA_DATE, day.toString())
             putExtra(EXTRA_RECURRENCE, recurrence)
+            putExtra(EXTRA_TIME, eventTime.toString())
+            putExtra(EXTRA_OFFSET, minutesBefore)
         }
         val existing = PendingIntent.getBroadcast(
             context,
@@ -96,6 +110,8 @@ internal object AgendaReminderNotifications {
     internal const val idExtra = EXTRA_ID
     internal const val dateExtra = EXTRA_DATE
     internal const val recurrenceExtra = EXTRA_RECURRENCE
+    internal const val timeExtra = EXTRA_TIME
+    internal const val offsetExtra = EXTRA_OFFSET
 }
 
 class NossaCasaAgendaReminderReceiver : BroadcastReceiver() {
@@ -105,6 +121,8 @@ class NossaCasaAgendaReminderReceiver : BroadcastReceiver() {
         AgendaReminderNotifications.cancel(context, id)
         AgendaReminderNotifications.show(context, id, title)
         val recurrence = intent.getStringExtra(AgendaReminderNotifications.recurrenceExtra) ?: "none"
+        val time = intent.getStringExtra(AgendaReminderNotifications.timeExtra) ?: return
+        val offset = intent.getIntExtra(AgendaReminderNotifications.offsetExtra, 60)
         val date = intent.getStringExtra(AgendaReminderNotifications.dateExtra) ?: return
         val currentDate = runCatching { LocalDate.parse(date) }.getOrNull() ?: return
         val nextDate = when (recurrence) {
@@ -113,6 +131,6 @@ class NossaCasaAgendaReminderReceiver : BroadcastReceiver() {
             "monthly" -> currentDate.plusMonths(1)
             else -> null
         }
-        if (nextDate != null) AgendaReminderNotifications.schedule(context, id, title, nextDate.toString(), recurrence)
+        if (nextDate != null) AgendaReminderNotifications.schedule(context, id, title, nextDate.toString(), time, recurrence, offset)
     }
 }
