@@ -57,6 +57,18 @@ internal fun ChatScreen(repository: HouseholdRepository) {
         if (loadError != null) {
             Text(loadError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Text(
+                "Aviso: as mensagens são apagadas automaticamente após 48 horas para ajudar a liberar espaço.",
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         if (messages.isEmpty() && loadError == null) {
             Surface(
                 Modifier.fillMaxWidth().weight(1f),
