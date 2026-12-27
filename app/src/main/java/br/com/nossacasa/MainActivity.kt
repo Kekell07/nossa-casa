@@ -2119,18 +2119,20 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
 
     fun nextDate(event: CloudEntry): java.time.LocalDate? {
         var date = runCatching { java.time.LocalDate.parse(event.eventDate) }.getOrNull() ?: return null
-        if (date >= today) return date
-        when (event.recurrence) {
-            "daily" -> return today
-            "weekly" -> {
-                val days = event.customRecurrence?.removePrefix("days:")?.split(",")?.mapNotNull { it.toIntOrNull() }?.toSet().orEmpty()
-                if (days.isEmpty()) { while (date < today) date = date.plusWeeks(1); return date }
+        if (event.recurrence == "weekly") {
+            val days = event.customRecurrence?.removePrefix("days:")?.split(",")?.mapNotNull { it.toIntOrNull() }?.toSet().orEmpty()
+            if (days.isNotEmpty()) {
                 if (date < today) date = today
                 while (date.dayOfWeek.value !in days) date = date.plusDays(1)
                 return date
             }
-            "monthly" -> { while (date < today) date = date.plusMonths(1); return date }
-            else -> return date
+        }
+        if (date >= today) return date
+        return when (event.recurrence) {
+            "daily" -> today
+            "weekly" -> { while (date < today) date = date.plusWeeks(1); date }
+            "monthly" -> { while (date < today) date = date.plusMonths(1); date }
+            else -> date
         }
     }
 
