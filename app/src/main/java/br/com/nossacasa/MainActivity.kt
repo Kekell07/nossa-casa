@@ -2286,7 +2286,8 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                                 val displayDate = if (event.recurrence != "none") nextDate(event) else runCatching { java.time.LocalDate.parse(event.eventDate) }.getOrNull()
                                 val dateText = displayDate?.format(formatter) ?: "Sem data"
                                 val repeatText = if (event.recurrence == "custom") event.customRecurrence ?: "Personalizada" else labels[event.recurrence] ?: "Não se repete"
-                                Text("$dateText • ${event.eventTime ?: "Sem horário"}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                val timeText = runCatching { java.time.LocalTime.parse(event.eventTime).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) }.getOrDefault(event.eventTime ?: "Sem horário")
+                                Text("$dateText • $timeText", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(
                                     repeatText + if (event.isReminder) " • Lembrete ${event.reminderMinutesBefore?.let { when (it) { 0 -> "no horário"; 15 -> "15 min antes"; 30 -> "30 min antes"; 60 -> "1 h antes"; 120 -> "2 h antes"; 1440 -> "1 dia antes"; else -> "$it min antes" } } ?: ""}" else "",
                                     style = MaterialTheme.typography.labelSmall,
