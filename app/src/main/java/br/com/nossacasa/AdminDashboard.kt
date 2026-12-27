@@ -91,7 +91,7 @@ private sealed interface AdminAccessState {
 @Composable
 internal fun AdminModeGate(
     onSignOut: () -> Unit,
-    normalContent: @Composable () -> Unit
+    normalContent: @Composable (onReturnToAdmin: (() -> Unit)?) -> Unit
 ) {
     val userId = SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty()
     var refreshKey by remember(userId) { mutableIntStateOf(0) }
@@ -127,20 +127,9 @@ internal fun AdminModeGate(
                 Text("Verificando permissões...")
             }
         }
-        AdminAccessState.NotAdmin -> normalContent()
+        AdminAccessState.NotAdmin -> normalContent(null)
         is AdminAccessState.Authorized -> if (showNormalApp) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = { showNormalApp = false }) {
-                        Icon(Icons.Default.Shield, contentDescription = null)
-                        Text(" Voltar à Central")
-                    }
-                }
-                normalContent()
-            }
+            normalContent { showNormalApp = false }
         } else {
             AdminDashboardScreen(
                 overview = current.overview,
