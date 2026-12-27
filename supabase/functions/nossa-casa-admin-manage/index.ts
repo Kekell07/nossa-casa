@@ -105,11 +105,9 @@ Deno.serve(async (req: Request) => {
         break;
       }
       case "costs": {
-        const { data, error } = await admin.schema("private").from("admin_cost_entries")
-          .select("id,description,category,amount_minor,currency_code,effective_on,recurrence,notes,active,created_at,updated_at")
-          .order("effective_on", { ascending: false });
+        const { data, error } = await admin.rpc("admin_list_cost_entries");
         if (error) throw new Error("costs_query_failed");
-        result = { costs: data || [] };
+        result = { costs: Array.isArray(data) ? data : [] };
         break;
       }
       case "save_cost": {
@@ -123,26 +121,24 @@ Deno.serve(async (req: Request) => {
             !/^\d{4}-\d{2}-\d{2}$/.test(effectiveOn)) {
           return json({ error: "invalid_cost_data" }, 400);
         }
-        const payload = {
-          description, category, amount_minor: amountMinor, recurrence,
-          effective_on: effectiveOn, notes: String(body.notes || "").slice(0, 2000) || null,
-          active: body.active !== false, updated_by: authData.user.id,
-        };
-        const costId = typeof body.id === "string" ? body.id : "";
-        const query = costId
-          ? admin.schema("private").from("admin_cost_entries").update(payload).eq("id", costId).select("id,description,category,amount_minor,currency_code,effective_on,recurrence,notes,active").single()
-          : admin.schema("private").from("admin_cost_entries").insert({ ...payload, created_by: authData.user.id }).select("id,description,category,amount_minor,currency_code,effective_on,recurrence,notes,active").single();
-        const { data, error } = await query;
+        const { data, error } = await admin.rpc("admin_save_cost_entry", {
+          p_id: typeof body.id === "string" ? body.id : null,
+          p_description: description,
+          p_category: category,
+          p_amount_minor: amountMinor,
+          p_effective_on: effectiveOn,
+          p_recurrence: recurrence,
+          p_notes: String(body.notes || "").slice(0, 2000),
+          p_actor: authData.user.id,
+        });
         if (error) throw new Error("cost_save_failed");
         result = { cost: data };
         break;
       }
       case "audit": {
-        const { data, error } = await admin.schema("private").from("platform_admin_audit_log")
-          .select("id,actor_user_id,action,resource_type,resource_id,metadata,created_at")
-          .order("created_at", { ascending: false }).range((page - 1) * perPage, page * perPage - 1);
+        const { data, error } = await admin.rpc("admin_list_audit_entries", { p_limit: perPage });
         if (error) throw new Error("audit_query_failed");
-        result = { events: data || [], page, per_page: perPage };
+        result = { events: Array.isArray(data) ? data : [], page: 1, per_page: perPage };
         break;
       }
       default:
