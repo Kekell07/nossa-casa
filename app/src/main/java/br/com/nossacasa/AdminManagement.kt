@@ -56,6 +56,8 @@ internal fun AdminManagementSection(section: String) {
     var editingId by remember(section) { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var adminEmail by remember(section) { mutableStateOf("") }
+    var adminRole by remember(section) { mutableStateOf("viewer") }
     val scope = rememberCoroutineScope()
 
     suspend fun load() {
@@ -88,6 +90,7 @@ internal fun AdminManagementSection(section: String) {
                 "finance" -> "Atividade financeira"
                 "costs" -> "Custos operacionais"
                 "audit" -> "Registro de auditoria"
+                "access" -> "Equipe administrativa"
                 else -> "Gestão administrativa"
             },
             style = MaterialTheme.typography.titleLarge,
@@ -100,11 +103,51 @@ internal fun AdminManagementSection(section: String) {
                 "finance" -> "Transações registradas e custos operacionais. Valores de catálogo não são receita conciliada."
                 "costs" -> "Registre os custos do produto para acompanhar as despesas operacionais."
                 "audit" -> "Histórico de acessos e operações administrativas."
+                "access" -> "Somente OWNER pode conceder, alterar ou desativar funções. O usuário precisa ter uma conta no Nossa Casa."
                 else -> ""
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+
+        if (section == "access") {
+            OutlinedTextField(
+                value = adminEmail, onValueChange = { adminEmail = it },
+                modifier = Modifier.fillMaxWidth(), label = { Text("E-mail da conta Nossa Casa") }, singleLine = true
+            )
+            OutlinedTextField(
+                value = adminRole, onValueChange = { adminRole = it.lowercase().trim() },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Função: admin, finance, support ou viewer") }, singleLine = true
+            )
+            Button(
+                enabled = !saving && adminEmail.contains("@") && adminRole in setOf("admin", "finance", "support", "viewer"),
+                onClick = {
+                    saving = true
+                    message = null
+                    scope.launch {
+                        try {
+                            val response = SupabaseProvider.client.functions.invoke(
+                                function = "nossa-casa-admin-manage",
+                                body = buildJsonObject {
+                                    put("action", "set_admin_role")
+                                    put("email", adminEmail.trim())
+                                    put("role", adminRole)
+                                    put("active", true)
+                                }
+                            )
+                            response.body<JsonObject>()
+                            message = "Permissão atualizada."
+                            adminEmail = ""
+                            load()
+                        } catch (_: Throwable) {
+                            message = "Não foi possível atualizar. Confirme se a conta já existe e se você é OWNER."
+                        } finally { saving = false }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (saving) "Salvando..." else "Conceder / atualizar função") }
+            message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+        }
 
         if (section == "costs") {
             OutlinedTextField(
@@ -173,6 +216,7 @@ internal fun AdminManagementSection(section: String) {
                 "finance" -> data?.array("transactions").orEmpty()
                 "costs" -> data?.array("costs").orEmpty()
                 "audit" -> data?.array("events").orEmpty()
+                "access" -> data?.array("administrators").orEmpty()
                 else -> emptyList()
             }
             if (section == "finance") {
@@ -239,6 +283,12 @@ internal fun AdminManagementSection(section: String) {
                                     Text(row.string("action"), fontWeight = FontWeight.SemiBold)
                                     Text("Recurso: " + row.string("resource_type").ifBlank { "Sistema" })
                                     Text("Data: " + row.string("created_at").take(19))
+                                }
+                                "access" -> {
+                                    Text(row.string("email").ifBlank { row.string("user_id") }, fontWeight = FontWeight.SemiBold)
+                                    Text("Função: " + row.string("role").uppercase())
+                                    Text("Ativo: " + row.string("active"))
+                                    Text("Último acesso: " + row.string("last_access_at").ifBlank { "Ainda não acessou" }.take(19))
                                 }
                             }
                         }
