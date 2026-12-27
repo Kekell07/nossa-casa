@@ -46,6 +46,7 @@ internal class NotificationRepository {
             put("shopping", preferences.shopping)
             put("habits", preferences.habits)
             put("household", preferences.household)
+            put("updated_at", java.time.Instant.now().toString())
         }) {
             onConflict = "user_id"
             select()
