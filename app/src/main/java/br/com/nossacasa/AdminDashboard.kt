@@ -232,6 +232,7 @@ private fun AdminDashboardScreen(
                         "overview" to "Visão geral",
                         "users" to "Usuários",
                         "subscriptions" to "Assinaturas",
+                        "finance" to "Financeiro",
                         "costs" to "Custos",
                         "audit" to "Auditoria"
                     ).forEach { (key, label) ->
