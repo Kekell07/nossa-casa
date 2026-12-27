@@ -345,7 +345,7 @@ private suspend fun syncPendingEntries(
                     val index = events.indexOfFirst { it.id == pending.id }
                     if (index >= 0) events[index] = CloudEntry(saved.id, saved.title, eventDate = saved.eventDate, eventTime = saved.eventTime, recurrence = saved.recurrence, customRecurrence = saved.customRecurrence, isReminder = saved.isReminder, reminderMinutesBefore = saved.reminderMinutesBefore)
                     AgendaReminderNotifications.cancel(context, pending.id)
-                    if (saved.isReminder && saved.eventDate != null && saved.eventTime != null && saved.reminderMinutesBefore != null) AgendaReminderNotifications.schedule(context, saved.id, saved.title, saved.eventDate, saved.eventTime, saved.recurrence, saved.reminderMinutesBefore)
+                    if (saved.isReminder && saved.eventDate != null && saved.eventTime != null && saved.reminderMinutesBefore != null) AgendaReminderNotifications.schedule(context, saved.id, saved.title, saved.eventDate, saved.eventTime, saved.recurrence, saved.reminderMinutesBefore, saved.customRecurrence)
                 }
                 "expense" -> {
                     val saved = repository.addExpense(stablePendingRemoteId(ownerId, pending.id), pending.title, pending.amountMinor, pending.category)
@@ -2104,6 +2104,8 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
     var customRecurrence by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("Todos") }
     var recurrenceExpanded by remember { mutableStateOf(false) }
+    var showWeeklyDaysDialog by remember { mutableStateOf(false) }
+    var selectedWeekdays by remember { mutableStateOf(setOf(java.time.LocalDate.parse(selectedDate).dayOfWeek.value)) }
     var busy by remember { mutableStateOf(false) }
     var clearAllStep by remember { mutableStateOf(0) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -2120,7 +2122,13 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
         if (date >= today) return date
         when (event.recurrence) {
             "daily" -> return today
-            "weekly" -> { while (date < today) date = date.plusWeeks(1); return date }
+            "weekly" -> {
+                val days = event.customRecurrence?.removePrefix("days:")?.split(",")?.mapNotNull { it.toIntOrNull() }?.toSet().orEmpty()
+                if (days.isEmpty()) { while (date < today) date = date.plusWeeks(1); return date }
+                if (date < today) date = today
+                while (date.dayOfWeek.value !in days) date = date.plusDays(1)
+                return date
+            }
             "monthly" -> { while (date < today) date = date.plusMonths(1); return date }
             else -> return date
         }
@@ -2132,12 +2140,12 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
         busy = true
         showReminderDialog = false
         val tempId = "pending-" + System.nanoTime()
-        val custom = customRecurrence.takeIf { recurrence == "custom" }
+        val custom = when (recurrence) { "custom" -> customRecurrence; "weekly" -> "days:" + selectedWeekdays.sorted().joinToString(","); else -> null }
         val withReminder = reminderOffset != null
         PendingSyncGuard.tryBegin(tempId)
         events.add(0, CloudEntry(tempId, value, eventDate = selectedDate, eventTime = selectedTime, recurrence = recurrence, customRecurrence = custom, isReminder = withReminder, reminderMinutesBefore = reminderOffset))
         PendingLocalStore.put(context, PendingLocalEntry("event", tempId, value, eventDate = selectedDate, recurrence = recurrence, customRecurrence = custom, isReminder = withReminder, eventTime = selectedTime, reminderMinutesBefore = reminderOffset), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
-        if (withReminder && reminderOffset != null) AgendaReminderNotifications.schedule(context, tempId, value, selectedDate, selectedTime, recurrence, reminderOffset)
+        if (withReminder && reminderOffset != null) AgendaReminderNotifications.schedule(context, tempId, value, selectedDate, selectedTime, recurrence, reminderOffset, custom)
         draft = ""
         message = "Salvando compromisso…"
         scope.launch {
@@ -2199,7 +2207,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
         }
     }.sortedWith(compareBy<CloudEntry> { nextDate(it)?.toString() ?: it.eventDate ?: "9999-12-31" }.thenBy { it.eventTime ?: "23:59" })
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
         Text("Agenda", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Seus compromissos, no seu horário.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
@@ -2233,7 +2241,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                 }
                 Box(Modifier.fillMaxWidth()) {
                     OutlinedTextField(
-                        value = labels[recurrence] ?: "Escolher recorrência",
+                        value = if (recurrence == "weekly" && selectedWeekdays.isNotEmpty()) "Semanal • " + selectedWeekdays.sorted().joinToString(", ") { listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")[it - 1] } else labels[recurrence] ?: "Escolher recorrência",
                         onValueChange = {},
                         modifier = Modifier.fillMaxWidth().clickable { recurrenceExpanded = true },
                         readOnly = true,
@@ -2243,8 +2251,19 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                     )
                     DropdownMenu(expanded = recurrenceExpanded, onDismissRequest = { recurrenceExpanded = false }) {
                         labels.forEach { (key, label) ->
-                            DropdownMenuItem(text = { Text(label) }, onClick = { recurrence = key; recurrenceExpanded = false })
+                            DropdownMenuItem(text = { Text(label) }, onClick = {
+                            recurrence = key
+                            recurrenceExpanded = false
+                            if (key == "weekly") showWeeklyDaysDialog = true
+                        })
                         }
+                    }
+                }
+                if (recurrence == "weekly") {
+                    TextButton(onClick = { showWeeklyDaysDialog = true }, modifier = Modifier.align(Alignment.Start)) {
+                        Icon(Icons.Default.CalendarMonth, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Escolher dias da semana")
                     }
                 }
                 if (recurrence == "custom") {
@@ -2287,8 +2306,8 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
         if (visible.isEmpty()) {
             Text(if (events.isEmpty()) "Nenhum compromisso cadastrado." else "Nenhum item nesta categoria.", Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(visible, key = { it.id }) { event ->
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                visible.forEach { event ->
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         shape = RoundedCornerShape(18.dp),
@@ -2330,6 +2349,35 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
         }
     }
 
+    if (showWeeklyDaysDialog) {
+        val weekDays = listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
+        NossaCasaAlertDialog(
+            onDismissRequest = { showWeeklyDaysDialog = false },
+            icon = { Icon(Icons.Default.Repeat, null) },
+            title = { Text("Repetir em quais dias?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Selecione um ou mais dias para repetir este compromisso toda semana.")
+                    weekDays.forEachIndexed { index, label ->
+                        Row(Modifier.fillMaxWidth().clickable {
+                            val day = index + 1
+                            selectedWeekdays = if (day in selectedWeekdays) selectedWeekdays - day else selectedWeekdays + day
+                        }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = index + 1 in selectedWeekdays, onCheckedChange = { checked ->
+                                val day = index + 1
+                                selectedWeekdays = if (checked) selectedWeekdays + day else selectedWeekdays - day
+                            })
+                            Spacer(Modifier.width(8.dp))
+                            Text(label, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                    if (selectedWeekdays.isEmpty()) Text("Selecione pelo menos um dia.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                }
+            },
+            confirmButton = { Button(onClick = { showWeeklyDaysDialog = false }, enabled = selectedWeekdays.isNotEmpty(), shape = RoundedCornerShape(14.dp)) { Text("Confirmar dias") } },
+            dismissButton = { TextButton(onClick = { showWeeklyDaysDialog = false; recurrence = "none" }) { Text("Cancelar") } }
+        )
+    }
     if (showCalendar) {
         DatePickerDialog(
             onDismissRequest = { showCalendar = false },
