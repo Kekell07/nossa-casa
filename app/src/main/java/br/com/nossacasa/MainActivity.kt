@@ -474,7 +474,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
             events.clear()
             remoteEvents.forEach { event ->
                 events.add(CloudEntry(event.id, event.title, eventDate = event.eventDate, eventTime = event.eventTime, recurrence = event.recurrence, customRecurrence = event.customRecurrence, isReminder = event.isReminder, reminderMinutesBefore = event.reminderMinutesBefore))
-                if (event.isReminder && event.eventDate != null && event.eventTime != null && event.reminderMinutesBefore != null) AgendaReminderNotifications.schedule(context, event.id, event.title, event.eventDate, event.eventTime, event.recurrence, event.reminderMinutesBefore)
+                if (event.isReminder && event.eventDate != null && event.eventTime != null && event.reminderMinutesBefore != null) AgendaReminderNotifications.schedule(context, event.id, event.title, event.eventDate, event.eventTime, event.recurrence, event.reminderMinutesBefore, event.customRecurrence)
             }
             expenses.clear()
             expenses.addAll(remoteExpenses)
@@ -524,7 +524,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                 events.clear()
                 remoteEvents.forEach { event ->
                     events.add(CloudEntry(event.id, event.title, eventDate = event.eventDate, eventTime = event.eventTime, recurrence = event.recurrence, customRecurrence = event.customRecurrence, isReminder = event.isReminder, reminderMinutesBefore = event.reminderMinutesBefore))
-                    if (event.isReminder && event.eventDate != null && event.eventTime != null && event.reminderMinutesBefore != null) AgendaReminderNotifications.schedule(context, event.id, event.title, event.eventDate, event.eventTime, event.recurrence, event.reminderMinutesBefore)
+                    if (event.isReminder && event.eventDate != null && event.eventTime != null && event.reminderMinutesBefore != null) AgendaReminderNotifications.schedule(context, event.id, event.title, event.eventDate, event.eventTime, event.recurrence, event.reminderMinutesBefore, event.customRecurrence)
                 }
                 expenses.clear()
                 expenses.addAll(remoteExpenses)
