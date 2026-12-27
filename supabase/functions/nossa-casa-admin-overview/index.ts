@@ -21,7 +21,7 @@ Deno.serve(async (req: Request) => {
     if (!url || !anonKey || !serviceKey) return json({ error: "server_not_configured" }, 503);
 
     const authorization = req.headers.get("Authorization") || "";
-    const jwt = authorization.replace(/^Bearer\\s+/i, "");
+    const jwt = authorization.replace(/^Bearer\s+/i, "");
     if (!jwt || jwt === authorization) return json({ error: "authentication_required" }, 401);
 
     const authClient = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
