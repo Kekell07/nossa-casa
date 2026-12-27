@@ -217,7 +217,8 @@ class MainActivity : FragmentActivity() {
                     } else {
                         biometricUnlocked = true
                         if (recentPasswordAuth) prefs.edit().remove("recent_password_auth").apply()
-                        NossaCasaApp(
+                        AdminModeGate(onSignOut = { biometricUnlocked = false; signOut() }) {
+                            NossaCasaApp(
                             biometricEnabled = biometricEnabled,
                             onEnableBiometric = {
                                 val available = BiometricManager.from(this@MainActivity)
@@ -251,7 +252,8 @@ class MainActivity : FragmentActivity() {
                                 paletteMode = selected
                                 prefs.edit().putString("palette_mode", selected).apply()
                             }
-                        )
+                            )
+                        }
                     }
                 }
             }
