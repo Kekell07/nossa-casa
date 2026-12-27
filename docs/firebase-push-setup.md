@@ -58,3 +58,15 @@ Depois de adicionar o arquivo Firebase ao build e configurar `FIREBASE_SERVICE_A
 6. Verifique `notifications.push_sent_at` e os logs da função `nossa-casa-send-push`.
 
 Não considere push em segundo plano validado até concluir esse teste em um aparelho real.
+
+## Registro automático e retentativa
+
+O aplicativo registra/atualiza o token FCM sempre que uma sessão autenticada é aberta, desde que a permissão Android esteja concedida. Quando o token muda, a próxima inicialização sincroniza o token atualizado.
+
+Notificações sem um dispositivo ativo não são marcadas como enviadas. Ao registrar um aparelho, notificações pendentes das últimas 48 horas são reenviadas. Uma rotina do banco também tenta novamente, a cada 5 minutos, envios pendentes para contas com token ativo. O campo `push_sent_at` só é preenchido quando o Firebase aceita o envio para todos os aparelhos ativos daquela conta.
+
+O payload contém `notification` e prioridade Android alta: com o app em segundo plano, o Android exibe a notificação pelo sistema; com o app aberto, `NossaCasaMessagingService` a exibe.
+
+## Fuso horário
+
+Os horários do chat são convertidos de UTC para `America/Sao_Paulo` antes de serem exibidos. Os lembretes da agenda também são programados usando o fuso de Brasília, independentemente do fuso configurado no aparelho.
