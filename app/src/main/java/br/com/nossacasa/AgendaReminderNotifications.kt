@@ -23,14 +23,20 @@ internal object AgendaReminderNotifications {
     private const val EXTRA_RECURRENCE = "agenda_reminder_recurrence"
     private const val EXTRA_TIME = "agenda_reminder_time"
     private const val EXTRA_OFFSET = "agenda_reminder_offset"
+    private const val EXTRA_WEEKDAYS = "agenda_reminder_weekdays"
     private const val SCHEDULE_PREFS = "nossa_casa_agenda_alarm_signatures"
 
-    fun schedule(context: Context, id: String, title: String, date: String, time: String, recurrence: String = "none", minutesBefore: Int = 60) {
+    fun schedule(context: Context, id: String, title: String, date: String, time: String, recurrence: String = "none", minutesBefore: Int = 60, customRecurrence: String? = null) {
         var day = runCatching { LocalDate.parse(date) }.getOrNull() ?: return
         val eventTime = runCatching { LocalTime.parse(time) }.getOrNull() ?: return
         val today = LocalDate.now()
         if (recurrence == "daily") while (day < today) day = day.plusDays(1)
-        if (recurrence == "weekly") while (day < today) day = day.plusWeeks(1)
+        val weekdays = customRecurrence?.takeIf { it.startsWith("days:") }
+            ?.removePrefix("days:")?.split(",")?.mapNotNull { it.toIntOrNull()?.takeIf { value -> value in 1..7 } }?.toSet().orEmpty()
+        if (recurrence == "weekly" && weekdays.isNotEmpty()) {
+            if (day < today) day = today
+            while (day.dayOfWeek.value !in weekdays) day = day.plusDays(1)
+        } else if (recurrence == "weekly") while (day < today) day = day.plusWeeks(1)
         if (recurrence == "monthly") while (day < today) day = day.plusMonths(1)
         if (recurrence == "none" && day < today) return
 
@@ -39,7 +45,10 @@ internal object AgendaReminderNotifications {
         val now = System.currentTimeMillis()
         if (trigger <= now) {
             if (recurrence == "daily") day = day.plusDays(1)
-            else if (recurrence == "weekly") day = day.plusWeeks(1)
+            else if (recurrence == "weekly" && weekdays.isNotEmpty()) {
+                day = day.plusDays(1)
+                while (day.dayOfWeek.value !in weekdays) day = day.plusDays(1)
+            } else if (recurrence == "weekly") day = day.plusWeeks(1)
             else if (recurrence == "monthly") day = day.plusMonths(1)
             else return
             trigger = day.atTime(eventTime).minusMinutes(minutesBefore.toLong())
@@ -53,8 +62,9 @@ internal object AgendaReminderNotifications {
             putExtra(EXTRA_RECURRENCE, recurrence)
             putExtra(EXTRA_TIME, eventTime.toString())
             putExtra(EXTRA_OFFSET, minutesBefore)
+            putExtra(EXTRA_WEEKDAYS, weekdays.sorted().joinToString(","))
         }
-        val signature = "$title|$day|$eventTime|$recurrence|$minutesBefore"
+        val signature = "$title|$day|$eventTime|$recurrence|$minutesBefore|" + weekdays.sorted().joinToString(",")
         val prefs = context.getSharedPreferences(SCHEDULE_PREFS, Context.MODE_PRIVATE)
         val existing = PendingIntent.getBroadcast(
             context,
@@ -129,6 +139,7 @@ internal object AgendaReminderNotifications {
     internal const val recurrenceExtra = EXTRA_RECURRENCE
     internal const val timeExtra = EXTRA_TIME
     internal const val offsetExtra = EXTRA_OFFSET
+    internal const val weekdaysExtra = EXTRA_WEEKDAYS
 }
 
 class NossaCasaAgendaReminderReceiver : BroadcastReceiver() {
@@ -142,12 +153,18 @@ class NossaCasaAgendaReminderReceiver : BroadcastReceiver() {
         val date = intent.getStringExtra(AgendaReminderNotifications.dateExtra) ?: return
         AgendaReminderNotifications.show(context, id, title, date, time)
         val currentDate = runCatching { LocalDate.parse(date) }.getOrNull() ?: return
+        val weekdays = intent.getStringExtra(AgendaReminderNotifications.weekdaysExtra)
+            ?.split(",")?.mapNotNull { it.toIntOrNull() }?.toSet().orEmpty()
         val nextDate = when (recurrence) {
             "daily" -> currentDate.plusDays(1)
-            "weekly" -> currentDate.plusWeeks(1)
+            "weekly" -> if (weekdays.isNotEmpty()) {
+                var next = currentDate.plusDays(1)
+                while (next.dayOfWeek.value !in weekdays) next = next.plusDays(1)
+                next
+            } else currentDate.plusWeeks(1)
             "monthly" -> currentDate.plusMonths(1)
             else -> null
         }
-        if (nextDate != null) AgendaReminderNotifications.schedule(context, id, title, nextDate.toString(), time, recurrence, offset)
+        if (nextDate != null) AgendaReminderNotifications.schedule(context, id, title, nextDate.toString(), time, recurrence, offset, if (weekdays.isNotEmpty()) "days:" + weekdays.sorted().joinToString(",") else null)
     }
 }
