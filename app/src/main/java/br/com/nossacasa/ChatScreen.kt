@@ -1,9 +1,37 @@
+
+internal object ChatReadState {
+    private const val PREFS_NAME = "nossa_casa_chat_read"
+
+    fun unreadCount(context: android.content.Context, userId: String, messages: List<ChatMessageDto>): Int {
+        if (userId.isBlank()) return 0
+        val prefs = context.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+        val lastReadAt = prefs.getString("last_read_$userId", null)
+        return messages.count { message ->
+            message.senderId != userId && (lastReadAt == null || message.createdAt > lastReadAt)
+        }
+    }
+
+    fun markRead(context: android.content.Context, userId: String, messages: List<ChatMessageDto>) {
+        if (userId.isBlank()) return
+        val latestIncoming = messages.asSequence()
+            .filter { it.senderId != userId }
+            .maxByOrNull { it.createdAt }
+            ?.createdAt ?: return
+        val prefs = context.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+        val previous = prefs.getString("last_read_$userId", null)
+        if (previous == null || latestIncoming > previous) {
+            prefs.edit().putString("last_read_$userId", latestIncoming).apply()
+        }
+    }
+}
+
 package br.com.nossacasa
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,7 +45,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun ChatScreen(repository: HouseholdRepository) {
+internal fun ChatScreen(repository: HouseholdRepository, onUnreadCountChanged: (Int) -> Unit) {
+    val context = LocalContext.current
     val currentUserId = SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty()
     val messages = remember { mutableStateListOf<ChatMessageDto>() }
     val listState = rememberLazyListState()
@@ -35,6 +64,8 @@ internal fun ChatScreen(repository: HouseholdRepository) {
                     messages.clear()
                     messages.addAll(latest)
                 }
+                ChatReadState.markRead(context, currentUserId, latest)
+                onUnreadCountChanged(0)
                 loadError = null
             } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
                 loadError = "Não foi possível carregar as mensagens agora."
@@ -140,6 +171,8 @@ internal fun ChatScreen(repository: HouseholdRepository) {
                                 val latest = repository.loadChatMessages()
                                 messages.clear()
                                 messages.addAll(latest)
+                                ChatReadState.markRead(context, currentUserId, latest)
+                                onUnreadCountChanged(0)
                             } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
                                 sendError = "Não foi possível enviar. Tente novamente."
                             } finally {
