@@ -1,7 +1,7 @@
 # Central Administrativa Nossa Casa
 
 ## Base preservada
-- Mark 1: `Mark-20261227-24.8MB` (Build #595, commit `13c77528b7f73ecef474b52a235fb8cf33da7c24f7117dd6dddcd074c4c88da7`).
+- Mark 1: `Mark-20261227-24.8MB` (Build #595, commit `13c77528b7f73ecef474b52a235fb8cf33da7c24`).
 - A implementação continua isolada na branch `feature/admin-from-mark1-20261227` e no PR #12.
 - O site público Floot não faz parte deste trabalho.
 - A conta OWNER permanece vinculada ao usuário Auth existente `venarkjr37@gmail.com`; o e-mail administrativo não foi alterado.
