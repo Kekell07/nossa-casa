@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import io.github.jan.supabase.auth.auth
 
@@ -131,7 +132,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                 expenseInstallments.clear()
                 expenseInstallments.addAll(repository.loadExpenseInstallments())
                 insightsUnlocked = repository.hasFinanceInsights()
-            } catch (_: Throwable) {
+            } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
                 message = "Não foi possível carregar os dados financeiros dos moradores."
             } finally { financeLoading = false }
         }
@@ -259,7 +260,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                                 if (index >= 0) budgets[index] = saved
                                 PendingLocalStore.remove(context, tempId)
                                 message = "Orçamento adicionado."
-                            } catch (_: Throwable) { message = "Registro salvo. A atualização será concluída em segundo plano." }
+                            } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) { message = "Registro salvo. A atualização será concluída em segundo plano." }
                             finally { PendingSyncGuard.finish(tempId) }
                         } else {
                             if (targetId.startsWith("pending-")) {
@@ -274,7 +275,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                         editingBudgetId = null
                         budgetCategory = "Casa"
                         budgetLimit = ""
-                    } catch (_: Throwable) { message = "Não foi possível atualizar. Tente novamente." }
+                    } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) { message = "Não foi possível atualizar. Tente novamente." }
                 }
             }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (editingBudgetId == null) "Adicionar orçamento" else "Salvar alterações") }
@@ -299,7 +300,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                                     budgets.removeAll { it.id == budget.id }
                                     if (editingBudgetId == budget.id) { editingBudgetId = null; budgetCategory = "Casa"; budgetLimit = "" }
                                     message = "Faturamento removido."
-                                } catch (_: Throwable) { message = "Não foi possível remover. Tente novamente." }
+                                } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) { message = "Não foi possível remover. Tente novamente." }
                             }
                         }) { Icon(Icons.Default.Delete, contentDescription = "Remover orçamento") }
                     }
@@ -333,7 +334,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                                     repository.saveFinanceModel(item.first)
                                     financeModel = item.first
                                     message = "Modelo " + item.second + " selecionado."
-                                } catch (error: Throwable) { message = error.message ?: "Não foi possível selecionar o modelo." }
+                                } catch (cancelled: CancellationException) { throw cancelled } catch (error: Throwable) { message = error.message ?: "Não foi possível selecionar o modelo." }
                             }
                         }, modifier = Modifier.fillMaxWidth()) {
                             Text(if (selected) "Modelo em uso" else if (locked) "Disponível no Casal e Família" else "Selecionar modelo")
@@ -409,7 +410,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                                                 val index = expenses.indexOfFirst { it.id == expense.id }
                                                 if (index >= 0) expenses[index] = expenses[index].copy(isPaid = nextPaid)
                                                 message = if (nextPaid) "Despesa marcada como paga." else "Marcação desfeita. Despesa pendente."
-                                            } catch (_: Throwable) {
+                                            } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
                                                 message = "Não foi possível atualizar o pagamento. Tente novamente."
                                             }
                                         }
@@ -472,7 +473,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                                                         (savedByUser[profile.userId] ?: 0L) / 100.0
                                                     )
                                                 }
-                                            } catch (_: Throwable) {
+                                            } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
                                                 message = "Não foi possível carregar a divisão desta conta."
                                             }
                                         }
@@ -599,7 +600,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                                             try {
                                                 repository.saveExpenseAllocations(expense.id, parsedAllocations)
                                                 message = "Divisão da conta salva."
-                                            } catch (error: Throwable) {
+                                            } catch (cancelled: CancellationException) { throw cancelled } catch (error: Throwable) {
                                                 message = error.message ?: "Não foi possível salvar a divisão."
                                             }
                                         }
@@ -730,7 +731,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                             val saved = repository.addExpense(remoteId, cleanTitle, cents, cleanCategory, count, firstInstallmentDueDate)
                             try {
                                 repository.createExpenseInstallments(saved.id, count!!, firstInstallmentDueDate, installmentCents!!)
-                            } catch (error: Throwable) {
+                            } catch (cancelled: CancellationException) { throw cancelled } catch (error: Throwable) {
                                 runCatching { repository.deleteExpense(saved.id) }
                                 throw error
                             }
@@ -745,7 +746,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                             firstInstallmentDueDate = ""
                             dueDateCalendarOpen = false
                             message = "Compra parcelada adicionada ao histórico."
-                        } catch (error: Throwable) {
+                        } catch (cancelled: CancellationException) { throw cancelled } catch (error: Throwable) {
                             message = error.message ?: "Não foi possível salvar a compra parcelada. Tente novamente."
                         } finally { busy = false }
                     }
@@ -769,7 +770,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                             if (index >= 0) expenses[index] = saved
                             PendingLocalStore.remove(context, tempId)
                             message = "Despesa salva."
-                        } catch (_: Throwable) {
+                        } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
                             message = "Despesa salva. A atualização será concluída em segundo plano."
                         } finally { PendingSyncGuard.finish(tempId); busy = false }
                     }
@@ -847,7 +848,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                                         val index = expenseInstallments.indexOfFirst { it.id == item.id }
                                         if (index >= 0) expenseInstallments[index] = expenseInstallments[index].copy(paidAt = java.time.Instant.now().toString())
                                         message = "Parcela marcada como paga."
-                                    } catch (_: Throwable) { message = "Não foi possível marcar a parcela como paga." }
+                                    } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) { message = "Não foi possível marcar a parcela como paga." }
                                 }
                             }) { Text("Marcar paga") }
                         } else {
@@ -906,7 +907,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                         }
                         scope.launch {
                             try { repository.deleteExpense(expense.id); expenses.removeAll { it.id == expense.id } }
-                            catch (_: Throwable) { message = "Não foi possível remover o lançamento. Tente novamente." }
+                            catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) { message = "Não foi possível remover o lançamento. Tente novamente." }
                         }
                     }) { Icon(Icons.Default.Delete, contentDescription = "Excluir despesa") }
                 }
@@ -999,7 +1000,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                                 if (index >= 0) expenses[index] = expenses[index].copy(isPaid = nowPaid)
                                 paymentExpense = null
                                 message = "Pagamento registrado."
-                            } catch (error: Throwable) { message = if (error.message.orEmpty().contains("payment_exceeds_expense_balance")) "O pagamento ultrapassa o saldo pendente. Atualize a tela e tente novamente." else error.message ?: "Não foi possível registrar o pagamento." }
+                            } catch (cancelled: CancellationException) { throw cancelled } catch (error: Throwable) { message = if (error.message.orEmpty().contains("payment_exceeds_expense_balance")) "O pagamento ultrapassa o saldo pendente. Atualize a tela e tente novamente." else error.message ?: "Não foi possível registrar o pagamento." }
                             finally { paymentBusy = false }
                         }
                     }) { Text(if (paymentBusy) "Salvando…" else "Confirmar pagamento") }
@@ -1031,7 +1032,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
                                     financeNames = repository.loadMemberFinanceNames()
                                     incomeDialogOpen = false
                                     message = "Seus valores foram salvos."
-                                } catch (error: Throwable) { message = error.message ?: "Não foi possível salvar seus valores." }
+                                } catch (cancelled: CancellationException) { throw cancelled } catch (error: Throwable) { message = error.message ?: "Não foi possível salvar seus valores." }
                                 finally { financeLoading = false }
                             }
                         }
@@ -1133,7 +1134,7 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
     var clearAllHabitsStep by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(Unit) { try { weekCompletions = repository.loadHabitCompletionsLast7Days() } catch (_: Throwable) { weekCompletions = emptyList() } }
+    LaunchedEffect(Unit) { try { weekCompletions = repository.loadHabitCompletionsLast7Days() } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) { weekCompletions = emptyList() } }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Rotina da casa", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("Criem hábitos simples e acompanhem a consistência.")
@@ -1169,13 +1170,13 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
                                 if (index >= 0) habits[index] = saved
                                 PendingLocalStore.remove(context, tempId)
                                 message = "Rotina salva."
-                            } catch (_: Throwable) { message = "Rotina salva. A atualização será concluída em segundo plano." }
+                            } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) { message = "Rotina salva. A atualização será concluída em segundo plano." }
                             finally { PendingSyncGuard.finish(tempId) }
                         }
                         editingHabitId = null
                         title = ""
                         frequency = "daily"
-                    } catch (_: Throwable) { message = "Não foi possível salvar a rotina. Tente novamente." }
+                    } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) { message = "Não foi possível salvar a rotina. Tente novamente." }
                     finally { busy = false }
                 }
             }
@@ -1230,7 +1231,7 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
                                 completedToday.removeAll { it == habit.id }
                                 if (editingHabitId == habit.id) { editingHabitId = null; title = ""; frequency = "daily" }
                                 message = "Rotina removida."
-                            } catch (_: Throwable) { message = "Não foi possível remover a rotina. Tente novamente." }
+                            } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) { message = "Não foi possível remover a rotina. Tente novamente." }
                         }
                     }) { Icon(Icons.Default.Delete, contentDescription = "Excluir rotina") }
                     Button(enabled = !busy && !habit.id.startsWith("pending-"), onClick = {
@@ -1250,7 +1251,7 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
                                     weekCompletions = repository.loadHabitCompletionsLast7Days()
                                     message = "Hábito concluído hoje."
                                 }
-                            } catch (error: Throwable) {
+                            } catch (cancelled: CancellationException) { throw cancelled } catch (error: Throwable) {
                                 message = if (error.message?.contains("duplicate", true) == true) "Este hábito já foi marcado hoje." else "Não foi possível atualizar. Tente novamente."
                             } finally { busy = false }
                         }
@@ -1288,7 +1289,7 @@ internal fun HabitsScreen(habits: MutableList<HabitDto>, completedToday: Mutable
                         title = ""
                         frequency = "daily"
                         message = "Lista de rotinas apagada."
-                    } catch (_: Throwable) {
+                    } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
                         message = "Não foi possível apagar todas as rotinas. Tente novamente."
                     } finally { busy = false }
                 }
