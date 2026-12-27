@@ -688,6 +688,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
     val playProductDetails = remember { mutableStateMapOf<String, ProductDetails>() }
     val processingPurchaseTokens = remember { mutableSetOf<String>() }
     var billingReady by remember { mutableStateOf(false) }
+    var annualBilling by remember { mutableStateOf(false) }
 
     fun processGooglePlayPurchase(purchase: Purchase) {
         if (purchase.purchaseState == Purchase.PurchaseState.PENDING) {
@@ -894,13 +895,17 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
         if (loading) {
             CircularProgressIndicator()
         } else if (household != null) {
-            Text("Seu plano", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Planos e assinatura", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text("Residência: " + household!!.name, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !annualBilling, onClick = { annualBilling = false }, label = { Text("Mensal") })
+                FilterChip(selected = annualBilling, onClick = { annualBilling = true }, label = { Text("Anual • 2 meses grátis") })
+            }
             val planCardColor = MaterialTheme.colorScheme.surfaceVariant
             listOf(
                 Triple("Individual", "Gratuito • 1 pessoa", household!!.planCode == "individual"),
-                Triple("Casal", "R$ 19,90 • pagamento único • até 2 pessoas", household!!.planCode == "casal"),
-                Triple("Família", "R$ 34,90 • pagamento único • até 4 pessoas", household!!.planCode == "familia")
+                Triple("Casal", if (annualBilling) "R$ 129,00/ano • até 2 pessoas" else "R$ 12,90/mês • até 2 pessoas", household!!.planCode == "casal"),
+                Triple("Família", if (annualBilling) "R$ 199,00/ano • até 4 pessoas" else "R$ 19,90/mês • até 4 pessoas", household!!.planCode == "familia")
             ).forEach { (name, details, isCurrent) ->
                 val premium = name != "Individual"
                 val benefits = when (name) {
@@ -939,14 +944,10 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                             val currentRank = when (household!!.planCode) { "familia" -> 2; "casal" -> 1; else -> 0 }
                             val targetRank = when (name) { "Família" -> 2; "Casal" -> 1; else -> 0 }
                             if (targetRank < currentRank) {
-                                Text("Não é possível voltar para um plano anterior nesta conta. O plano já adquirido foi pago em valor único e não pode ser rebaixado.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                                Text("Plano inferior indisponível", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.End))
+                                Text("A troca para um plano inferior ficará disponível no gerenciamento da assinatura após a ativação da cobrança recorrente.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Alteração em preparação", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.End))
                             } else {
-                                TextButton(onClick = {
-                                    val latestRank = when (household?.planCode) { "familia" -> 2; "casal" -> 1; else -> 0 }
-                                    if (targetRank < latestRank) message = "Não é possível voltar para um plano anterior nesta conta. O plano já adquirido foi pago em valor único."
-                                    else purchaseTarget = name
-                                }, modifier = Modifier.align(Alignment.End)) { Text("Selecionar plano") }
+                                TextButton(onClick = { message = "A contratação mensal e anual estará disponível assim que os produtos de assinatura forem ativados na Google Play." }, modifier = Modifier.align(Alignment.End)) { Text("Assinatura em preparação") }
                             }
                         }
                     }
@@ -959,9 +960,9 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                         Text("A vaga adicional está disponível para os planos Casal e Família.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         TextButton(onClick = { purchaseTarget = "Casal" }, modifier = Modifier.align(Alignment.End)) { Text("Ver planos compartilhados") }
                     } else {
-                        Text("R$ 4,90 por pessoa, pagamento único. Sem renovação automática.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Cada vaga adicional amplia o limite de integrantes da residência.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = { purchaseTarget = "Integrante adicional" }, modifier = Modifier.align(Alignment.End)) { Text("Adquirir +1 Acesso") }
+                        Text("R$ 5,90/mês por integrante adicional.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Cada vaga adicional amplia o limite de integrantes da residência. A contratação será liberada junto com as assinaturas.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = { message = "A contratação de integrante adicional será liberada após a ativação das assinaturas na Google Play." }, modifier = Modifier.align(Alignment.End)) { Text("Disponível em breve") }
                     }
                 }
             }
@@ -1036,10 +1037,10 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                                 Text("Traga mais gente para o Nossa Casa", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                 if (household!!.planCode == "individual") {
                                     Text("Conheça os planos Casal e Família para compartilhar a organização da casa e liberar vagas para novos integrantes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                    Button(onClick = { purchaseTarget = "Casal" }, modifier = Modifier.fillMaxWidth()) { Text("Ver planos e valores") }
+                                    Button(onClick = { message = "Confira os valores mensais e anuais na seção Planos e assinatura acima." }, modifier = Modifier.fillMaxWidth()) { Text("Ver planos e valores") }
                                 } else {
-                                    Text("Sua residência já tem um plano compartilhado. Para ampliar o limite, adicione mais um integrante por R$ 4,90, em pagamento único.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                    Button(onClick = { purchaseTarget = "Integrante adicional" }, modifier = Modifier.fillMaxWidth()) { Text("Adquirir +1 Acesso") }
+                                    Text("Sua residência já tem um plano compartilhado. O integrante adicional custa R$ 5,90 por mês.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    Button(onClick = { message = "A contratação de integrante adicional será liberada após a ativação das assinaturas na Google Play." }, modifier = Modifier.fillMaxWidth()) { Text("Disponível em breve") }
                                 }
                             }
                         }
@@ -1138,7 +1139,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                     if (household?.planCode == "individual") {
                         Text("O plano Gratuito é individual. Para compartilhar a residência, escolha o plano Casal ou Família.")
                     } else {
-                        Text("Todas as vagas do plano ${household?.planCode ?: ""} estão ocupadas. Para convidar mais uma pessoa, adicione 1 integrante por R$ 4,90, em pagamento único.")
+                        Text("Todas as vagas do plano ${household?.planCode ?: ""} estão ocupadas. O integrante adicional custa R$ 5,90 por mês e estará disponível após a ativação das assinaturas.")
                     }
                 },
                 confirmButton = {
@@ -2058,7 +2059,7 @@ private fun inviteFailureMessage(error: Throwable, planCode: String): String {
     return when {
         "household_capacity_reached" in detail || "capacity" in detail ->
             if (planCode == "individual") "O plano Gratuito permite 1 pessoa. Escolha Casal ou Família para compartilhar a residência."
-            else "Todas as vagas do plano (" + planLimit + ") estão ocupadas. Para adicionar outra pessoa, compre +1 integrante por R$ 4,90."
+            else "Todas as vagas do plano (" + planLimit + ") estão ocupadas. Para adicionar outra pessoa, contrate +1 integrante por R$ 5,90/mês."
         "admin_required" in detail || "not allowed" in detail ->
             "Somente o administrador da residência pode enviar convites."
         "pending_invite_exists" in detail ->
