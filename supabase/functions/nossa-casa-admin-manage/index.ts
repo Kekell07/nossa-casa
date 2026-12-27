@@ -87,9 +87,14 @@ Deno.serve(async (req: Request) => {
           .order("created_at", { ascending: false }).range((page - 1) * perPage, page * perPage - 1);
         if (error) throw new Error("subscriptions_query_failed");
         const userIds = [...new Set((data || []).map((x) => x.user_id))];
+        const productIds = [...new Set((data || []).map((x) => x.product_id))];
         const [productsResult, profilesResult] = await Promise.all([
-          admin.from("store_products").select("id,plan_code,product_kind,billing_period,amount_minor,currency,recurring").in("id", [...new Set((data || []).map((x) => x.product_id))]),
-          userIds.length ? admin.from("profiles").select("user_id,display_name").in("user_id", userIds) : Promise.resolve({ data: [], error: null }),
+          productIds.length
+            ? admin.from("store_products").select("id,plan_code,product_kind,billing_period,amount_minor,currency,recurring").in("id", productIds)
+            : Promise.resolve({ data: [], error: null }),
+          userIds.length
+            ? admin.from("profiles").select("user_id,display_name").in("user_id", userIds)
+            : Promise.resolve({ data: [], error: null }),
         ]);
         if (productsResult.error || profilesResult.error) throw new Error("subscriptions_query_failed");
         const products = new Map((productsResult.data || []).map((x) => [x.id, x]));
