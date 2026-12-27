@@ -1,0 +1,159 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2.90.1";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+const allowedCategories = new Set([
+  "infrastructure", "platform", "domain", "email", "notifications",
+  "tools", "taxes", "accounting", "other",
+]);
+const allowedRecurrences = new Set(["one_time", "monthly", "annual"]);
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+
+  try {
+    const url = Deno.env.get("SUPABASE_URL") || "";
+    const anonKey = Deno.env.get("SUPABASE_ANON_KEY") || "";
+    const secretKeys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
+    const serviceKey = secretKeys.default || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+    if (!url || !anonKey || !serviceKey) return json({ error: "server_not_configured" }, 503);
+
+    const authorization = req.headers.get("Authorization") || "";
+    const jwt = authorization.replace(/^Bearer\s+/i, "");
+    if (!jwt || jwt === authorization) return json({ error: "authentication_required" }, 401);
+
+    const authClient = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: authData, error: authError } = await authClient.auth.getUser(jwt);
+    if (authError || !authData.user) return json({ error: "invalid_session" }, 401);
+
+    const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: allowed, error: roleError } = await admin.rpc("is_platform_admin", { p_user_id: authData.user.id });
+    if (roleError) {
+      console.error("Admin role check failed", roleError.code || "role_check_error");
+      return json({ error: "admin_authorization_unavailable" }, 503);
+    }
+    if (allowed !== true) return json({ error: "admin_access_required" }, 403);
+
+    const body = await req.json().catch(() => ({}));
+    const action = typeof body.action === "string" ? body.action : "";
+    const page = Math.max(1, Math.min(100, Number(body.page) || 1));
+    const perPage = Math.max(1, Math.min(100, Number(body.per_page) || 50));
+
+    let result: unknown;
+    switch (action) {
+      case "users": {
+        const { data, error } = await admin.auth.admin.listUsers({ page, perPage });
+        if (error) throw new Error("users_query_failed");
+        const ids = data.users.map((u) => u.id);
+        const [profilesResult, membershipsResult, householdsResult] = ids.length
+          ? await Promise.all([
+              admin.from("profiles").select("user_id,display_name,created_at").in("user_id", ids),
+              admin.from("household_members").select("user_id,household_id,role,status").in("user_id", ids),
+              admin.from("households").select("id,owner_user_id,name,plan_code").in("owner_user_id", ids),
+            ])
+          : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }];
+        if (profilesResult.error || membershipsResult.error || householdsResult.error) throw new Error("users_query_failed");
+        const profiles = new Map((profilesResult.data || []).map((p) => [p.user_id, p]));
+        const memberships = membershipsResult.data || [];
+        const homes = householdsResult.data || [];
+        result = {
+          page, per_page: perPage,
+          users: data.users.map((u) => ({
+            id: u.id,
+            email: u.email || "",
+            created_at: u.created_at,
+            last_sign_in_at: u.last_sign_in_at,
+            banned_until: u.banned_until,
+            display_name: profiles.get(u.id)?.display_name || "",
+            households: memberships.filter((m) => m.user_id === u.id).length,
+            owned_households: homes.filter((h) => h.owner_user_id === u.id).map((h) => ({
+              id: h.id, name: h.name, plan_code: h.plan_code,
+            })),
+          })),
+        };
+        break;
+      }
+      case "subscriptions": {
+        const { data, error } = await admin.from("store_transactions")
+          .select("id,store,product_id,user_id,household_id,status,subscription_status,expires_at,auto_renewing,created_at,verified_at,last_verified_at,order_id,latest_order_id")
+          .order("created_at", { ascending: false }).range((page - 1) * perPage, page * perPage - 1);
+        if (error) throw new Error("subscriptions_query_failed");
+        const userIds = [...new Set((data || []).map((x) => x.user_id))];
+        const [productsResult, profilesResult] = await Promise.all([
+          admin.from("store_products").select("id,plan_code,product_kind,billing_period,amount_minor,currency,recurring").in("id", [...new Set((data || []).map((x) => x.product_id))]),
+          userIds.length ? admin.from("profiles").select("user_id,display_name").in("user_id", userIds) : Promise.resolve({ data: [], error: null }),
+        ]);
+        if (productsResult.error || profilesResult.error) throw new Error("subscriptions_query_failed");
+        const products = new Map((productsResult.data || []).map((x) => [x.id, x]));
+        const profiles = new Map((profilesResult.data || []).map((x) => [x.user_id, x]));
+        result = {
+          page, per_page: perPage,
+          subscriptions: (data || []).map((x) => ({
+            ...x,
+            product: products.get(x.product_id) || null,
+            display_name: profiles.get(x.user_id)?.display_name || "",
+          })),
+        };
+        break;
+      }
+      case "costs": {
+        const { data, error } = await admin.schema("private").from("admin_cost_entries")
+          .select("id,description,category,amount_minor,currency_code,effective_on,recurrence,notes,active,created_at,updated_at")
+          .order("effective_on", { ascending: false });
+        if (error) throw new Error("costs_query_failed");
+        result = { costs: data || [] };
+        break;
+      }
+      case "save_cost": {
+        const description = String(body.description || "").trim();
+        const category = String(body.category || "other");
+        const amountMinor = Number(body.amount_minor);
+        const recurrence = String(body.recurrence || "one_time");
+        const effectiveOn = String(body.effective_on || new Date().toISOString().slice(0, 10));
+        if (description.length < 2 || description.length > 240 || !allowedCategories.has(category) ||
+            !Number.isSafeInteger(amountMinor) || amountMinor < 0 || !allowedRecurrences.has(recurrence) ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(effectiveOn)) {
+          return json({ error: "invalid_cost_data" }, 400);
+        }
+        const payload = {
+          description, category, amount_minor: amountMinor, recurrence,
+          effective_on: effectiveOn, notes: String(body.notes || "").slice(0, 2000) || null,
+          active: body.active !== false, updated_by: authData.user.id,
+        };
+        const costId = typeof body.id === "string" ? body.id : "";
+        const query = costId
+          ? admin.schema("private").from("admin_cost_entries").update(payload).eq("id", costId).select("id,description,category,amount_minor,currency_code,effective_on,recurrence,notes,active").single()
+          : admin.schema("private").from("admin_cost_entries").insert({ ...payload, created_by: authData.user.id }).select("id,description,category,amount_minor,currency_code,effective_on,recurrence,notes,active").single();
+        const { data, error } = await query;
+        if (error) throw new Error("cost_save_failed");
+        result = { cost: data };
+        break;
+      }
+      case "audit": {
+        const { data, error } = await admin.schema("private").from("platform_admin_audit_log")
+          .select("id,actor_user_id,action,resource_type,resource_id,metadata,created_at")
+          .order("created_at", { ascending: false }).range((page - 1) * perPage, page * perPage - 1);
+        if (error) throw new Error("audit_query_failed");
+        result = { events: data || [], page, per_page: perPage };
+        break;
+      }
+      default:
+        return json({ error: "unknown_admin_action" }, 400);
+    }
+
+    const { error: auditError } = await admin.rpc("record_platform_admin_access", { p_user_id: authData.user.id });
+    if (auditError) throw new Error("admin_audit_write_failed");
+    return json({ action, data: result });
+  } catch (error) {
+    console.error("Admin management request failed", error instanceof Error ? error.message : "unknown_error");
+    return json({ error: "admin_management_unavailable" }, 500);
+  }
+});
