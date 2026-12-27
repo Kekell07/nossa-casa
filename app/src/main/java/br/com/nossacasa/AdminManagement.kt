@@ -91,6 +91,7 @@ internal fun AdminManagementSection(section: String) {
                 "costs" -> "Custos operacionais"
                 "audit" -> "Registro de auditoria"
                 "access" -> "Equipe administrativa"
+                "plans" -> "Catálogo de planos e produtos"
                 else -> "Gestão administrativa"
             },
             style = MaterialTheme.typography.titleLarge,
@@ -104,6 +105,7 @@ internal fun AdminManagementSection(section: String) {
                 "costs" -> "Registre os custos do produto para acompanhar as despesas operacionais."
                 "audit" -> "Histórico de acessos e operações administrativas."
                 "access" -> "Somente OWNER pode conceder, alterar ou desativar funções. O usuário precisa ter uma conta no Nossa Casa."
+                "plans" -> "Produtos cadastrados na loja, periodicidade e compras registradas. Alterações comerciais precisam ser sincronizadas com a Google Play."
                 else -> ""
             },
             style = MaterialTheme.typography.bodySmall,
@@ -217,6 +219,7 @@ internal fun AdminManagementSection(section: String) {
                 "costs" -> data?.array("costs").orEmpty()
                 "audit" -> data?.array("events").orEmpty()
                 "access" -> data?.array("administrators").orEmpty()
+                "plans" -> data?.array("plans").orEmpty()
                 else -> emptyList()
             }
             if (section == "finance") {
@@ -289,6 +292,16 @@ internal fun AdminManagementSection(section: String) {
                                     Text("Função: " + row.string("role").uppercase())
                                     Text("Ativo: " + row.string("active"))
                                     Text("Último acesso: " + row.string("last_access_at").ifBlank { "Ainda não acessou" }.take(19))
+                                }
+                                "plans" -> {
+                                    Text(row.string("plan_code").ifBlank { row.string("id") }, fontWeight = FontWeight.SemiBold)
+                                    Text("Produto: " + row.string("id"))
+                                    Text("Loja: " + row.string("store") + " • Tipo: " + row.string("purchase_type"))
+                                    Text("Periodicidade: " + row.string("billing_period").ifBlank { "Não informada" })
+                                    Text("Recorrente: " + row.string("recurring") + " • Ativo: " + row.string("active"))
+                                    Text("Assentos: " + row.string("seats_included") + " • Compras registradas: " + row.string("recorded_purchases"))
+                                    val amountMinor = row.string("amount_minor").toLongOrNull()
+                                    Text("Preço de catálogo: " + (amountMinor?.let { "R$ " + String.format(java.util.Locale("pt", "BR"), "%.2f", it / 100.0) } ?: "Definido na loja"))
                                 }
                             }
                         }
