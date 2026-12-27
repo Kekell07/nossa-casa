@@ -69,6 +69,42 @@ internal object CasaPalette {
     val NeutralDark = Color(0xFF35332F)
 }
 
+
+@Composable
+internal fun NossaCasaAlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    icon: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(28.dp),
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    iconContentColor: Color = MaterialTheme.colorScheme.secondary,
+    titleContentColor: Color = MaterialTheme.colorScheme.onSurface,
+    textContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    tonalElevation: androidx.compose.ui.unit.Dp = 6.dp,
+    properties: androidx.compose.ui.window.DialogProperties = androidx.compose.ui.window.DialogProperties()
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = confirmButton,
+        modifier = modifier,
+        dismissButton = dismissButton,
+        icon = icon,
+        title = title,
+        text = text,
+        shape = shape,
+        containerColor = containerColor,
+        iconContentColor = iconContentColor,
+        titleContentColor = titleContentColor,
+        textContentColor = textContentColor,
+        tonalElevation = tonalElevation,
+        properties = properties
+    )
+}
+
 class MainActivity : FragmentActivity() {
     private var biometricUnlocked by mutableStateOf(false)
     private var recoveryMode by mutableStateOf(false)
@@ -259,7 +295,7 @@ class MainActivity : FragmentActivity() {
 
 private enum class Tab(val label: String) { HOME("Início"), TASKS("Tarefas"), SHOP("Compras"), AGENDA("Agenda"), FINANCE("Finanças"), HABITS("Rotina"), CHAT("Chat"), USER("Usuário"), SETTINGS("Config.") }
 internal data class HouseTask(val id: Int, val title: String, val done: Boolean = false, val remoteId: String? = null, val dueDate: String? = null, val priority: String = "normal", val assignedTo: String? = null, val completedBy: String? = null, val completedAt: String? = null)
-internal data class CloudEntry(val id: String, val title: String, val isInCart: Boolean = false, val eventDate: String? = null, val recurrence: String = "none", val customRecurrence: String? = null, val isReminder: Boolean = false)
+internal data class CloudEntry(val id: String, val title: String, val isInCart: Boolean = false, val eventDate: String? = null, val eventTime: String? = null, val recurrence: String = "none", val customRecurrence: String? = null, val isReminder: Boolean = false, val reminderMinutesBefore: Int? = null)
 
 internal fun stablePendingRemoteId(ownerId: String, localId: String): String =
     java.util.UUID.nameUUIDFromBytes((ownerId + ":" + localId).toByteArray(Charsets.UTF_8)).toString()
@@ -305,10 +341,10 @@ private suspend fun syncPendingEntries(
                     }
                 }
                 "event" -> {
-                    val saved = repository.addEvent(stablePendingRemoteId(ownerId, pending.id), pending.title, pending.eventDate, pending.recurrence, pending.customRecurrence, pending.isReminder)
+                    val saved = repository.addEvent(stablePendingRemoteId(ownerId, pending.id), pending.title, pending.eventDate, pending.recurrence, pending.customRecurrence, pending.isReminder, pending.eventTime, pending.reminderMinutesBefore)
                     val index = events.indexOfFirst { it.id == pending.id }
-                    if (index >= 0) events[index] = CloudEntry(saved.id, saved.title, eventDate = saved.eventDate, recurrence = saved.recurrence, customRecurrence = saved.customRecurrence, isReminder = saved.isReminder)
-                    if (saved.isReminder && saved.eventDate != null) AgendaReminderNotifications.schedule(context, saved.id, saved.title, saved.eventDate, saved.recurrence)
+                    if (index >= 0) events[index] = CloudEntry(saved.id, saved.title, eventDate = saved.eventDate, eventTime = saved.eventTime, recurrence = saved.recurrence, customRecurrence = saved.customRecurrence, isReminder = saved.isReminder, reminderMinutesBefore = saved.reminderMinutesBefore)
+                    if (saved.isReminder && saved.eventDate != null && saved.eventTime != null && saved.reminderMinutesBefore != null) AgendaReminderNotifications.schedule(context, saved.id, saved.title, saved.eventDate, saved.eventTime, saved.recurrence, saved.reminderMinutesBefore)
                 }
                 "expense" -> {
                     val saved = repository.addExpense(stablePendingRemoteId(ownerId, pending.id), pending.title, pending.amountMinor, pending.category)
@@ -411,7 +447,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
             when (pending.type) {
                 "task" -> if (tasks.none { it.remoteId == pending.id }) tasks.add(0, HouseTask(nextTaskId(tasks), pending.title, false, pending.id, pending.dueDate, pending.priority, pending.assignedTo))
                 "shopping" -> if (shopping.none { it.id == pending.id }) shopping.add(0, CloudEntry(pending.id, pending.title))
-                "event" -> if (events.none { it.id == pending.id }) events.add(0, CloudEntry(pending.id, pending.title, eventDate = pending.eventDate, recurrence = pending.recurrence, customRecurrence = pending.customRecurrence, isReminder = pending.isReminder))
+                "event" -> if (events.none { it.id == pending.id }) events.add(0, CloudEntry(pending.id, pending.title, eventDate = pending.eventDate, eventTime = pending.eventTime, recurrence = pending.recurrence, customRecurrence = pending.customRecurrence, isReminder = pending.isReminder, reminderMinutesBefore = pending.reminderMinutesBefore))
                 "expense" -> if (expenses.none { it.id == pending.id }) expenses.add(0, ExpenseDto(pending.id, "", pending.title, pending.amountMinor, pending.category, java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()), false))
                 "habit" -> if (habits.none { it.id == pending.id }) habits.add(0, HabitDto(pending.id, "", pending.title, pending.frequency, true))
                 "budget" -> if (budgets.none { it.id == pending.id }) budgets.add(0, BudgetDto(pending.id, "", pending.category, java.text.SimpleDateFormat("yyyy-MM-01", java.util.Locale.US).format(java.util.Date()), pending.amountMinor))
@@ -436,8 +472,8 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
             remoteShopping.forEach { shopping.add(CloudEntry(it.id, it.title, it.isInCart)) }
             events.clear()
             remoteEvents.forEach { event ->
-                events.add(CloudEntry(event.id, event.title, eventDate = event.eventDate, recurrence = event.recurrence, customRecurrence = event.customRecurrence, isReminder = event.isReminder))
-                if (event.isReminder && event.eventDate != null) AgendaReminderNotifications.schedule(context, event.id, event.title, event.eventDate, event.recurrence)
+                events.add(CloudEntry(event.id, event.title, eventDate = event.eventDate, eventTime = event.eventTime, recurrence = event.recurrence, customRecurrence = event.customRecurrence, isReminder = event.isReminder, reminderMinutesBefore = event.reminderMinutesBefore))
+                if (event.isReminder && event.eventDate != null && event.eventTime != null && event.reminderMinutesBefore != null) AgendaReminderNotifications.schedule(context, event.id, event.title, event.eventDate, event.eventTime, event.recurrence, event.reminderMinutesBefore)
             }
             expenses.clear()
             expenses.addAll(remoteExpenses)
@@ -746,7 +782,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
         val member = action.first
         val shouldBlock = action.second
         val memberName = member.displayName?.takeIf { it.isNotBlank() } ?: "Integrante"
-        AlertDialog(
+        NossaCasaAlertDialog(
             onDismissRequest = { if (!memberActionBusy) pendingMemberAction = null },
             title = { Text(if (shouldBlock) "Bloquear integrante?" else "Excluir integrante?") },
             text = {
@@ -2052,15 +2088,18 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
     }
 }
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdRepository) {
     var draft by remember { mutableStateOf("") }
     var selectedDate by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
+    var selectedTime by remember { mutableStateOf("09:00") }
     var showCalendar by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
+    var showReminderDialog by remember { mutableStateOf(false) }
+    var reminderMinutes by remember { mutableIntStateOf(60) }
     var recurrence by remember { mutableStateOf("none") }
     var customRecurrence by remember { mutableStateOf("") }
-    var isReminder by remember { mutableStateOf(false) }
     var selectedFilter by remember { mutableStateOf("Todos") }
     var recurrenceExpanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -2072,6 +2111,8 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
     val formatter = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")
     val labels = mapOf("none" to "Não se repete", "daily" to "Diário", "weekly" to "Semanal", "monthly" to "Mensal", "custom" to "Escolher recorrência")
     val pickerState = rememberDatePickerState(initialSelectedDateMillis = runCatching { java.time.LocalDate.parse(selectedDate).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull())
+    val timePickerState = rememberTimePickerState(initialHour = 9, initialMinute = 0, is24Hour = true)
+
     fun nextDate(event: CloudEntry): java.time.LocalDate? {
         var date = runCatching { java.time.LocalDate.parse(event.eventDate) }.getOrNull() ?: return null
         if (date >= today) return date
@@ -2082,6 +2123,48 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
             else -> return date
         }
     }
+
+    fun saveEvent(reminderOffset: Int?) {
+        val value = draft.trim()
+        if (value.isEmpty() || busy) return
+        busy = true
+        showReminderDialog = false
+        val tempId = "pending-" + System.nanoTime()
+        val custom = customRecurrence.takeIf { recurrence == "custom" }
+        val withReminder = reminderOffset != null
+        PendingSyncGuard.tryBegin(tempId)
+        events.add(0, CloudEntry(tempId, value, eventDate = selectedDate, eventTime = selectedTime, recurrence = recurrence, customRecurrence = custom, isReminder = withReminder, reminderMinutesBefore = reminderOffset))
+        PendingLocalStore.put(context, PendingLocalEntry("event", tempId, value, eventDate = selectedDate, recurrence = recurrence, customRecurrence = custom, isReminder = withReminder, eventTime = selectedTime, reminderMinutesBefore = reminderOffset), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
+        draft = ""
+        message = "Salvando compromisso…"
+        scope.launch {
+            try {
+                val saved = repository.addEvent(
+                    stablePendingRemoteId(SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty(), tempId),
+                    value,
+                    selectedDate,
+                    recurrence,
+                    custom,
+                    withReminder,
+                    selectedTime,
+                    reminderOffset
+                )
+                val index = events.indexOfFirst { it.id == tempId }
+                if (index >= 0) events[index] = CloudEntry(saved.id, saved.title, eventDate = saved.eventDate, eventTime = saved.eventTime, recurrence = saved.recurrence, customRecurrence = saved.customRecurrence, isReminder = saved.isReminder, reminderMinutesBefore = saved.reminderMinutesBefore)
+                if (saved.isReminder && saved.eventDate != null && saved.eventTime != null && saved.reminderMinutesBefore != null) {
+                    AgendaReminderNotifications.schedule(context, saved.id, saved.title, saved.eventDate, saved.eventTime, saved.recurrence, saved.reminderMinutesBefore)
+                }
+                PendingLocalStore.remove(context, tempId)
+                message = if (withReminder) "Compromisso agendado com lembrete." else "Compromisso agendado sem lembrete."
+            } catch (_: Throwable) {
+                message = "Salvo no aparelho. A sincronização será concluída quando houver conexão."
+            } finally {
+                PendingSyncGuard.finish(tempId)
+                busy = false
+            }
+        }
+    }
+
     val visible = events.filter { event ->
         val original = runCatching { java.time.LocalDate.parse(event.eventDate) }.getOrNull()
         val next = nextDate(event)
@@ -2092,61 +2175,86 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
             "Recorrentes" -> event.recurrence != "none"
             else -> true
         }
-    }.sortedBy { nextDate(it)?.toString() ?: it.eventDate ?: "9999-12-31" }
+    }.sortedWith(compareBy<CloudEntry> { nextDate(it)?.toString() ?: it.eventDate ?: "9999-12-31" }.thenBy { it.eventTime ?: "23:59" })
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text("Agenda", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("Compromissos e lembretes da casa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(10.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(18.dp)) {
-            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth(), label = { Text(if (isReminder) "Novo lembrete" else "Novo compromisso") }, singleLine = true)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Criar como lembrete", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = isReminder, onCheckedChange = { isReminder = it })
-                }
-                OutlinedButton(onClick = { showCalendar = true }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.CalendarMonth, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Data: " + runCatching { java.time.LocalDate.parse(selectedDate).format(formatter) }.getOrDefault(selectedDate))
+        Text("Seus compromissos, no seu horário.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(12.dp))
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            shape = RoundedCornerShape(24.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Novo compromisso", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Título do compromisso") },
+                    placeholder = { Text("Ex.: Consulta, reunião, aniversário") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { showCalendar = true }, modifier = Modifier.weight(1.15f), shape = RoundedCornerShape(14.dp)) {
+                        Icon(Icons.Default.CalendarMonth, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(runCatching { java.time.LocalDate.parse(selectedDate).format(formatter) }.getOrDefault(selectedDate))
+                    }
+                    OutlinedButton(onClick = { showTimePicker = true }, modifier = Modifier.weight(0.85f), shape = RoundedCornerShape(14.dp)) {
+                        Icon(Icons.Default.Schedule, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(selectedTime)
+                    }
                 }
                 Box(Modifier.fillMaxWidth()) {
-                    OutlinedTextField(labels[recurrence] ?: "Escolher recorrência", {}, Modifier.fillMaxWidth().clickable { recurrenceExpanded = true }, readOnly = true, label = { Text("Recorrência") }, trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) })
+                    OutlinedTextField(
+                        value = labels[recurrence] ?: "Escolher recorrência",
+                        onValueChange = {},
+                        modifier = Modifier.fillMaxWidth().clickable { recurrenceExpanded = true },
+                        readOnly = true,
+                        label = { Text("Repetição") },
+                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) },
+                        shape = RoundedCornerShape(16.dp)
+                    )
                     DropdownMenu(expanded = recurrenceExpanded, onDismissRequest = { recurrenceExpanded = false }) {
-                        labels.forEach { (key, label) -> DropdownMenuItem(text = { Text(label) }, onClick = { recurrence = key; recurrenceExpanded = false }) }
-                    }
-                }
-                if (recurrence == "custom") OutlinedTextField(customRecurrence, { customRecurrence = it }, Modifier.fillMaxWidth(), label = { Text("Descreva a recorrência") }, placeholder = { Text("Ex.: a cada 15 dias") }, singleLine = true)
-                Button(enabled = !busy && draft.isNotBlank() && (recurrence != "custom" || customRecurrence.isNotBlank()), onClick = {
-                    val value = draft.trim()
-                    if (value.isNotEmpty() && !busy) {
-                        busy = true
-                        val tempId = "pending-" + System.nanoTime()
-                        PendingSyncGuard.tryBegin(tempId)
-                        events.add(0, CloudEntry(tempId, value, eventDate = selectedDate, recurrence = recurrence, customRecurrence = customRecurrence.takeIf { recurrence == "custom" }, isReminder = isReminder))
-                        PendingLocalStore.put(context, PendingLocalEntry("event", tempId, value, eventDate = selectedDate, recurrence = recurrence, customRecurrence = customRecurrence.takeIf { recurrence == "custom" }, isReminder = isReminder), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
-                        draft = ""
-                        message = "Salvando…"
-                        scope.launch {
-                            try {
-                                val saved = repository.addEvent(stablePendingRemoteId(SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty(), tempId), value, selectedDate, recurrence, customRecurrence.takeIf { recurrence == "custom" }, isReminder)
-                                val index = events.indexOfFirst { it.id == tempId }
-                                if (index >= 0) events[index] = CloudEntry(saved.id, saved.title, eventDate = saved.eventDate, recurrence = saved.recurrence, customRecurrence = saved.customRecurrence, isReminder = saved.isReminder)
-                                if (saved.isReminder && saved.eventDate != null) AgendaReminderNotifications.schedule(context, saved.id, saved.title, saved.eventDate, saved.recurrence)
-                                PendingLocalStore.remove(context, tempId)
-                                message = if (isReminder) "Lembrete salvo." else "Compromisso salvo."
-                            } catch (_: Throwable) {
-                                message = "Salvo no aparelho. A sincronização será concluída quando houver conexão."
-                            } finally { PendingSyncGuard.finish(tempId); busy = false }
+                        labels.forEach { (key, label) ->
+                            DropdownMenuItem(text = { Text(label) }, onClick = { recurrence = key; recurrenceExpanded = false })
                         }
                     }
-                }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Salvando…" else if (isReminder) "Adicionar lembrete" else "Adicionar compromisso") }
+                }
+                if (recurrence == "custom") {
+                    OutlinedTextField(
+                        value = customRecurrence,
+                        onValueChange = { customRecurrence = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Descreva a repetição") },
+                        placeholder = { Text("Ex.: a cada 15 dias") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp)
+                    )
+                }
+                Button(
+                    enabled = !busy && draft.isNotBlank() && (recurrence != "custom" || customRecurrence.isNotBlank()),
+                    onClick = { showReminderDialog = true },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(Icons.Default.EventAvailable, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (busy) "Salvando…" else "Agendar compromisso")
+                }
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Compromissos", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            if (events.isNotEmpty()) TextButton(enabled = !busy, onClick = { clearAllStep = 1 }) { Icon(Icons.Default.Delete, null); Text("Apagar todos") }
+            if (events.isNotEmpty()) TextButton(enabled = !busy, onClick = { clearAllStep = 1 }) {
+                Icon(Icons.Default.Delete, null)
+                Text("Apagar todos")
+            }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             listOf("Todos", "Hoje", "Próximos", "Perdidos", "Recorrentes").forEach { label ->
@@ -2154,72 +2262,143 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
             }
         }
         if (message != null) Text(message!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (visible.isEmpty()) Text(if (events.isEmpty()) "Nenhum compromisso cadastrado." else "Nenhum item nesta categoria.", Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        else LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(visible, key = { it.id }) { event ->
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(14.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (event.isReminder) Icons.Default.NotificationsActive else Icons.Default.CalendarMonth, null, tint = MaterialTheme.colorScheme.primary)
-                        Column(Modifier.weight(1f).padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(event.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                            val displayDate = if (event.recurrence != "none") nextDate(event) else runCatching { java.time.LocalDate.parse(event.eventDate) }.getOrNull()
-                            val dateText = displayDate?.format(formatter) ?: "Sem data"
-                            val repeatText = if (event.recurrence == "custom") event.customRecurrence ?: "Personalizada" else labels[event.recurrence] ?: "Não se repete"
-                            Text(dateText + " • " + repeatText + if (event.isReminder) " • Lembrete" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        IconButton(onClick = {
-                            scope.launch {
-                                try {
-                                    if (!event.id.startsWith("pending-")) repository.deleteEvent(event.id)
-                                    AgendaReminderNotifications.cancel(context, event.id)
-                                    PendingLocalStore.remove(context, event.id)
-                                    events.removeAll { it.id == event.id }
-                                } catch (_: Throwable) { message = "Não foi possível remover este item." }
+        if (visible.isEmpty()) {
+            Text(if (events.isEmpty()) "Nenhum compromisso cadastrado." else "Nenhum item nesta categoria.", Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(visible, key = { it.id }) { event ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        shape = RoundedCornerShape(18.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(42.dp)) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(if (event.isReminder) Icons.Default.NotificationsActive else Icons.Default.Event, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                }
                             }
-                        }) { Icon(Icons.Default.Delete, "Remover", tint = MaterialTheme.colorScheme.error) }
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(event.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                val displayDate = if (event.recurrence != "none") nextDate(event) else runCatching { java.time.LocalDate.parse(event.eventDate) }.getOrNull()
+                                val dateText = displayDate?.format(formatter) ?: "Sem data"
+                                val repeatText = if (event.recurrence == "custom") event.customRecurrence ?: "Personalizada" else labels[event.recurrence] ?: "Não se repete"
+                                Text("$dateText • ${event.eventTime ?: "Sem horário"}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    repeatText + if (event.isReminder) " • Lembrete ${event.reminderMinutesBefore?.let { if (it == 0) "no horário" else "com antecedência" } ?: ""}" else "",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(onClick = {
+                                scope.launch {
+                                    try {
+                                        if (!event.id.startsWith("pending-")) repository.deleteEvent(event.id)
+                                        AgendaReminderNotifications.cancel(context, event.id)
+                                        PendingLocalStore.remove(context, event.id)
+                                        events.removeAll { it.id == event.id }
+                                    } catch (_: Throwable) { message = "Não foi possível remover este compromisso." }
+                                }
+                            }) { Icon(Icons.Default.Delete, "Remover", tint = MaterialTheme.colorScheme.error) }
+                        }
                     }
                 }
             }
         }
     }
-    if (showCalendar) DatePickerDialog(
-        onDismissRequest = { showCalendar = false },
-        confirmButton = { TextButton(onClick = {
-            pickerState.selectedDateMillis?.let { selectedDate = java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString() }
-            showCalendar = false
-        }) { Text("Confirmar") } },
-        dismissButton = { TextButton(onClick = { showCalendar = false }) { Text("Cancelar") } }
-    ) { DatePicker(state = pickerState, showModeToggle = false) }
 
-    if (clearAllStep == 1) AlertDialog(
+    if (showCalendar) {
+        DatePickerDialog(
+            onDismissRequest = { showCalendar = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { selectedDate = java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString() }
+                    showCalendar = false
+                }) { Text("Confirmar") }
+            },
+            dismissButton = { TextButton(onClick = { showCalendar = false }) { Text("Cancelar") } },
+            shape = RoundedCornerShape(28.dp)
+        ) { DatePicker(state = pickerState, showModeToggle = false) }
+    }
+
+    if (showTimePicker) {
+        NossaCasaAlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            title = { Text("Horário do compromisso") },
+            text = { TimePicker(state = timePickerState) },
+            confirmButton = {
+                TextButton(onClick = {
+                    selectedTime = "%02d:%02d".format(timePickerState.hour, timePickerState.minute)
+                    showTimePicker = false
+                }) { Text("Confirmar") }
+            },
+            dismissButton = { TextButton(onClick = { showTimePicker = false }) { Text("Cancelar") } },
+            icon = { Icon(Icons.Default.Schedule, null) }
+        )
+    }
+
+    if (showReminderDialog) {
+        NossaCasaAlertDialog(
+            onDismissRequest = { showReminderDialog = false },
+            icon = { Icon(Icons.Default.NotificationsActive, null) },
+            title = { Text("Deseja receber um lembrete?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("O compromisso será agendado de qualquer forma. Se quiser, escolha quando o Nossa Casa deve avisar.")
+                    Text("Avisar:", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    listOf(0 to "No horário", 15 to "15 minutos antes", 30 to "30 minutos antes", 60 to "1 hora antes", 120 to "2 horas antes", 1440 to "1 dia antes").forEach { (minutes, label) ->
+                        FilterChip(
+                            selected = reminderMinutes == minutes,
+                            onClick = { reminderMinutes = minutes },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = { saveEvent(reminderMinutes) }, shape = RoundedCornerShape(14.dp)) { Text("Agendar com lembrete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { saveEvent(null) }) { Text("Agendar sem lembrete") }
+            },
+            iconContentColor = MaterialTheme.colorScheme.primary
+        )
+    }
+
+    if (clearAllStep == 1) NossaCasaAlertDialog(
         onDismissRequest = { clearAllStep = 0 },
         title = { Text("Apagar todos os compromissos?") },
         text = { Text("Todos os compromissos e lembretes desta residência serão removidos.") },
         confirmButton = { TextButton(onClick = { clearAllStep = 2 }) { Text("Continuar") } },
-        dismissButton = { TextButton(onClick = { clearAllStep = 0 }) { Text("Cancelar") } }
+        dismissButton = { TextButton(onClick = { clearAllStep = 0 }) { Text("Cancelar") } },
+        icon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) }
     )
-    if (clearAllStep == 2) AlertDialog(
+    if (clearAllStep == 2) NossaCasaAlertDialog(
         onDismissRequest = { clearAllStep = 0 },
         title = { Text("Confirmação final") },
         text = { Text("Tem certeza? Esta ação não poderá ser desfeita.") },
-        confirmButton = { TextButton(enabled = !busy, onClick = {
-            clearAllStep = 0
-            busy = true
-            scope.launch {
-                try {
-                    repository.deleteAllEvents()
-                    events.filter { it.isReminder }.forEach { AgendaReminderNotifications.cancel(context, it.id) }
-                    events.filter { it.id.startsWith("pending-") }.forEach { PendingLocalStore.remove(context, it.id) }
-                    events.clear()
-                    message = "Agenda limpa."
-                } catch (_: Throwable) { message = "Não foi possível apagar todos os itens." }
-                finally { busy = false }
-            }
-        }) { Text("Sim, apagar tudo", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(onClick = { clearAllStep = 0 }) { Text("Cancelar") } }
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = {
+                clearAllStep = 0
+                busy = true
+                scope.launch {
+                    try {
+                        repository.deleteAllEvents()
+                        events.forEach { AgendaReminderNotifications.cancel(context, it.id) }
+                        events.filter { it.id.startsWith("pending-") }.forEach { PendingLocalStore.remove(context, it.id) }
+                        events.clear()
+                        message = "Agenda limpa."
+                    } catch (_: Throwable) { message = "Não foi possível apagar todos os itens." }
+                    finally { busy = false }
+                }
+            }) { Text("Sim, apagar tudo", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = { clearAllStep = 0 }) { Text("Cancelar") } },
+        icon = { Icon(Icons.Default.WarningAmber, null, tint = MaterialTheme.colorScheme.error) }
     )
 }
 
+private fun inviteFailureMessage
 private fun inviteFailureMessage(error: Throwable, planCode: String): String {
     val detail = error.message.orEmpty().lowercase()
     val planLimit = when (planCode) { "casal" -> "2 pessoas"; "familia" -> "4 pessoas"; else -> "1 pessoa" }
