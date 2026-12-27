@@ -580,6 +580,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var showSeatPurchaseDialog by remember { mutableStateOf(false) }
+    var annualBilling by remember { mutableStateOf(false) }
     val isAdmin = household?.ownerUserId == currentUserId
 
     LaunchedEffect(Unit) {
@@ -653,13 +654,20 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
         if (loading) {
             CircularProgressIndicator()
         } else if (household != null) {
-            Text("Seu plano", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Planos e assinatura", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text("Residência: " + household!!.name, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !annualBilling, onClick = { annualBilling = false }, label = { Text("Mensal") })
+                FilterChip(selected = annualBilling, onClick = { annualBilling = true }, label = { Text("Anual • 2 meses grátis") })
+            }
+            if (annualBilling) {
+                Text("No plano anual, você paga 10 mensalidades e utiliza por 12 meses.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
             val planCardColor = MaterialTheme.colorScheme.surfaceVariant
             listOf(
                 Triple("Individual", "Gratuito • 1 pessoa", household!!.planCode == "individual"),
-                Triple("Casal", "R$ 9,90/mês ou R$ 99,00/ano • até 2 pessoas", household!!.planCode == "casal"),
-                Triple("Família", "R$ 17,99/mês ou R$ 179,90/ano • até 4 pessoas", household!!.planCode == "familia")
+                Triple("Casal", if (annualBilling) "R$ 129,00/ano • até 2 pessoas" else "R$ 12,90/mês • até 2 pessoas", household!!.planCode == "casal"),
+                Triple("Família", if (annualBilling) "R$ 199,00/ano • até 4 pessoas" else "R$ 19,90/mês • até 4 pessoas", household!!.planCode == "familia")
             ).forEach { (name, details, isCurrent) ->
                 val premium = name != "Individual"
                 val benefits = when (name) {
@@ -707,7 +715,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                         Text("A vaga adicional está disponível para os planos Casal e Família.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         TextButton(enabled = false, onClick = {}, modifier = Modifier.align(Alignment.End)) { Text("Planos compartilhados em preparação") }
                     } else {
-                        Text("R$ 5,99 por integrante ao mês. Sem opção anual.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("R$ 5,90 por integrante ao mês. Sem opção anual.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("Cada vaga adicional amplia o limite de integrantes da residência.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         TextButton(enabled = false, onClick = {}, modifier = Modifier.align(Alignment.End)) { Text("Disponível em breve") }
                     }
@@ -879,7 +887,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                     if (household?.planCode == "individual") {
                         Text("O plano Gratuito é individual. Para compartilhar a residência, escolha o plano Casal ou Família.")
                     } else {
-                        Text("Todas as vagas do plano ${household?.planCode ?: ""} estão ocupadas. Um integrante adicional custa R$ 4,99 por mês. A contratação estará disponível após a integração das assinaturas.")
+                        Text("Todas as vagas do plano ${household?.planCode ?: ""} estão ocupadas. Um integrante adicional custa R$ 5,90 por mês. A contratação estará disponível após a integração das assinaturas.")
                     }
                 },
                 confirmButton = {
@@ -1316,7 +1324,7 @@ private fun inviteFailureMessage(error: Throwable, planCode: String): String {
     return when {
         "household_capacity_reached" in detail || "capacity" in detail ->
             if (planCode == "individual") "O plano Gratuito permite 1 pessoa. Escolha Casal ou Família para compartilhar a residência."
-            else "Todas as vagas do plano (" + planLimit + ") estão ocupadas. Um integrante adicional custa R$ 5,99 por mês; a contratação estará disponível em breve."
+            else "Todas as vagas do plano (" + planLimit + ") estão ocupadas. Um integrante adicional custa R$ 5,90 por mês; a contratação estará disponível em breve."
         "admin_required" in detail || "not allowed" in detail ->
             "Somente o administrador da residência pode enviar convites."
         "pending_invite_exists" in detail ->
