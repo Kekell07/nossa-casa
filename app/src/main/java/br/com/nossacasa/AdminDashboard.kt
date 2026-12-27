@@ -84,6 +84,7 @@ private sealed interface AdminAccessState {
     data object Checking : AdminAccessState
     data object NotAdmin : AdminAccessState
     data class Authorized(val overview: AdminOverview) : AdminAccessState
+    data class Unavailable(val message: String) : AdminAccessState
 }
 
 @Composable
@@ -104,9 +105,13 @@ internal fun AdminModeGate(
         state = try {
             val response = SupabaseProvider.client.functions.invoke("nossa-casa-admin-overview")
             AdminAccessState.Authorized(response.body<AdminOverview>())
-        } catch (_: Throwable) {
-            // Authorization failures and service outages never grant admin access.
-            AdminAccessState.NotAdmin
+        } catch (error: Throwable) {
+            val details = error.message.orEmpty()
+            if (details.contains("403") || details.contains("admin_access_required", ignoreCase = true)) {
+                AdminAccessState.NotAdmin
+            } else {
+                AdminAccessState.Unavailable("Não foi possível validar a permissão administrativa. Verifique sua conexão e tente novamente.")
+            }
         }
     }
 
@@ -126,6 +131,28 @@ internal fun AdminModeGate(
             onRefresh = { refreshKey++ },
             onSignOut = onSignOut
         )
+        is AdminAccessState.Unavailable -> AdminUnavailableScreen(
+            message = current.message,
+            onRetry = { refreshKey++ },
+            onSignOut = onSignOut
+        )
+    }
+}
+
+
+@Composable
+private fun AdminUnavailableScreen(message: String, onRetry: () -> Unit, onSignOut: () -> Unit) {
+    androidx.compose.foundation.layout.Box(
+        modifier = Modifier.fillMaxSize().padding(28.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Icon(Icons.Default.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Text("Verificação administrativa indisponível", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            androidx.compose.material3.Button(onClick = onRetry) { Text("Tentar novamente") }
+            TextButton(onClick = onSignOut) { Text("Sair da conta") }
+        }
     }
 }
 
