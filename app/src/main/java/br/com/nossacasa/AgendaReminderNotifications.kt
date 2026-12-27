@@ -122,7 +122,7 @@ internal object AgendaReminderNotifications {
             LocalTime.parse(time).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
         }.getOrDefault(time)
         val notification = NotificationCompat.Builder(context, PushNotifications.CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_nossa_casa)
+            .setSmallIcon(R.drawable.ic_notification_nossa_casa)
             .setContentTitle("Lembrete • Nossa Casa")
             .setContentText("$title • $formattedDate às $formattedTime")
             .setStyle(NotificationCompat.BigTextStyle().bigText("$title\\n$formattedDate às $formattedTime"))
