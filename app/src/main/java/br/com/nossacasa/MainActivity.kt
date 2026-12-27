@@ -1,6 +1,8 @@
 package br.com.nossacasa
 
 import android.os.Bundle
+import android.Manifest
+import android.os.Build
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import android.widget.Toast
@@ -12,6 +14,8 @@ import android.content.Context
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -90,6 +94,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PushNotifications.createChannel(this)
         WindowCompat.setDecorFitsSystemWindows(window, true)
         window.statusBarColor = android.graphics.Color.WHITE
         window.navigationBarColor = android.graphics.Color.WHITE
@@ -584,6 +589,10 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
 private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, initialPurchaseTarget: String?, onPurchaseTargetConsumed: () -> Unit) {
     val context = LocalContext.current
     val currentUserId = SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty()
+    val notificationRepository = remember { NotificationRepository() }
+    LaunchedEffect(currentUserId) {
+        if (currentUserId.isNotBlank()) PushNotifications.syncToken(context, notificationRepository)
+    }
     val currentEmail = SupabaseProvider.client.auth.currentUserOrNull()?.email.orEmpty()
     val scope = rememberCoroutineScope()
     var household by remember { mutableStateOf<HouseholdSummaryDto?>(null) }
@@ -621,7 +630,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
         }
         if (purchase.purchaseState != Purchase.PurchaseState.PURCHASED) return
         val productId = purchase.products.firstOrNull() ?: return
-        if (productId !in GooglePlayBillingManager.PRODUCT_IDS) return
+        if (productId !in GooglePlayBillingManager.SUPPORTED_PRODUCT_IDS) return
         if (!processingPurchaseTokens.add(purchase.purchaseToken)) return
         val householdId = household?.id
         if (householdId.isNullOrBlank()) {
@@ -820,72 +829,55 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
         } else if (household != null) {
             Text("Seu plano", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text("Residência: " + household!!.name, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val planCardColor = MaterialTheme.colorScheme.surfaceVariant
-            listOf(
-                Triple("Individual", "Gratuito • 1 pessoa", household!!.planCode == "individual"),
-                Triple("Casal", "R$ 19,90 • pagamento único • até 2 pessoas", household!!.planCode == "casal"),
-                Triple("Família", "R$ 34,90 • pagamento único • até 4 pessoas", household!!.planCode == "familia")
-            ).forEach { (name, details, isCurrent) ->
-                val premium = name != "Individual"
-                val benefits = when (name) {
-                    "Individual" -> listOf(
-                        "1 modelo de divisão: cada pessoa assume contas específicas",
-                        "Organização de tarefas, compras, agenda e rotina",
-                        "Acesso individual ao aplicativo"
-                    )
-                    "Casal" -> listOf(
-                        "Todos os 5 modelos de divisão de contas",
-                        "Compartilhamento da organização da casa",
-                        "Até 2 pessoas na residência"
-                    )
-                    else -> listOf(
-                        "Todos os 5 modelos de divisão de contas",
-                        "Compartilhamento da organização da casa",
-                        "Até 4 pessoas na residência"
-                    )
-                }
-                Card(colors = CardDefaults.cardColors(containerColor = planCardColor), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                            if (premium) {
-                                Icon(Icons.Default.WorkspacePremium, contentDescription = "Plano Premium", tint = Color(0xFFC69A35), modifier = Modifier.size(23.dp))
-                                Spacer(Modifier.width(6.dp))
-                            }
-                            if (isCurrent) Text("Plano atual", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                        }
-                        Text(details, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                        benefits.forEach { benefit ->
-                            Text("•  $benefit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        if (name == "Individual") Text("Com anúncios", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if ((name == "Casal" || name == "Família") && !isCurrent) {
-                            val currentRank = when (household!!.planCode) { "familia" -> 2; "casal" -> 1; else -> 0 }
-                            val targetRank = when (name) { "Família" -> 2; "Casal" -> 1; else -> 0 }
-                            if (targetRank < currentRank) {
-                                Text("Não é possível voltar para um plano anterior nesta conta. O plano já adquirido foi pago em valor único e não pode ser rebaixado.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                                Text("Plano inferior indisponível", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.End))
-                            } else {
-                                TextButton(onClick = {
-                                    val latestRank = when (household?.planCode) { "familia" -> 2; "casal" -> 1; else -> 0 }
-                                    if (targetRank < latestRank) message = "Não é possível voltar para um plano anterior nesta conta. O plano já adquirido foi pago em valor único."
-                                    else purchaseTarget = name
-                                }, modifier = Modifier.align(Alignment.End)) { Text("Selecionar plano") }
-                            }
-                        }
-                    }
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Individual", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Gratuito • 1 pessoa", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                    Text("Organização individual de tarefas, compras, agenda, rotina e finanças.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (household!!.planCode == "individual") Text("Plano atual", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 }
             }
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Integrante adicional", fontWeight = FontWeight.SemiBold)
-                    if (household!!.planCode == "individual") {
-                        Text("A vaga adicional está disponível para os planos Casal e Família.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = { purchaseTarget = "Casal" }, modifier = Modifier.align(Alignment.End)) { Text("Ver planos compartilhados") }
-                    } else {
-                        Text("R$ 4,90 por pessoa, pagamento único. Sem renovação automática.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("Cada vaga adicional amplia o limite de integrantes da residência.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = { purchaseTarget = "Integrante adicional" }, modifier = Modifier.align(Alignment.End)) { Text("Adquirir +1 Acesso") }
+            if (household!!.planCode == "individual") {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Text("Casal", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("Até 2 pessoas • organização compartilhada")
+                        Text("Mensal: R$ 12,90", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                        Button(onClick = { purchaseTarget = "Casal mensal" }, modifier = Modifier.fillMaxWidth()) { Text("Assinar mensal") }
+                        Divider()
+                        Text("Anual: R$ 129,00", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                        Text("12 meses pelo preço de 10. Economia de R$ 25,80.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        OutlinedButton(onClick = { purchaseTarget = "Casal anual" }, modifier = Modifier.fillMaxWidth()) { Text("Assinar anual") }
+                        Text("Inclui divisão de contas, tarefas, compras, agenda e rotina compartilhadas.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Text("Família", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("Até 4 pessoas • organização compartilhada")
+                        Text("Mensal: R$ 19,90", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                        Button(onClick = { purchaseTarget = "Família mensal" }, modifier = Modifier.fillMaxWidth()) { Text("Assinar mensal") }
+                        Divider()
+                        Text("Anual: R$ 199,00", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                        Text("12 meses pelo preço de 10. Economia de R$ 39,80.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        OutlinedButton(onClick = { purchaseTarget = "Família anual" }, modifier = Modifier.fillMaxWidth()) { Text("Assinar anual") }
+                        Text("Inclui divisão de contas, tarefas, compras, agenda e rotina compartilhadas.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            } else {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("Plano compartilhado ativo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(if (household!!.planCode == "familia") "Família • até 4 pessoas" else "Casal • até 2 pessoas", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                        Text("O acesso compartilhado desta residência está ativo. Para evitar cobranças duplicadas, uma segunda assinatura de plano não pode ser iniciada por esta tela.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("Integrante adicional", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("R$ 5,90 por integrante adicional/mês.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                        Text("Cada assinatura adicional libera mais uma vaga enquanto estiver ativa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Button(onClick = { purchaseTarget = "Integrante adicional" }, modifier = Modifier.fillMaxWidth()) { Text("Adicionar integrante") }
                     }
                 }
             }
@@ -962,7 +954,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                                     Text("Conheça os planos Casal e Família para compartilhar a organização da casa e liberar vagas para novos integrantes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                     Button(onClick = { purchaseTarget = "Casal" }, modifier = Modifier.fillMaxWidth()) { Text("Ver planos e valores") }
                                 } else {
-                                    Text("Sua residência já tem um plano compartilhado. Para ampliar o limite, adicione mais um integrante por R$ 4,90, em pagamento único.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    Text("Sua residência já tem um plano compartilhado. Para ampliar o limite, adicione mais um integrante por R$ 5,90/mês.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                     Button(onClick = { purchaseTarget = "Integrante adicional" }, modifier = Modifier.fillMaxWidth()) { Text("Adquirir +1 Acesso") }
                                 }
                             }
@@ -1062,7 +1054,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                     if (household?.planCode == "individual") {
                         Text("O plano Gratuito é individual. Para compartilhar a residência, escolha o plano Casal ou Família.")
                     } else {
-                        Text("Todas as vagas do plano ${household?.planCode ?: ""} estão ocupadas. Para convidar mais uma pessoa, adicione 1 integrante por R$ 4,90, em pagamento único.")
+                        Text("Todas as vagas do plano ${household?.planCode ?: ""} estão ocupadas. Para convidar mais uma pessoa, adicione 1 integrante por R$ 5,90/mês.")
                     }
                 },
                 confirmButton = {
@@ -1077,20 +1069,39 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
         if (purchaseTarget != null) {
             val target = purchaseTarget!!
             val productId = when (target) {
-                "Casal" -> "nossa_casa_casal_lifetime"
-                "Família" -> "nossa_casa_familia_lifetime"
-                "Histórico financeiro" -> "nossa_casa_finance_insights"
-                else -> "nossa_casa_seat_addon_lifetime"
+                "Casal mensal", "Casal anual" -> "nossacasa_casal"
+                "Família mensal", "Família anual" -> "nossacasa_familia"
+                "Integrante adicional" -> "nossacasa_integrante_adicional"
+                else -> "nossa_casa_finance_insights"
+            }
+            val basePlanId = when (target) {
+                "Casal mensal", "Família mensal", "Integrante adicional" -> "mensal"
+                "Casal anual", "Família anual" -> "anual"
+                else -> null
             }
             val productDetails = playProductDetails[productId]
-            val storePrice = productDetails?.oneTimePurchaseOfferDetailsList
-                ?.firstOrNull()?.formattedPrice
-                ?: when (target) {
-                    "Casal" -> "R$ 19,90"
-                    "Família" -> "R$ 34,90"
-                    "Histórico financeiro" -> "R$ 9,90"
-                    else -> "R$ 4,90"
-                }
+            val subscriptionOffer = if (basePlanId != null) {
+                productDetails?.subscriptionOfferDetails?.firstOrNull { it.basePlanId == basePlanId && it.offerId == null }
+                    ?: productDetails?.subscriptionOfferDetails?.firstOrNull { it.basePlanId == basePlanId }
+            } else null
+            val fallbackPrice = when (target) {
+                "Casal mensal" -> "R$ 12,90/mês"
+                "Casal anual" -> "R$ 129,00/ano"
+                "Família mensal" -> "R$ 19,90/mês"
+                "Família anual" -> "R$ 199,00/ano"
+                "Integrante adicional" -> "R$ 5,90/mês"
+                else -> "R$ 9,90"
+            }
+            val storePrice = if (basePlanId != null) {
+                subscriptionOffer?.pricingPhases?.pricingPhaseList?.lastOrNull()?.formattedPrice ?: fallbackPrice
+            } else {
+                productDetails?.oneTimePurchaseOfferDetailsList?.firstOrNull()?.formattedPrice ?: fallbackPrice
+            }
+            val billingDescription = when (basePlanId) {
+                "mensal" -> "Cobrança recorrente mensal pela Google Play. A renovação e o cancelamento são gerenciados pela loja."
+                "anual" -> "Cobrança recorrente anual pela Google Play. O plano dá acesso por 12 meses pelo preço de 10 mensalidades."
+                else -> "Compra única pela Google Play, sem renovação automática."
+            }
             AlertDialog(
                 onDismissRequest = { if (!paymentBusy) purchaseTarget = null },
                 shape = RoundedCornerShape(28.dp),
@@ -1098,7 +1109,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                 tonalElevation = 4.dp,
                 title = {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Compra pela Google Play")
+                        Text(if (basePlanId == null) "Compra pela Google Play" else "Assinatura pela Google Play")
                         Text("$target • $storePrice", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     }
                 },
@@ -1118,11 +1129,11 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                             ) {
                                 Text(target, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                 Text(storePrice, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                Text("Pagamento único • sem mensalidade ou renovação automática.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(billingDescription, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         Text(
-                            if (target == "Histórico financeiro") "O pagamento único libera os gráficos e o histórico financeiro individual no plano Gratuito. A compra é validada diretamente com a Google Play." else "O pagamento será processado pela Google Play. O Nossa Casa só libera o plano depois de confirmar a compra diretamente com os servidores do Google.",
+                            "O acesso só será liberado depois que o servidor confirmar a compra diretamente com a Google Play.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1131,14 +1142,17 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                         } else if (!billingReady) {
                             Text("Conectando à Google Play…", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                         } else if (productDetails == null) {
-                            Text("Este produto ainda não está disponível na Google Play. A configuração da loja precisa ser concluída.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            Text("Este produto ainda não está disponível na Google Play. A configuração do produto e do plano básico precisa ser concluída na Play Console.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        } else if (basePlanId != null && subscriptionOffer == null) {
+                            Text("O plano mensal/anual ainda não foi publicado ou não está disponível para esta conta na Google Play.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
                         if (paymentError != null) Text(paymentError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
                 },
                 confirmButton = {
                     Button(
-                        enabled = !paymentBusy && isAdmin && billingReady && productDetails != null,
+                        enabled = !paymentBusy && isAdmin && billingReady && productDetails != null &&
+                            (basePlanId == null || subscriptionOffer != null),
                         onClick = {
                             val activity = context.findActivity()
                             val userId = SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty()
@@ -1148,12 +1162,25 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                             }
                             paymentBusy = true
                             paymentError = null
-                            val result = billingManager.launchPurchase(
-                                activity = activity,
-                                productDetails = productDetails!!,
-                                obfuscatedAccountId = obfuscatedPlayAccountId(userId)
-                            )
-                            if (result.responseCode != BillingClient.BillingResponseCode.OK) {
+                            val accountId = obfuscatedPlayAccountId(userId)
+                            val result = if (basePlanId != null) {
+                                billingManager.launchSubscriptionPurchase(
+                                    activity = activity,
+                                    productDetails = productDetails!!,
+                                    basePlanId = basePlanId,
+                                    obfuscatedAccountId = accountId
+                                )
+                            } else {
+                                billingManager.launchPurchase(
+                                    activity = activity,
+                                    productDetails = productDetails!!,
+                                    obfuscatedAccountId = accountId
+                                )
+                            }
+                            if (result == null) {
+                                paymentBusy = false
+                                paymentError = "A oferta selecionada não está disponível na Google Play."
+                            } else if (result.responseCode != BillingClient.BillingResponseCode.OK) {
                                 paymentBusy = false
                                 if (result.responseCode == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) {
                                     billingManager.refreshOwnedPurchases()
@@ -1163,7 +1190,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                             }
                         }
                     ) {
-                        Text(if (paymentBusy) "Processando compra…" else "Continuar com Google Play")
+                        Text(if (paymentBusy) "Processando…" else if (basePlanId == null) "Continuar com Google Play" else "Assinar com Google Play")
                     }
                 },
                 dismissButton = {
@@ -1193,7 +1220,60 @@ private fun SettingsScreen(
     displayNameLabel: String,
     onDisplayNameChange: (String) -> Unit,
     onSignOut: () -> Unit
-) {
+ ) {
+    val context = LocalContext.current
+    val notificationRepository = remember { NotificationRepository() }
+    val notificationScope = rememberCoroutineScope()
+    var notificationPreferences by remember { mutableStateOf<UserNotificationPreferencesDto?>(null) }
+    var notificationSaving by remember { mutableStateOf(false) }
+    var notificationMessage by remember { mutableStateOf<String?>(null) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            notificationScope.launch {
+                val registered = PushNotifications.syncToken(context, notificationRepository)
+                notificationMessage = if (registered) "Permissão concedida e aparelho registrado." else "Permissão concedida. Não foi possível registrar o aparelho para push."
+            }
+        } else {
+            notificationMessage = "A permissão de notificações foi recusada no Android."
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        try {
+            notificationPreferences = notificationRepository.loadPreferences()
+        } catch (_: Throwable) {
+            notificationMessage = "Não foi possível carregar suas preferências de notificações."
+        }
+    }
+
+    fun updateNotificationPreference(key: String, enabled: Boolean) {
+        val current = notificationPreferences ?: return
+        val updated = when (key) {
+            "tasks" -> current.copy(tasks = enabled)
+            "finance" -> current.copy(finance = enabled)
+            "agenda" -> current.copy(agenda = enabled)
+            "messages" -> current.copy(messages = enabled)
+            "shopping" -> current.copy(shopping = enabled)
+            "habits" -> current.copy(habits = enabled)
+            "household" -> current.copy(household = enabled)
+            else -> current
+        }
+        notificationPreferences = updated
+        notificationSaving = true
+        notificationScope.launch {
+            try {
+                notificationPreferences = notificationRepository.savePreferences(updated)
+                notificationMessage = "Preferências atualizadas."
+            } catch (_: Throwable) {
+                notificationPreferences = current
+                notificationMessage = "Não foi possível salvar as preferências. Tente novamente."
+            } finally {
+                notificationSaving = false
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Personalize sua experiência", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -1272,6 +1352,70 @@ private fun SettingsScreen(
                         Text(label, Modifier.weight(1f))
                         Checkbox(checked = key in shortcuts, onCheckedChange = { onShortcutChange(key, it) })
                     }
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text("Notificações", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Escolha quais avisos deseja receber.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (notificationPreferences == null) {
+                    CircularProgressIndicator()
+                } else {
+                    listOf(
+                        "tasks" to ("Tarefas" to notificationPreferences!!.tasks),
+                        "finance" to ("Finanças" to notificationPreferences!!.finance),
+                        "agenda" to ("Agenda" to notificationPreferences!!.agenda),
+                        "messages" to ("Mensagens" to notificationPreferences!!.messages),
+                        "shopping" to ("Compras" to notificationPreferences!!.shopping),
+                        "habits" to ("Hábitos" to notificationPreferences!!.habits),
+                        "household" to ("Atividades domésticas" to notificationPreferences!!.household)
+                    ).forEach { (key, item) ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(item.first, Modifier.weight(1f))
+                            Switch(
+                                checked = item.second,
+                                enabled = !notificationSaving,
+                                onCheckedChange = { enabled -> updateNotificationPreference(key, enabled) }
+                            )
+                        }
+                    }
+                }
+                if (notificationSaving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (!PushNotifications.isConfigured(context)) {
+                    Text("O Firebase ainda não está conectado ao APK. Falta adicionar o arquivo google-services.json do aplicativo Android.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                } else {
+                    Button(
+                        enabled = PushNotifications.hasPermission(context),
+                        onClick = {
+                            notificationScope.launch {
+                                val registered = PushNotifications.syncToken(context, notificationRepository)
+                                notificationMessage = if (registered) "Este aparelho está registrado para receber notificações." else "Não foi possível registrar este aparelho. Verifique sua conexão e a sessão."
+                            },
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (PushNotifications.hasPermission(context)) "Registrar este aparelho" else "Permissão de notificações necessária") }
+                    if (!PushNotifications.hasPermission(context)) {
+                        OutlinedButton(
+                            onClick = {
+                                if (Build.VERSION.SDK_INT >= 33) permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                else notificationScope.launch {
+                                    val registered = PushNotifications.syncToken(context, notificationRepository)
+                                    notificationMessage = if (registered) "Notificações ativadas neste aparelho." else "Não foi possível registrar este aparelho."
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Permitir notificações") }
+                    }
+                }
+                if (notificationMessage != null) {
+                    Text(notificationMessage!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
