@@ -259,7 +259,7 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-private enum class Tab(val label: String) { HOME("Início"), TASKS("Tarefas"), SHOP("Compras"), AGENDA("Agenda"), FINANCE("Finanças"), HABITS("Rotina"), CHAT("Chat"), USER("Usuário"), SETTINGS("Config.") }
+private enum class Tab(val label: String) { HOME("Início"), TASKS("Tarefas"), SHOP("Compras"), AGENDA("Agenda"), FINANCE("Finanças"), HABITS("Rotina"), CHAT("Chat"), USER("Usuário"), SETTINGS("Config."), NOTIFICATIONS("Notificações") }
 internal data class HouseTask(val id: Int, val title: String, val done: Boolean = false, val remoteId: String? = null)
 internal data class CloudEntry(val id: String, val title: String)
 
@@ -489,10 +489,10 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    if (tab == Tab.SETTINGS || tab == Tab.USER || tab == Tab.CHAT) IconButton(onClick = { tab = Tab.HOME }) { Icon(Icons.Default.ArrowBack, contentDescription = "Voltar") }
+                    if (tab == Tab.SETTINGS || tab == Tab.USER || tab == Tab.CHAT || tab == Tab.NOTIFICATIONS) IconButton(onClick = { tab = if (tab == Tab.NOTIFICATIONS) Tab.SETTINGS else Tab.HOME }) { Icon(Icons.Default.ArrowBack, contentDescription = "Voltar") }
                 },
                 actions = {
-                    if (tab != Tab.SETTINGS && tab != Tab.USER && tab != Tab.CHAT) {
+                    if (tab != Tab.SETTINGS && tab != Tab.USER && tab != Tab.CHAT && tab != Tab.NOTIFICATIONS) {
                         IconButton(onClick = { tab = Tab.USER }) { Icon(Icons.Default.Person, contentDescription = "Usuário") }
                         IconButton(onClick = { tab = Tab.CHAT }) { Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Conversa da casa") }
                         IconButton(onClick = { tab = Tab.SETTINGS }) { Icon(Icons.Default.Settings, contentDescription = "Configurações") }
@@ -505,6 +505,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                     if (tab == Tab.SETTINGS) Text("Configurações", fontWeight = FontWeight.Bold)
                     else if (tab == Tab.USER) Text("Usuário", fontWeight = FontWeight.Bold)
                     else if (tab == Tab.CHAT) Text("Conversa da casa", fontWeight = FontWeight.Bold)
+                    else if (tab == Tab.NOTIFICATIONS) Text("Notificações", fontWeight = FontWeight.Bold)
                     else Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), modifier = Modifier.size(34.dp)) {
                             Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.Home, contentDescription = "Nossa Casa", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(21.dp)) }
@@ -519,8 +520,8 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
             )
         },
         bottomBar = {
-            if (tab != Tab.SETTINGS && tab != Tab.USER && tab != Tab.CHAT) NavigationBar {
-                Tab.entries.filter { it != Tab.SETTINGS && it != Tab.USER && it != Tab.CHAT }.forEach { item ->
+            if (tab != Tab.SETTINGS && tab != Tab.USER && tab != Tab.CHAT && tab != Tab.NOTIFICATIONS) NavigationBar {
+                Tab.entries.filter { it != Tab.SETTINGS && it != Tab.USER && it != Tab.CHAT && it != Tab.NOTIFICATIONS }.forEach { item ->
                     NavigationBarItem(
                         selected = tab == item,
                         onClick = { tab = item },
@@ -535,6 +536,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                                 Tab.CHAT -> Icons.Default.ChatBubbleOutline
                                 Tab.USER -> Icons.Default.Person
                                 Tab.SETTINGS -> Icons.Default.Settings
+                                Tab.NOTIFICATIONS -> Icons.Default.Notifications
                             }, contentDescription = item.label)
                         },
                         label = { Text(item.label) }
@@ -554,7 +556,8 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                     Tab.FINANCE -> FinanceScreen(expenses, budgets, repository)
                     Tab.HABITS -> HabitsScreen(habits, completedHabits, repository)
                     Tab.CHAT -> ChatScreen(repository)
-                    Tab.SETTINGS -> SettingsScreen(themeMode, onThemeChange, paletteMode, onPaletteChange, biometricUiEnabled, { enabled -> biometricUiEnabled = enabled; if (enabled) onEnableBiometric() else onDisableBiometric() }, shortcuts, { key, checked -> shortcuts = if (checked) shortcuts + key else shortcuts - key; shortcutPrefs.edit().putStringSet("shortcuts", shortcuts).apply() }, homeDisplayName, if (householdPlan == "individual") "Como você quer ser chamado?" else "Como a família deseja ser chamada?", { value -> homeDisplayName = value; homePrefs.edit().putString("name_$pendingOwnerId", value).apply() }, onSignOut, repository)
+                    Tab.SETTINGS -> SettingsScreen(themeMode, onThemeChange, paletteMode, onPaletteChange, biometricUiEnabled, { enabled -> biometricUiEnabled = enabled; if (enabled) onEnableBiometric() else onDisableBiometric() }, shortcuts, { key, checked -> shortcuts = if (checked) shortcuts + key else shortcuts - key; shortcutPrefs.edit().putStringSet("shortcuts", shortcuts).apply() }, homeDisplayName, if (householdPlan == "individual") "Como você quer ser chamado?" else "Como a família deseja ser chamada?", { value -> homeDisplayName = value; homePrefs.edit().putString("name_$pendingOwnerId", value).apply() }, onSignOut, { tab = Tab.NOTIFICATIONS })
+                     Tab.NOTIFICATIONS -> NotificationsScreen(repository)
                     Tab.USER -> UserScreen(repository, onSignOut)
                 }
             }
@@ -580,6 +583,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var showSeatPurchaseDialog by remember { mutableStateOf(false) }
+    var annualBilling by remember { mutableStateOf(false) }
     val isAdmin = household?.ownerUserId == currentUserId
 
     LaunchedEffect(Unit) {
@@ -653,13 +657,18 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
         if (loading) {
             CircularProgressIndicator()
         } else if (household != null) {
-            Text("Seu plano", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Planos e assinatura", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text("Residência: " + household!!.name, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !annualBilling, onClick = { annualBilling = false }, label = { Text("Mensal") })
+                FilterChip(selected = annualBilling, onClick = { annualBilling = true }, label = { Text("Anual • 2 meses grátis") })
+            }
+            if (annualBilling) Text("No plano anual, você paga 10 mensalidades e utiliza por 12 meses.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             val planCardColor = MaterialTheme.colorScheme.surfaceVariant
             listOf(
                 Triple("Individual", "Gratuito • 1 pessoa", household!!.planCode == "individual"),
-                Triple("Casal", "R$ 9,90/mês ou R$ 99,00/ano • até 2 pessoas", household!!.planCode == "casal"),
-                Triple("Família", "R$ 17,99/mês ou R$ 179,90/ano • até 4 pessoas", household!!.planCode == "familia")
+                Triple("Casal", if (annualBilling) "R$ 129,00/ano • até 2 pessoas" else "R$ 12,90/mês • até 2 pessoas", household!!.planCode == "casal"),
+                Triple("Família", if (annualBilling) "R$ 199,00/ano • até 4 pessoas" else "R$ 19,90/mês • até 4 pessoas", household!!.planCode == "familia")
             ).forEach { (name, details, isCurrent) ->
                 val premium = name != "Individual"
                 val benefits = when (name) {
@@ -707,7 +716,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                         Text("A vaga adicional está disponível para os planos Casal e Família.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         TextButton(enabled = false, onClick = {}, modifier = Modifier.align(Alignment.End)) { Text("Planos compartilhados em preparação") }
                     } else {
-                        Text("R$ 5,99 por integrante ao mês. Sem opção anual.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("R$ 5,90 por integrante ao mês. Sem opção anual.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("Cada vaga adicional amplia o limite de integrantes da residência.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         TextButton(enabled = false, onClick = {}, modifier = Modifier.align(Alignment.End)) { Text("Disponível em breve") }
                     }
@@ -879,7 +888,7 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit) {
                     if (household?.planCode == "individual") {
                         Text("O plano Gratuito é individual. Para compartilhar a residência, escolha o plano Casal ou Família.")
                     } else {
-                        Text("Todas as vagas do plano ${household?.planCode ?: ""} estão ocupadas. Um integrante adicional custa R$ 4,99 por mês. A contratação estará disponível após a integração das assinaturas.")
+                        Text("Todas as vagas do plano ${household?.planCode ?: ""} estão ocupadas. Um integrante adicional custa R$ 5,90 por mês. A contratação estará disponível após a integração das assinaturas.")
                     }
                 },
                 confirmButton = {
@@ -910,22 +919,8 @@ private fun SettingsScreen(
     displayNameLabel: String,
     onDisplayNameChange: (String) -> Unit,
     onSignOut: () -> Unit,
-    repository: HouseholdRepository
+    onOpenNotifications: () -> Unit
 ) {
-    val notificationScope = rememberCoroutineScope()
-    var notificationPreferences by remember { mutableStateOf(NotificationPreferencesDto(userId = "")) }
-    var notificationPreferencesLoaded by remember { mutableStateOf(false) }
-    LaunchedEffect(repository) {
-        runCatching { repository.loadNotificationPreferences() }
-            .onSuccess { notificationPreferences = it }
-        notificationPreferencesLoaded = true
-    }
-    fun updateNotificationPreference(updated: NotificationPreferencesDto) {
-        notificationPreferences = updated
-        notificationScope.launch {
-            runCatching { repository.saveNotificationPreferences(updated) }
-        }
-    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Personalize sua experiência", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -973,41 +968,15 @@ private fun SettingsScreen(
                 }
             }
         }
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text("Notificações", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("Escolha quais avisos deseja receber da sua casa.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+        Card(Modifier.fillMaxWidth().clickable(onClick = onOpenNotifications), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Notificações", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Chat, tarefas, agenda, finanças e lista de compras.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (!notificationPreferencesLoaded) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                } else {
-                    listOf(
-                        Triple("Tarefas", notificationPreferences.tasks, "tasks"),
-                        Triple("Finanças e pagamentos", notificationPreferences.finance, "finance"),
-                        Triple("Agenda e compromissos", notificationPreferences.agenda, "agenda"),
-                        Triple("Mensagens da família", notificationPreferences.messages, "messages"),
-                        Triple("Lista de compras", notificationPreferences.shopping, "shopping")
-                    ).forEach { (label, enabled, category) ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(label, Modifier.weight(1f))
-                            Switch(checked = enabled, onCheckedChange = { checked ->
-                                val updated = when (category) {
-                                    "tasks" -> notificationPreferences.copy(tasks = checked)
-                                    "finance" -> notificationPreferences.copy(finance = checked)
-                                    "agenda" -> notificationPreferences.copy(agenda = checked)
-                                    "messages" -> notificationPreferences.copy(messages = checked)
-                                    else -> notificationPreferences.copy(shopping = checked)
-                                }
-                                updateNotificationPreference(updated)
-                            })
-                        }
-                    }
-                }
+                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -1055,6 +1024,61 @@ private fun SettingsScreen(
                 TextButton(onClick = onSignOut) { Icon(Icons.Default.Logout, contentDescription = null); Spacer(Modifier.width(8.dp)); Text("Sair da conta") }
             }
         }
+    }
+}
+
+@Composable
+private fun NotificationsScreen(repository: HouseholdRepository) {
+    val notificationScope = rememberCoroutineScope()
+    var notificationPreferences by remember { mutableStateOf(NotificationPreferencesDto(userId = "")) }
+    var notificationPreferencesLoaded by remember { mutableStateOf(false) }
+    var saveMessage by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(repository) {
+        runCatching { repository.loadNotificationPreferences() }
+            .onSuccess { notificationPreferences = it }
+        notificationPreferencesLoaded = true
+    }
+    fun updateNotificationPreference(updated: NotificationPreferencesDto) {
+        notificationPreferences = updated
+        saveMessage = null
+        notificationScope.launch {
+            runCatching { repository.saveNotificationPreferences(updated) }
+                .onSuccess { saveMessage = "Preferências atualizadas." }
+                .onFailure { saveMessage = "Não foi possível salvar. Tente novamente." }
+        }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Escolha quais avisos deseja receber da sua casa.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (!notificationPreferencesLoaded) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                } else {
+                    listOf(
+                        Triple("Tarefas", notificationPreferences.tasks, "tasks"),
+                        Triple("Finanças e pagamentos", notificationPreferences.finance, "finance"),
+                        Triple("Agenda e compromissos", notificationPreferences.agenda, "agenda"),
+                        Triple("Chat e mensagens da família", notificationPreferences.messages, "messages"),
+                        Triple("Lista de compras", notificationPreferences.shopping, "shopping")
+                    ).forEach { (label, enabled, category) ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, Modifier.weight(1f))
+                            Switch(checked = enabled, onCheckedChange = { checked ->
+                                val updated = when (category) {
+                                    "tasks" -> notificationPreferences.copy(tasks = checked)
+                                    "finance" -> notificationPreferences.copy(finance = checked)
+                                    "agenda" -> notificationPreferences.copy(agenda = checked)
+                                    "messages" -> notificationPreferences.copy(messages = checked)
+                                    else -> notificationPreferences.copy(shopping = checked)
+                                }
+                                updateNotificationPreference(updated)
+                            })
+                        }
+                    }
+                }
+            }
+        }
+        if (saveMessage != null) Text(saveMessage!!, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -1368,7 +1392,7 @@ private fun inviteFailureMessage(error: Throwable, planCode: String): String {
     return when {
         "household_capacity_reached" in detail || "capacity" in detail ->
             if (planCode == "individual") "O plano Gratuito permite 1 pessoa. Escolha Casal ou Família para compartilhar a residência."
-            else "Todas as vagas do plano (" + planLimit + ") estão ocupadas. Um integrante adicional custa R$ 5,99 por mês; a contratação estará disponível em breve."
+            else "Todas as vagas do plano (" + planLimit + ") estão ocupadas. Um integrante adicional custa R$ 5,90 por mês; a contratação estará disponível em breve."
         "admin_required" in detail || "not allowed" in detail ->
             "Somente o administrador da residência pode enviar convites."
         "pending_invite_exists" in detail ->
