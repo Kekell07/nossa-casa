@@ -61,14 +61,8 @@ Deno.serve(async (req: Request) => {
     ]);
 
     const accessedAt = new Date().toISOString();
-    await admin.from("platform_admins").update({ last_access_at: accessedAt, updated_at: accessedAt })
-      .eq("user_id", authData.user.id);
-    await admin.from("platform_admin_audit_log").insert({
-      actor_user_id: authData.user.id,
-      action: "admin.dashboard.viewed",
-      resource_type: "dashboard",
-      metadata: { source: "admin-overview" },
-    }).schema("private");
+    const { error: auditError } = await admin.rpc("record_platform_admin_access", { p_user_id: authData.user.id });
+    if (auditError) throw new Error("admin_audit_write_failed");
 
     return json({
       generated_at: accessedAt,
