@@ -58,16 +58,16 @@ internal class GooglePlayBillingManager(
     private fun queryAllProductDetails() {
         val loaded = linkedMapOf<String, ProductDetails>()
         var completed = 0
-        var successfulQueries = 0
+        var successfulResult: BillingResult? = null
         var lastResult: BillingResult? = null
 
         fun finish(result: BillingResult, details: List<ProductDetails>) {
             loaded.putAll(details.associateBy { it.productId })
             completed++
-            if (result.responseCode == BillingClient.BillingResponseCode.OK) successfulQueries++
+            if (result.responseCode == BillingClient.BillingResponseCode.OK) successfulResult = result
             lastResult = result
             if (completed == 2) {
-                val finalResult = if (successfulQueries > 0) result else (lastResult ?: result)
+                val finalResult = successfulResult ?: lastResult ?: result
                 onProductsLoaded(finalResult, loaded.values.toList())
             }
         }
@@ -134,16 +134,16 @@ internal class GooglePlayBillingManager(
         if (!billingClient.isReady) return
         val purchases = mutableListOf<Purchase>()
         var completed = 0
-        var successfulQueries = 0
+        var successfulResult: BillingResult? = null
         var lastResult: BillingResult? = null
 
         fun finish(result: BillingResult, found: List<Purchase>) {
             purchases.addAll(found)
             completed++
-            if (result.responseCode == BillingClient.BillingResponseCode.OK) successfulQueries++
+            if (result.responseCode == BillingClient.BillingResponseCode.OK) successfulResult = result
             lastResult = result
             if (completed == 2) {
-                val finalResult = if (successfulQueries > 0) result else (lastResult ?: result)
+                val finalResult = successfulResult ?: lastResult ?: result
                 onRestoredPurchases(finalResult, purchases.distinctBy { it.purchaseToken })
             }
         }
