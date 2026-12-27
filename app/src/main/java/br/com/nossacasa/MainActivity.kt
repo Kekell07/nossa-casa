@@ -407,6 +407,9 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                     }
                 }
 
+                tasks.filter { !it.done && it.assignedTo == pendingOwnerId }.forEach { task ->
+                    notifyOnce("home", "assigned_${task.remoteId ?: task.id}", "Nova tarefa atribuída a você", task.title)
+                }
                 tasks.filter { !it.done && !it.dueDate.isNullOrBlank() && it.dueDate!! <= tomorrow }.forEach { task ->
                     val due = task.dueDate.orEmpty()
                     val status = when { due < today -> "Tarefa atrasada"; due == today -> "Tarefa vence hoje"; else -> "Tarefa vence amanhã" }
@@ -419,7 +422,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                 }
                 events.filter { !it.eventAt.isNullOrBlank() }.forEach { event ->
                     val eventDate = event.eventAt.orEmpty().take(10)
-                    if (eventDate <= tomorrow) {
+                    if (eventDate >= today && eventDate <= tomorrow) {
                         val status = if (eventDate < today) "Compromisso pendente" else if (eventDate == today) "Compromisso de hoje" else "Compromisso amanhã"
                         notifyOnce("agenda", event.id, status, event.title)
                     }
