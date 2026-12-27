@@ -1598,6 +1598,7 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
     var filter by remember { mutableStateOf("all") }
     var balanceDialogOpen by remember { mutableStateOf(false) }
     var balancePeriod by remember { mutableStateOf("week") }
+    var clearAllTasksStep by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val today = java.time.LocalDate.now().toString()
@@ -1723,6 +1724,19 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
             }
         }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Salvando…" else "Adicionar tarefa") }
         if (message != null) Text(message!!, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Lista de tarefas", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (tasks.isNotEmpty()) {
+                FilledTonalIconButton(
+                    enabled = !busy,
+                    onClick = { clearAllTasksStep = 1 },
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Icon(Icons.Default.DeleteSweep, contentDescription = "Apagar toda a lista de tarefas")
+                }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("all" to "Todas", "open" to "Abertas", "overdue" to "Atrasadas", "done" to "Concluídas").forEach { (value, label) ->
                 FilterChip(selected = filter == value, onClick = { filter = value }, label = { Text(label) })
@@ -1746,6 +1760,41 @@ private fun TasksScreen(tasks: MutableList<HouseTask>, repository: HouseholdRepo
             }
         }
     }
+    if (clearAllTasksStep == 1) NossaCasaAlertDialog(
+        onDismissRequest = { clearAllTasksStep = 0 },
+        title = { Text("Apagar todas as tarefas?") },
+        text = { Text("Todas as tarefas desta residência, incluindo as concluídas, serão removidas.") },
+        confirmButton = { TextButton(onClick = { clearAllTasksStep = 2 }) { Text("Continuar") } },
+        dismissButton = { TextButton(onClick = { clearAllTasksStep = 0 }) { Text("Cancelar") } },
+        icon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) }
+    )
+    if (clearAllTasksStep == 2) NossaCasaAlertDialog(
+        onDismissRequest = { clearAllTasksStep = 0 },
+        title = { Text("Confirmação final") },
+        text = { Text("Tem certeza? Esta ação não poderá ser desfeita.") },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = {
+                clearAllTasksStep = 0
+                busy = true
+                scope.launch {
+                    try {
+                        tasks.toList().forEach { task ->
+                            val id = task.remoteId
+                            if (id.isNullOrBlank() || id.startsWith("pending-")) {
+                                if (!id.isNullOrBlank()) PendingLocalStore.remove(context, id)
+                            } else repository.deleteTask(id)
+                        }
+                        tasks.clear()
+                        message = "Lista de tarefas apagada."
+                    } catch (_: Throwable) {
+                        message = "Não foi possível apagar todas as tarefas. Tente novamente."
+                    } finally { busy = false }
+                }
+            }) { Text("Sim, apagar tudo", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = { clearAllTasksStep = 0 }) { Text("Cancelar") } },
+        icon = { Icon(Icons.Default.WarningAmber, null, tint = MaterialTheme.colorScheme.error) }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
