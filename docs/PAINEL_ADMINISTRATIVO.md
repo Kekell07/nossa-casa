@@ -1,37 +1,56 @@
-# Painel Administrativo Nossa Casa
+# Central Administrativa Nossa Casa
 
-## Base de desenvolvimento
-- Mark 1: `Mark-20261227-24.8MB` (Build #595, commit `13c77528b7f73ecef474b52e2da6802266854a72`).
-- Esta implementação administrativa parte diretamente da Mark 1; não incorpora o histórico divergente da branch administrativa anterior.
+## Base preservada
+- Mark 1: `Mark-20261227-24.8MB` (Build #595, commit `13c77528b7f73ecef474b52a235fb8cf33da7c24f7117dd6dddcd074c4c88da7`).
+- A implementação continua isolada na branch `feature/admin-from-mark1-20261227` e no PR #12.
+- O site público Floot não faz parte deste trabalho.
+- A conta OWNER permanece vinculada ao usuário Auth existente `venarkjr37@gmail.com`; o e-mail administrativo não foi alterado.
 
 ## Arquitetura
-- Android nativo: experiência comum e Central Administrativa para contas autorizadas.
-- GitHub: código-fonte, revisão por PR e automação de build do APK.
-- Supabase: autenticação, autorização, banco e Edge Functions.
-- Google Play: fonte oficial dos eventos e do estado das assinaturas.
-- Site Floot público: vitrine institucional independente, sem participação nesta implementação.
+- Android nativo: Kotlin e Jetpack Compose.
+- Supabase: Auth, PostgreSQL e Edge Functions.
+- GitHub: código-fonte, revisão e build de APK.
+- Google Play: fonte oficial de estado das assinaturas e relatórios financeiros da loja.
+- Nenhuma chave secreta/service role deve ser incluída no APK.
 
-## Acesso e navegação
-A conta administrativa principal está vinculada ao usuário Auth de e-mail `venarkjr37@gmail.com`, com papel `owner` ativo em `private.platform_admins`. O aplicativo valida o papel no servidor após a autenticação. O OWNER pode alternar entre a Central Administrativa e a experiência comum do Nossa Casa sem encerrar a sessão.
+## Funções administrativas
+Papéis previstos:
+- `owner`: controle total, incluindo gestão da equipe administrativa.
+- `admin`: operação geral, sem poder alterar a equipe OWNER.
+- `finance`: assinaturas, financeiro e custos.
+- `support`: usuários e assinaturas para atendimento.
+- `viewer`: leitura dos módulos autorizados.
 
-## Segurança
-A autorização usa `private.platform_admins`, separada de `household_members`. Ser administrador de uma residência não concede acesso administrativo ao produto. As Edge Functions exigem JWT válido, resolvem o usuário com Auth e verificam o papel usando a chave server-side. Nenhuma chave service_role ou credencial Google Play pode ser incluída no APK, no navegador ou no repositório.
+A autorização é validada no servidor após validação do JWT. A função `get_platform_admin_role` consulta a tabela privada. A alteração de papéis passa por RPCs privadas para o cliente e executáveis somente por `service_role`. O OWNER não pode ser desativado nem substituído pela tela de gestão.
 
-As tabelas administrativas ficam no schema privado. RPCs de leitura/gravação de custos e auditoria são executáveis somente por `service_role`; o cliente Android chama apenas as Edge Functions protegidas.
+## Navegação implementada no Android
+A navegação contempla:
+1. Visão geral
+2. Usuários
+3. Assinaturas
+4. Financeiro
+5. Planos e preços
+6. Estatísticas
+7. Notificações
+8. Suporte
+9. Saúde do sistema
+10. Custos
+11. Auditoria e segurança
+12. Configurações
+13. Acessos administrativos (OWNER)
 
-## Módulos Android e API
-- Visão geral: contagens agregadas de usuários, residências e estados de assinatura.
-- Usuários: lista paginada de contas, e-mail, data de cadastro, último acesso, bloqueio Auth e residências.
-- Assinaturas: lista paginada de transações, produto, loja, estado reportado e validade.
-- Custos: consulta, cadastro e edição de lançamentos operacionais.
-- Auditoria: consulta dos eventos administrativos.
-- Alternância para o aplicativo normal sem novo login.
+A visão geral exibe os indicadores disponíveis no banco: usuários, novos cadastros, residências e estados de assinatura. Os módulos Usuários, Assinaturas, Financeiro, Custos e Auditoria possuem consultas implementadas. A gestão de papéis possui tela e ações de backend para atribuir `admin`, `finance`, `support` e `viewer` a contas que já existam no Auth.
 
-## Limites financeiros
-O banco atual registra transações verificadas e catálogo de produtos, mas não guarda um valor financeiro conciliado por renovação nem os repasses/taxas efetivos da Google Play. Por isso, o dashboard não apresenta faturamento líquido estimado como se fosse receita recebida. Receita bruta, taxas, reembolsos, impostos e repasses precisam ser conciliados com os relatórios oficiais da loja. Custos operacionais podem ser registrados separadamente.
+Os módulos Planos, Estatísticas, Notificações, Suporte, Saúde do sistema e Configurações estão apresentados na navegação, mas ainda exigem implementação de seus fluxos de dados e ações. A interface identifica esses módulos como preparados, sem simular dados ou operações inexistentes.
+
+## Financeiro e conciliação
+O banco atual guarda transações verificadas e catálogo de produtos, mas não é suficiente para afirmar receita recebida, taxa real da loja, reembolsos, impostos ou repasses. O painel mantém esses valores como não conciliados até importar/conectar os relatórios oficiais da Google Play. O preço de catálogo nunca é tratado como receita realizada. Custos operacionais manuais podem ser cadastrados e editados.
+
+## Exportações
+PDF e Excel permanecem no escopo de entrega. Ainda não estão implementados nesta etapa do código. A geração de planilhas deve produzir arquivo XLSX verdadeiro, não apenas renomear CSV.
 
 ## Implantação e validação
-- A fundação de autorização, o OWNER e a Edge Function de visão geral estão ativos.
-- A Edge Function `nossa-casa-admin-manage` valida JWT e papel administrativo e fornece os módulos de consulta/gestão.
-- As RPCs administrativas de custos e auditoria estão restritas a service_role.
-- A implementação derivada da Mark 1 deve permanecer em PR de rascunho até o build final, testes ponta a ponta com OWNER e usuário comum e revisão das limitações de conciliação financeira.
+- Migrations e Edge Functions atualizadas no repositório, ainda dependentes de aplicação/deploy no projeto Supabase correto.
+- Build Android e testes automatizados devem passar antes de disponibilizar APK.
+- Testes manuais de OWNER, ADMIN, FINANCE, SUPPORT, VIEWER e usuário comum são obrigatórios.
+- Não mesclar PR nem substituir a Mark 1 antes da validação funcional, segurança, integração financeira e exportações.
