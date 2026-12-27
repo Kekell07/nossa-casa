@@ -2082,7 +2082,7 @@ private fun inviteFailureMessage(error: Throwable, planCode: String): String {
     return when {
         "household_capacity_reached" in detail || "capacity" in detail ->
             if (planCode == "individual") "O plano Gratuito permite 1 pessoa. Escolha Casal ou Família para compartilhar a residência."
-            else "Todas as vagas do plano (" + planLimit + ") estão ocupadas. Para adicionar outra pessoa, compre +1 integrante por R$ 4,90."
+            else "Todas as vagas do plano (" + planLimit + ") estão ocupadas. Para adicionar outra pessoa, assine +1 integrante por R$ 5,90/mês."
         "admin_required" in detail || "not allowed" in detail ->
             "Somente o administrador da residência pode enviar convites."
         "pending_invite_exists" in detail ->
