@@ -109,6 +109,27 @@ Deno.serve(async (req: Request) => {
         };
         break;
       }
+      case "finance": {
+        const { data: transactions, error: transactionError } = await admin.from("store_transactions")
+          .select("id,store,product_id,status,subscription_status,created_at,verified_at,refunded_at,expires_at")
+          .order("created_at", { ascending: false }).range(0, 49);
+        if (transactionError) throw new Error("finance_transactions_query_failed");
+        const productIds = [...new Set((transactions || []).map((x) => x.product_id))];
+        const [productsResult, costsResult] = await Promise.all([
+          productIds.length
+            ? admin.from("store_products").select("id,plan_code,product_kind,amount_minor,currency,billing_period,recurring").in("id", productIds)
+            : Promise.resolve({ data: [], error: null }),
+          admin.rpc("admin_list_cost_entries"),
+        ]);
+        if (productsResult.error || costsResult.error) throw new Error("finance_details_query_failed");
+        const products = new Map((productsResult.data || []).map((x) => [x.id, x]));
+        result = {
+          transactions: (transactions || []).map((x) => ({ ...x, product: products.get(x.product_id) || null })),
+          costs: Array.isArray(costsResult.data) ? costsResult.data : [],
+          note: "Valores do catálogo não representam receita recebida. A conciliação depende dos relatórios oficiais da Google Play.",
+        };
+        break;
+      }
       case "costs": {
         const { data, error } = await admin.rpc("admin_list_cost_entries");
         if (error) throw new Error("costs_query_failed");
