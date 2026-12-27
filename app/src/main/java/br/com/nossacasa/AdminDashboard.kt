@@ -1,5 +1,6 @@
 package br.com.nossacasa
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -52,15 +52,14 @@ internal data class AdminOverview(
     val households: AdminHouseholds,
     val subscriptions: AdminSubscriptions,
     val transactions: AdminTransactions,
-    val financials: AdminFinancials
+    val financials: AdminFinancials,
+    val admin_role: String = "viewer"
 )
 
 @Serializable
 internal data class AdminUsers(val total: Int, val new_this_month: Int)
-
 @Serializable
 internal data class AdminHouseholds(val total: Int)
-
 @Serializable
 internal data class AdminSubscriptions(
     val active: Int,
@@ -69,10 +68,8 @@ internal data class AdminSubscriptions(
     val canceled: Int,
     val expired: Int
 )
-
 @Serializable
 internal data class AdminTransactions(val verified: Int)
-
 @Serializable
 internal data class AdminFinancials(
     val revenue_gross_minor: Long? = null,
@@ -100,10 +97,6 @@ internal fun AdminModeGate(
 
     LaunchedEffect(userId, refreshKey) {
         state = AdminAccessState.Checking
-        if (userId != "ce23482b-c32c-4356-8beb-7276b718086c") {
-            state = AdminAccessState.NotAdmin
-            return@LaunchedEffect
-        }
         state = try {
             val response = SupabaseProvider.client.functions.invoke("nossa-casa-admin-overview")
             AdminAccessState.Authorized(response.body<AdminOverview>())
@@ -118,10 +111,7 @@ internal fun AdminModeGate(
     }
 
     when (val current = state) {
-        AdminAccessState.Checking -> Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
+        AdminAccessState.Checking -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 CircularProgressIndicator()
                 Text("Verificando permissões...")
@@ -146,13 +136,9 @@ internal fun AdminModeGate(
     }
 }
 
-
 @Composable
 private fun AdminUnavailableScreen(message: String, onRetry: () -> Unit, onSignOut: () -> Unit) {
-    androidx.compose.foundation.layout.Box(
-        modifier = Modifier.fillMaxSize().padding(28.dp),
-        contentAlignment = Alignment.Center
-    ) {
+    Box(Modifier.fillMaxSize().padding(28.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Icon(Icons.Default.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Text("Verificação administrativa indisponível", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -163,6 +149,22 @@ private fun AdminUnavailableScreen(message: String, onRetry: () -> Unit, onSignO
     }
 }
 
+private data class AdminSection(val key: String, val label: String, val title: String, val description: String)
+private val adminSections = listOf(
+    AdminSection("overview", "Visão geral", "Visão geral", "Panorama operacional da plataforma."),
+    AdminSection("users", "Usuários", "Usuários", "Contas, atividade e residências."),
+    AdminSection("subscriptions", "Assinaturas", "Assinaturas", "Planos, renovações e situação informada pela loja."),
+    AdminSection("finance", "Financeiro", "Financeiro completo", "Receitas, taxas, reembolsos, repasses e resultado."),
+    AdminSection("plans", "Planos", "Planos e preços", "Catálogo comercial, preços e desempenho."),
+    AdminSection("statistics", "Estatísticas", "Estatísticas", "Crescimento, retenção e utilização do aplicativo."),
+    AdminSection("notifications", "Notificações", "Notificações", "Comunicados, públicos, agendamentos e entregas."),
+    AdminSection("support", "Suporte", "Suporte", "Solicitações, prioridades e histórico de atendimento."),
+    AdminSection("system", "Saúde do sistema", "Saúde do sistema", "Disponibilidade, falhas e integrações."),
+    AdminSection("costs", "Custos", "Custos operacionais", "Despesas fixas, variáveis e recorrentes."),
+    AdminSection("audit", "Auditoria", "Auditoria e segurança", "Acessos e alterações administrativas."),
+    AdminSection("settings", "Configurações", "Configurações", "Parâmetros da plataforma e funções administrativas.")
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AdminDashboardScreen(
@@ -172,16 +174,14 @@ private fun AdminDashboardScreen(
     onOpenApp: () -> Unit
 ) {
     var selectedSection by remember { mutableStateOf("overview") }
-    val metrics = listOf(
-        "Usuários" to overview.users.total,
-        "Novos no mês" to overview.users.new_this_month,
-        "Residências" to overview.households.total,
-        "Assinaturas ativas" to overview.subscriptions.active,
-        "Em carência" to overview.subscriptions.grace_period,
-        "Em espera" to overview.subscriptions.on_hold,
-        "Canceladas" to overview.subscriptions.canceled,
-        "Expiradas" to overview.subscriptions.expired
-    )
+    val role = overview.admin_role.lowercase()
+    val visibleSections = when (role) {
+        "finance" -> adminSections.filter { it.key in setOf("overview", "subscriptions", "finance", "costs") }
+        "support" -> adminSections.filter { it.key in setOf("overview", "users", "subscriptions", "support") }
+        "viewer" -> adminSections.filter { it.key != "settings" }
+        else -> adminSections
+    }
+    val section = adminSections.first { it.key == selectedSection }
 
     Scaffold(
         topBar = {
@@ -191,7 +191,7 @@ private fun AdminDashboardScreen(
                         Icon(Icons.Default.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Column {
                             Text("Nossa Casa", fontWeight = FontWeight.Bold)
-                            Text("Central administrativa", style = MaterialTheme.typography.labelSmall)
+                            Text("Central administrativa • ${role.uppercase()}", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 },
@@ -207,104 +207,118 @@ private fun AdminDashboardScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Column(modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) {
-                    Text("Visão geral", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text("Indicadores operacionais do produto", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.padding(top = 12.dp, bottom = 2.dp)) {
+                    Text(section.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text(section.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             item {
                 Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    listOf(
-                        "overview" to "Visão geral",
-                        "users" to "Usuários",
-                        "subscriptions" to "Assinaturas",
-                        "finance" to "Financeiro",
-                        "costs" to "Custos",
-                        "audit" to "Auditoria"
-                    ).forEach { (key, label) ->
-                        TextButton(onClick = { selectedSection = key }) {
-                            Text(if (selectedSection == key) "• $label" else label)
+                    visibleSections.forEach { item ->
+                        TextButton(onClick = { selectedSection = item.key }) {
+                            Text(if (selectedSection == item.key) "● ${item.label}" else item.label)
                         }
                     }
                 }
             }
             if (selectedSection == "overview") {
-            items(metrics.chunked(2)) { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    pair.forEach { (label, value) ->
-                        Card(
-                            modifier = Modifier.weight(1f),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                        ) {
-                            Column(modifier = Modifier.padding(15.dp)) {
-                                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Spacer(Modifier.height(7.dp))
-                                Text(value.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                            }
+                item { AdminMetricGrid(overview) }
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Resumo financeiro", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            AdminFinanceRow("Faturamento bruto conciliado", overview.financials.revenue_gross_minor)
+                            AdminFinanceRow("Taxas da loja", overview.financials.store_fees_minor)
+                            AdminFinanceRow("Receita após taxas", overview.financials.revenue_net_minor)
+                            Text(overview.financials.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
-            }
-            item {
-                androidx.compose.material3.Button(
-                    onClick = onOpenApp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.Home, contentDescription = null)
-                    Text("  Acessar meu Nossa Casa")
-                }
-            }
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Resumo financeiro", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        AdminFinanceRow("Faturamento bruto", overview.financials.revenue_gross_minor)
-                        AdminFinanceRow("Comissões da loja", overview.financials.store_fees_minor)
-                        AdminFinanceRow("Receita após comissão", overview.financials.revenue_net_minor)
-                        Text(
-                            overview.financials.note,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Atenção", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("Pagamentos e renovações devem ser acompanhados no módulo Assinaturas.")
+                            Text("A conciliação financeira depende dos relatórios oficiais da Google Play.")
+                        }
                     }
                 }
-            }
-            item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text("Planos comerciais", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        AdminPlanRow("Plano Casal", "R$ 19,90 / mês")
+                item {
+                    androidx.compose.material3.Button(onClick = onOpenApp, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.Home, contentDescription = null)
+                        Text("  Acessar meu Nossa Casa")
                     }
                 }
-            }
-            } else {
+            } else if (selectedSection in setOf("users", "subscriptions", "finance", "costs", "audit")) {
                 item { AdminManagementSection(section = selectedSection) }
+            } else {
+                item { AdminModuleStatus(section = section, role = role) }
             }
         }
     }
 }
 
 @Composable
-private fun AdminFinanceRow(label: String, amountMinor: Long?) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
-        Text(
-            amountMinor?.let { java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(it / 100.0) }
-                ?: "Aguardando conciliação",
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold
-        )
+private fun AdminMetricGrid(overview: AdminOverview) {
+    val metrics = listOf(
+        "Usuários" to overview.users.total,
+        "Novos no mês" to overview.users.new_this_month,
+        "Residências" to overview.households.total,
+        "Assinaturas ativas" to overview.subscriptions.active,
+        "Em carência" to overview.subscriptions.grace_period,
+        "Em espera" to overview.subscriptions.on_hold,
+        "Canceladas" to overview.subscriptions.canceled,
+        "Expiradas" to overview.subscriptions.expired
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        metrics.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                pair.forEach { (label, value) ->
+                    Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Column(Modifier.padding(15.dp)) {
+                            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.height(7.dp))
+                            Text(value.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun AdminPlanRow(name: String, price: String) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(name, style = MaterialTheme.typography.bodyMedium)
-        Text(price, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+private fun AdminModuleStatus(section: AdminSection, role: String) {
+    val ready = when (section.key) {
+        "plans" -> "O catálogo de produtos já existe no banco, mas a tela de edição e a sincronização de preços da loja precisam ser conectadas."
+        "statistics" -> "Os indicadores básicos estão disponíveis. Séries históricas, retenção e eventos de uso exigem coleta histórica antes de exibir gráficos confiáveis."
+        "notifications" -> "O módulo precisa conectar os envios, agendamentos e recibos de entrega ao serviço de notificações já configurado."
+        "support" -> "É necessário criar o fluxo de chamados, estados, prioridades e histórico para atendimento."
+        "system" -> "A saúde técnica precisa receber métricas de disponibilidade e logs das integrações. Nenhum indicador será inventado."
+        "settings" -> "As configurações e o gerenciamento de funções administrativas serão disponibilizados com trilha de auditoria."
+        else -> "Este módulo será conectado às fontes reais de dados."
+    }
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("Módulo preparado", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(ready, style = MaterialTheme.typography.bodyMedium)
+            Text("Perfil atual: ${role.uppercase()}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text("Os dados só serão exibidos quando houver fonte confiável e permissão correspondente.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun AdminFinanceRow(label: String, amountMinor: Long?) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            amountMinor?.let { java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(it / 100.0) } ?: "Aguardando conciliação",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }
