@@ -5,7 +5,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.*
@@ -20,9 +19,35 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+internal object ChatReadState {
+    private const val PREFS_NAME = "nossa_casa_chat_read"
+
+    fun unreadCount(context: android.content.Context, userId: String, messages: List<ChatMessageDto>): Int {
+        if (userId.isBlank()) return 0
+        val lastReadAt = context.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+            .getString("last_read_$userId", null)
+        return messages.count { message ->
+            message.senderId != userId && (lastReadAt == null || message.createdAt > lastReadAt)
+        }
+    }
+
+    fun markRead(context: android.content.Context, userId: String, messages: List<ChatMessageDto>) {
+        if (userId.isBlank()) return
+        val latestIncoming = messages.asSequence()
+            .filter { it.senderId != userId }
+            .maxByOrNull { it.createdAt }
+            ?.createdAt ?: return
+        val prefs = context.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+        val previous = prefs.getString("last_read_$userId", null)
+        if (previous == null || latestIncoming > previous) {
+            prefs.edit().putString("last_read_$userId", latestIncoming).apply()
+        }
+    }
+}
+
+
 @Composable
 internal fun ChatScreen(repository: HouseholdRepository, onUnreadCountChanged: (Int) -> Unit) {
-    val context = LocalContext.current
     val context = LocalContext.current
     val currentUserId = SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty()
     val messages = remember { mutableStateListOf<ChatMessageDto>() }
@@ -41,8 +66,6 @@ internal fun ChatScreen(repository: HouseholdRepository, onUnreadCountChanged: (
                     messages.clear()
                     messages.addAll(latest)
                 }
-                ChatReadState.markRead(context, currentUserId, latest)
-                onUnreadCountChanged(0)
                 ChatReadState.markRead(context, currentUserId, latest)
                 onUnreadCountChanged(0)
                 loadError = null
@@ -150,8 +173,6 @@ internal fun ChatScreen(repository: HouseholdRepository, onUnreadCountChanged: (
                                 val latest = repository.loadChatMessages()
                                 messages.clear()
                                 messages.addAll(latest)
-                                ChatReadState.markRead(context, currentUserId, latest)
-                                onUnreadCountChanged(0)
                                 ChatReadState.markRead(context, currentUserId, latest)
                                 onUnreadCountChanged(0)
                             } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
