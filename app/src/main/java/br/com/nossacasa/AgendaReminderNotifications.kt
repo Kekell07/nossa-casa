@@ -108,11 +108,14 @@ internal object AgendaReminderNotifications {
         val formattedDate = runCatching {
             LocalDate.parse(date).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
         }.getOrDefault(date)
+        val formattedTime = runCatching {
+            LocalTime.parse(time).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+        }.getOrDefault(time)
         val notification = NotificationCompat.Builder(context, PushNotifications.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_nossa_casa)
             .setContentTitle("Lembrete • Nossa Casa")
-            .setContentText("$title • $formattedDate às $time")
-            .setStyle(NotificationCompat.BigTextStyle().bigText("$title\\n$formattedDate às $time"))
+            .setContentText("$title • $formattedDate às $formattedTime")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$title\\n$formattedDate às $formattedTime"))
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
