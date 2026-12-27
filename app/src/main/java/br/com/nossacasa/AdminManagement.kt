@@ -1,0 +1,217 @@
+package br.com.nossacasa
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import io.github.jan.supabase.functions.functions
+import io.ktor.client.call.body
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+
+private fun JsonObject.string(key: String): String =
+    this[key]?.jsonPrimitive?.contentOrNull.orEmpty()
+
+private fun JsonObject.array(key: String): List<JsonObject> =
+    (this[key] as? JsonArray)?.mapNotNull { runCatching { it.jsonObject }.getOrNull() }.orEmpty()
+
+@Composable
+internal fun AdminManagementSection(section: String) {
+    var payload by remember(section) { mutableStateOf<JsonObject?>(null) }
+    var loading by remember(section) { mutableStateOf(true) }
+    var error by remember(section) { mutableStateOf<String?>(null) }
+    var description by remember(section) { mutableStateOf("") }
+    var amount by remember(section) { mutableStateOf("") }
+    var category by remember(section) { mutableStateOf("other") }
+    var recurrence by remember(section) { mutableStateOf("monthly") }
+    var saving by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    suspend fun load() {
+        loading = true
+        error = null
+        try {
+            val response = SupabaseProvider.client.functions.invoke(
+                function = "nossa-casa-admin-manage",
+                body = buildJsonObject {
+                    put("action", section)
+                    put("page", 1)
+                    put("per_page", 50)
+                }
+            )
+            payload = response.body<JsonObject>()
+        } catch (_: Throwable) {
+            error = "Não foi possível carregar os dados. Verifique a conexão e tente novamente."
+        } finally {
+            loading = false
+        }
+    }
+
+    LaunchedEffect(section) { load() }
+
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            when (section) {
+                "users" -> "Usuários cadastrados"
+                "subscriptions" -> "Assinaturas e pagamentos"
+                "costs" -> "Custos operacionais"
+                "audit" -> "Registro de auditoria"
+                else -> "Gestão administrativa"
+            },
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            when (section) {
+                "users" -> "Contas, e-mails, data de cadastro e residências vinculadas."
+                "subscriptions" -> "Situação informada pela loja e validade das assinaturas. Alterações de cobrança são feitas pela loja."
+                "costs" -> "Registre os custos do produto para acompanhar as despesas operacionais."
+                "audit" -> "Histórico de acessos e operações administrativas."
+                else -> ""
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        if (section == "costs") {
+            OutlinedTextField(
+                value = description, onValueChange = { description = it },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Descrição do custo") }, singleLine = true
+            )
+            OutlinedTextField(
+                value = amount, onValueChange = { amount = it },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Valor em reais") }, singleLine = true
+            )
+            OutlinedTextField(
+                value = category, onValueChange = { category = it },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Categoria (ex.: platform, email, tools)") }, singleLine = true
+            )
+            OutlinedTextField(
+                value = recurrence, onValueChange = { recurrence = it },
+                modifier = Modifier.fillMaxWidth(), label = { Text("Recorrência: one_time, monthly ou annual") }, singleLine = true
+            )
+            Button(
+                enabled = !saving && description.trim().length >= 2 && amount.replace(",", ".").toDoubleOrNull() != null,
+                onClick = {
+                    val cents = ((amount.replace(",", ".").toDoubleOrNull() ?: 0.0) * 100).toLong()
+                    saving = true
+                    message = null
+                    scope.launch {
+                        try {
+                            val response = SupabaseProvider.client.functions.invoke(
+                                function = "nossa-casa-admin-manage",
+                                body = buildJsonObject {
+                                    put("action", "save_cost")
+                                    put("description", description.trim())
+                                    put("amount_minor", cents)
+                                    put("category", category.trim())
+                                    put("recurrence", recurrence.trim())
+                                }
+                            )
+                            response.body<JsonObject>()
+                            description = ""
+                            amount = ""
+                            message = "Custo salvo."
+                            load()
+                        } catch (_: Throwable) {
+                            message = "Não foi possível salvar. Confira categoria, valor e recorrência."
+                        } finally { saving = false }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (saving) "Salvando..." else "Adicionar custo") }
+            message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+        }
+
+        if (loading) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                CircularProgressIndicator()
+            }
+        } else if (error != null) {
+            Text(error!!, color = MaterialTheme.colorScheme.error)
+            TextButton(onClick = { scope.launch { load() } }) { Text("Tentar novamente") }
+        } else {
+            val data = payload?.get("data") as? JsonObject
+            val rows = when (section) {
+                "users" -> data?.array("users").orEmpty()
+                "subscriptions" -> data?.array("subscriptions").orEmpty()
+                "costs" -> data?.array("costs").orEmpty()
+                "audit" -> data?.array("events").orEmpty()
+                else -> emptyList()
+            }
+            if (rows.isEmpty()) {
+                Text("Nenhum registro encontrado.")
+            } else {
+                rows.forEach { row ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            when (section) {
+                                "users" -> {
+                                    Text(row.string("display_name").ifBlank { "Usuário" }, fontWeight = FontWeight.SemiBold)
+                                    Text(row.string("email"))
+                                    Text("Cadastro: " + row.string("created_at").take(10))
+                                    Text("Residências vinculadas: " + row.string("households"))
+                                    val owned = row.array("owned_households")
+                                    if (owned.isNotEmpty()) Text("Residência própria: " + owned.joinToString { it.string("name") })
+                                }
+                                "subscriptions" -> {
+                                    Text(row.string("product_id"), fontWeight = FontWeight.SemiBold)
+                                    Text("Titular: " + row.string("display_name"))
+                                    Text("Status: " + row.string("subscription_status").ifBlank { row.string("status") })
+                                    Text("Loja: " + row.string("store") + " • Renova: " + row.string("auto_renewing"))
+                                    Text("Validade: " + row.string("expires_at").ifBlank { "Não informada" }.take(19))
+                                }
+                                "costs" -> {
+                                    Text(row.string("description"), fontWeight = FontWeight.SemiBold)
+                                    val cents = row.string("amount_minor").toLongOrNull() ?: 0L
+                                    Text("R$ " + String.format(java.util.Locale("pt", "BR"), "%.2f", cents / 100.0))
+                                    Text("Categoria: " + row.string("category") + " • " + row.string("recurrence"))
+                                    Text("Data: " + row.string("effective_on") + " • Ativo: " + row.string("active"))
+                                }
+                                "audit" -> {
+                                    Text(row.string("action"), fontWeight = FontWeight.SemiBold)
+                                    Text("Recurso: " + row.string("resource_type").ifBlank { "Sistema" })
+                                    Text("Data: " + row.string("created_at").take(19))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+    }
+}
