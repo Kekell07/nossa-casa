@@ -53,6 +53,7 @@ internal fun AdminManagementSection(section: String) {
     var amount by remember(section) { mutableStateOf("") }
     var category by remember(section) { mutableStateOf("other") }
     var recurrence by remember(section) { mutableStateOf("monthly") }
+    var editingId by remember(section) { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -132,6 +133,7 @@ internal fun AdminManagementSection(section: String) {
                                 function = "nossa-casa-admin-manage",
                                 body = buildJsonObject {
                                     put("action", "save_cost")
+                                    editingId?.let { put("id", it) }
                                     put("description", description.trim())
                                     put("amount_minor", cents)
                                     put("category", category.trim())
@@ -141,6 +143,7 @@ internal fun AdminManagementSection(section: String) {
                             response.body<JsonObject>()
                             description = ""
                             amount = ""
+                            editingId = null
                             message = "Custo salvo."
                             load()
                         } catch (_: Throwable) {
@@ -149,7 +152,7 @@ internal fun AdminManagementSection(section: String) {
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (saving) "Salvando..." else "Adicionar custo") }
+            ) { Text(if (saving) "Salvando..." else if (editingId != null) "Atualizar custo" else "Adicionar custo") }
             message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         }
 
@@ -184,12 +187,16 @@ internal fun AdminManagementSection(section: String) {
                                     Text(row.string("email"))
                                     Text("Cadastro: " + row.string("created_at").take(10))
                                     Text("Residências vinculadas: " + row.string("households"))
+                                    Text("Último acesso: " + row.string("last_sign_in_at").ifBlank { "Ainda não registrado" }.take(19))
+                                    Text("Bloqueio: " + row.string("banned_until").ifBlank { "Não bloqueado" }.take(19))
                                     val owned = row.array("owned_households")
                                     if (owned.isNotEmpty()) Text("Residência própria: " + owned.joinToString { it.string("name") })
                                 }
                                 "subscriptions" -> {
-                                    Text(row.string("product_id"), fontWeight = FontWeight.SemiBold)
+                                    val product = row["product"] as? JsonObject
+                                    Text(product?.string("plan_code")?.ifBlank { row.string("product_id") } ?: row.string("product_id"), fontWeight = FontWeight.SemiBold)
                                     Text("Titular: " + row.string("display_name"))
+                                    Text("Produto: " + row.string("product_id"))
                                     Text("Status: " + row.string("subscription_status").ifBlank { row.string("status") })
                                     Text("Loja: " + row.string("store") + " • Renova: " + row.string("auto_renewing"))
                                     Text("Validade: " + row.string("expires_at").ifBlank { "Não informada" }.take(19))
@@ -200,6 +207,14 @@ internal fun AdminManagementSection(section: String) {
                                     Text("R$ " + String.format(java.util.Locale("pt", "BR"), "%.2f", cents / 100.0))
                                     Text("Categoria: " + row.string("category") + " • " + row.string("recurrence"))
                                     Text("Data: " + row.string("effective_on") + " • Ativo: " + row.string("active"))
+                                    TextButton(onClick = {
+                                        editingId = row.string("id")
+                                        description = row.string("description")
+                                        amount = String.format(java.util.Locale.US, "%.2f", cents / 100.0)
+                                        category = row.string("category")
+                                        recurrence = row.string("recurrence")
+                                        message = "Editando custo selecionado."
+                                    }) { Text("Editar") }
                                 }
                                 "audit" -> {
                                     Text(row.string("action"), fontWeight = FontWeight.SemiBold)
