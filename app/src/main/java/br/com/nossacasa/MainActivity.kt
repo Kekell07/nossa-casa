@@ -414,6 +414,22 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
     var biometricUiEnabled by remember { mutableStateOf(biometricEnabled) }
     val context = LocalContext.current
     val pendingOwnerId = SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty()
+    val notificationScope = rememberCoroutineScope()
+    val notificationRepository = remember { NotificationRepository() }
+    val firstLaunchPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            notificationScope.launch { PushNotifications.syncToken(context, notificationRepository) }
+        }
+    }
+    LaunchedEffect(pendingOwnerId) {
+        if (pendingOwnerId.isNotBlank() && Build.VERSION.SDK_INT >= 33) {
+            val pushPrefs = context.getSharedPreferences("nossa_casa_push", Context.MODE_PRIVATE)
+            if (!pushPrefs.getBoolean("first_permission_prompted", false)) {
+                pushPrefs.edit().putBoolean("first_permission_prompted", true).apply()
+                firstLaunchPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
     val shortcutPrefs = remember { context.getSharedPreferences("nossa_casa_ui", Context.MODE_PRIVATE) }
     var shortcuts by remember { mutableStateOf(shortcutPrefs.getStringSet("shortcuts", setOf("tasks", "shopping", "agenda"))?.toSet() ?: setOf("tasks", "shopping", "agenda")) }
     val repository = remember { HouseholdRepository() }
@@ -432,6 +448,26 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
     var homeDisplayName by remember { mutableStateOf(homePrefs.getString("name_$pendingOwnerId", "") ?: "") }
     var profileNameLoaded by remember(pendingOwnerId) { mutableStateOf(false) }
     var householdPlan by remember { mutableStateOf("individual") }
+    var unreadMessageCount by remember { mutableStateOf(0) }
+
+    LaunchedEffect(pendingOwnerId, tab) {
+        if (pendingOwnerId.isBlank() || tab == Tab.CHAT) return@LaunchedEffect
+        while (true) {
+            try {
+                unreadMessageCount = ChatReadState.unreadCount(
+                    context,
+                    pendingOwnerId,
+                    repository.loadChatMessages()
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                // Preserve the last known badge count during temporary network failures.
+            }
+            delay(5_000)
+        }
+    }
+
     LaunchedEffect(pendingOwnerId, pendingInviteToken) {
         homeDisplayName = homePrefs.getString("name_$pendingOwnerId", "") ?: ""
         if (pendingInviteToken.isNullOrBlank()) {
@@ -589,7 +625,27 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                 actions = {
                     if (tab != Tab.SETTINGS && tab != Tab.USER && tab != Tab.CHAT) {
                         IconButton(onClick = { navigateTo(Tab.USER) }) { Icon(Icons.Default.Person, contentDescription = "Usuário") }
-                        IconButton(onClick = { navigateTo(Tab.CHAT) }) { Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Conversa da casa") }
+                        IconButton(onClick = { navigateTo(Tab.CHAT) }) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Conversa da casa")
+                                if (unreadMessageCount > 0) {
+                                    Surface(
+                                        modifier = Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp),
+                                        shape = CircleShape,
+                                        color = Color(0xFFD32F2F),
+                                        contentColor = Color.White
+                                    ) {
+                                        Text(
+                                            if (unreadMessageCount > 99) "99+" else unreadMessageCount.toString(),
+                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         IconButton(onClick = { navigateTo(Tab.SETTINGS) }) { Icon(Icons.Default.Settings, contentDescription = "Configurações") }
                     } else if (tab == Tab.CHAT) {
                         IconButton(onClick = { navigateTo(Tab.USER) }) { Icon(Icons.Default.Person, contentDescription = "Usuário") }
@@ -648,7 +704,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                     Tab.AGENDA -> AgendaScreen(events, repository)
                     Tab.FINANCE -> FinanceScreen(expenses, budgets, repository) { accountPurchaseTarget = "Histórico financeiro"; navigateTo(Tab.USER) }
                     Tab.HABITS -> HabitsScreen(habits, completedHabits, repository)
-                    Tab.CHAT -> ChatScreen(repository)
+                    Tab.CHAT -> ChatScreen(repository) { unreadMessageCount = it }
                     Tab.SETTINGS -> SettingsScreen(themeMode, onThemeChange, paletteMode, onPaletteChange, biometricUiEnabled, { enabled -> biometricUiEnabled = enabled; if (enabled) onEnableBiometric() else onDisableBiometric() }, shortcuts, { key, checked -> shortcuts = if (checked) shortcuts + key else shortcuts - key; shortcutPrefs.edit().putStringSet("shortcuts", shortcuts).apply() }, homeDisplayName, if (householdPlan == "individual") "Como você quer ser chamado?" else "Como a família deseja ser chamada?", { value -> homeDisplayName = value; homePrefs.edit().putString("name_$pendingOwnerId", value).apply() }, onSignOut)
                     Tab.USER -> UserScreen(repository, onSignOut, accountPurchaseTarget) { accountPurchaseTarget = null }
                 }
