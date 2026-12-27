@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
@@ -35,7 +36,7 @@ internal fun ChatScreen(repository: HouseholdRepository) {
                     messages.addAll(latest)
                 }
                 loadError = null
-            } catch (_: Throwable) {
+            } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
                 loadError = "Não foi possível carregar as mensagens agora."
             }
             delay(4_000)
@@ -139,7 +140,7 @@ internal fun ChatScreen(repository: HouseholdRepository) {
                                 val latest = repository.loadChatMessages()
                                 messages.clear()
                                 messages.addAll(latest)
-                            } catch (_: Throwable) {
+                            } catch (cancelled: CancellationException) { throw cancelled } catch (_: Throwable) {
                                 sendError = "Não foi possível enviar. Tente novamente."
                             } finally {
                                 sending = false
