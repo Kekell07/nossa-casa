@@ -2099,6 +2099,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
     var showTimePicker by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
     var reminderMinutes by remember { mutableIntStateOf(60) }
+    var pendingReminderOffset by remember { mutableStateOf<Int?>(null) }
     var recurrence by remember { mutableStateOf("none") }
     var customRecurrence by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("Todos") }
@@ -2165,6 +2166,24 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                 PendingSyncGuard.finish(tempId)
                 busy = false
             }
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val requestedOffset = pendingReminderOffset
+        pendingReminderOffset = null
+        if (granted && requestedOffset != null) saveEvent(requestedOffset)
+        else if (!granted) message = "Permita notificações nas configurações do Android ou escolha agendar sem lembrete."
+    }
+
+    fun confirmReminderScheduling() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingReminderOffset = reminderMinutes
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            saveEvent(reminderMinutes)
         }
     }
 
@@ -2360,7 +2379,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                 }
             },
             confirmButton = {
-                Button(onClick = { saveEvent(reminderMinutes) }, shape = RoundedCornerShape(14.dp)) { Text("Agendar com lembrete") }
+                Button(onClick = { confirmReminderScheduling() }, shape = RoundedCornerShape(14.dp)) { Text("Agendar com lembrete") }
             },
             dismissButton = {
                 TextButton(onClick = { saveEvent(null) }) { Text("Agendar sem lembrete") }
