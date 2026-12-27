@@ -1004,7 +1004,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
             )
         }
         if (incomeDialogOpen) {
-            AlertDialog(
+            NossaCasaAlertDialog(
                 onDismissRequest = { incomeDialogOpen = false },
                 title = { Text("Minha renda e contribuição") },
                 text = {
@@ -1038,7 +1038,7 @@ internal fun FinanceScreen(expenses: MutableList<ExpenseDto>, budgets: MutableLi
         }
         if (reportOpen) {
             val reportTotal = reportTotals.values.sum()
-            AlertDialog(
+            NossaCasaAlertDialog(
                 onDismissRequest = { reportOpen = false },
                 title = { Text("Relatório de colaboração") },
                 text = {
