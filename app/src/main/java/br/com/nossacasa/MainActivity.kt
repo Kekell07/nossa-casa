@@ -344,6 +344,7 @@ private suspend fun syncPendingEntries(
                     val saved = repository.addEvent(stablePendingRemoteId(ownerId, pending.id), pending.title, pending.eventDate, pending.recurrence, pending.customRecurrence, pending.isReminder, pending.eventTime, pending.reminderMinutesBefore)
                     val index = events.indexOfFirst { it.id == pending.id }
                     if (index >= 0) events[index] = CloudEntry(saved.id, saved.title, eventDate = saved.eventDate, eventTime = saved.eventTime, recurrence = saved.recurrence, customRecurrence = saved.customRecurrence, isReminder = saved.isReminder, reminderMinutesBefore = saved.reminderMinutesBefore)
+                    AgendaReminderNotifications.cancel(context, pending.id)
                     if (saved.isReminder && saved.eventDate != null && saved.eventTime != null && saved.reminderMinutesBefore != null) AgendaReminderNotifications.schedule(context, saved.id, saved.title, saved.eventDate, saved.eventTime, saved.recurrence, saved.reminderMinutesBefore)
                 }
                 "expense" -> {
@@ -2135,6 +2136,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
         PendingSyncGuard.tryBegin(tempId)
         events.add(0, CloudEntry(tempId, value, eventDate = selectedDate, eventTime = selectedTime, recurrence = recurrence, customRecurrence = custom, isReminder = withReminder, reminderMinutesBefore = reminderOffset))
         PendingLocalStore.put(context, PendingLocalEntry("event", tempId, value, eventDate = selectedDate, recurrence = recurrence, customRecurrence = custom, isReminder = withReminder, eventTime = selectedTime, reminderMinutesBefore = reminderOffset), SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty())
+        if (withReminder && reminderOffset != null) AgendaReminderNotifications.schedule(context, tempId, value, selectedDate, selectedTime, recurrence, reminderOffset)
         draft = ""
         message = "Salvando compromisso…"
         scope.launch {
@@ -2151,6 +2153,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                 )
                 val index = events.indexOfFirst { it.id == tempId }
                 if (index >= 0) events[index] = CloudEntry(saved.id, saved.title, eventDate = saved.eventDate, eventTime = saved.eventTime, recurrence = saved.recurrence, customRecurrence = saved.customRecurrence, isReminder = saved.isReminder, reminderMinutesBefore = saved.reminderMinutesBefore)
+                AgendaReminderNotifications.cancel(context, tempId)
                 if (saved.isReminder && saved.eventDate != null && saved.eventTime != null && saved.reminderMinutesBefore != null) {
                     AgendaReminderNotifications.schedule(context, saved.id, saved.title, saved.eventDate, saved.eventTime, saved.recurrence, saved.reminderMinutesBefore)
                 }
