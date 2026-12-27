@@ -29,12 +29,12 @@ Deno.serve(async (req: Request) => {
     if (authError || !authData.user) return json({ error: "invalid_session" }, 401);
 
     const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data: allowed, error: roleError } = await admin.rpc("is_platform_admin", { p_user_id: authData.user.id });
+    const { data: adminRole, error: roleError } = await admin.rpc("get_platform_admin_role", { p_user_id: authData.user.id });
     if (roleError) {
       console.error("Admin role check failed", roleError.code || "role_check_error");
       return json({ error: "admin_authorization_unavailable" }, 503);
     }
-    if (allowed !== true) return json({ error: "admin_access_required" }, 403);
+    if (!adminRole) return json({ error: "admin_access_required" }, 403);
 
     const now = new Date();
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
@@ -67,6 +67,7 @@ Deno.serve(async (req: Request) => {
     return json({
       generated_at: accessedAt,
       currency: "BRL",
+      admin_role: adminRole,
       users: { total: totalUsers, new_this_month: newUsers },
       households: { total: totalHouseholds },
       subscriptions: {
