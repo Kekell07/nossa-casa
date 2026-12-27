@@ -417,6 +417,11 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
     val pendingOwnerId = SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty()
     val notificationScope = rememberCoroutineScope()
     val notificationRepository = remember { NotificationRepository() }
+    LaunchedEffect(pendingOwnerId) {
+        if (pendingOwnerId.isNotBlank() && PushNotifications.hasPermission(context)) {
+            PushNotifications.syncToken(context, notificationRepository)
+        }
+    }
     val firstLaunchPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             notificationScope.launch { PushNotifications.syncToken(context, notificationRepository) }
