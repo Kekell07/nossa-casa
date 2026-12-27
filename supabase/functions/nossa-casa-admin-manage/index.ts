@@ -44,7 +44,7 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json().catch(() => ({}));
     const action = typeof body.action === "string" ? body.action : "";
-    const readActions = new Set(["users", "subscriptions", "finance", "costs", "audit", "admin_roles", "plans"]);
+    const readActions = new Set(["users", "subscriptions", "finance", "costs", "audit", "plans"]);
     const roleActions: Record<string, Set<string>> = {
       owner: new Set(["users", "subscriptions", "finance", "costs", "save_cost", "audit", "admin_roles", "set_admin_role", "plans"]),
       admin: new Set(["users", "subscriptions", "finance", "costs", "save_cost", "audit", "plans"]),
