@@ -133,11 +133,11 @@ class NossaCasaAgendaReminderReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra(AgendaReminderNotifications.titleExtra) ?: return
         val id = intent.getStringExtra(AgendaReminderNotifications.idExtra) ?: return
         AgendaReminderNotifications.cancel(context, id)
-        AgendaReminderNotifications.show(context, id, title, date, time)
         val recurrence = intent.getStringExtra(AgendaReminderNotifications.recurrenceExtra) ?: "none"
         val time = intent.getStringExtra(AgendaReminderNotifications.timeExtra) ?: return
         val offset = intent.getIntExtra(AgendaReminderNotifications.offsetExtra, 60)
         val date = intent.getStringExtra(AgendaReminderNotifications.dateExtra) ?: return
+        AgendaReminderNotifications.show(context, id, title, date, time)
         val currentDate = runCatching { LocalDate.parse(date) }.getOrNull() ?: return
         val nextDate = when (recurrence) {
             "daily" -> currentDate.plusDays(1)
