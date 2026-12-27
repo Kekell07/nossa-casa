@@ -292,7 +292,6 @@ private fun AdminDashboardScreen(
                     }
                 }
             }
-            }
             } else {
                 item { AdminManagementSection(section = selectedSection) }
             }
