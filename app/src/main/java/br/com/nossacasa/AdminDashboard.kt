@@ -253,7 +253,7 @@ private fun AdminDashboardScreen(
                         Text("  Acessar meu Nossa Casa")
                     }
                 }
-            } else if (selectedSection in setOf("users", "subscriptions", "finance", "costs", "audit", "access")) {
+            } else if (selectedSection in setOf("users", "subscriptions", "finance", "costs", "audit", "access", "plans")) {
                 item { AdminManagementSection(section = selectedSection) }
             } else {
                 item { AdminModuleStatus(section = section, role = role) }
