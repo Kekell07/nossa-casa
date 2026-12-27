@@ -1939,15 +1939,25 @@ private fun ShoppingScreen(items: MutableList<CloudEntry>, repository: Household
                 Icon(Icons.Default.ShoppingCart, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             FilterChip(selected = !showingCart, onClick = { showingCart = false }, label = { Text("Lista (${items.count { !it.isInCart }})") })
             FilterChip(selected = showingCart, onClick = { showingCart = true }, enabled = cartItems.isNotEmpty(), label = { Text("Carrinho (${cartItems.size})") })
-        }
-        if (items.isNotEmpty()) {
-            TextButton(enabled = !busy, onClick = { clearAllDialogStep = 1 }, modifier = Modifier.align(Alignment.End)) {
-                Icon(Icons.Default.Delete, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text("Apagar todos os itens")
+            if (items.isNotEmpty()) {
+                Spacer(Modifier.weight(1f))
+                FilledTonalIconButton(
+                    enabled = !busy,
+                    onClick = { clearAllDialogStep = 1 },
+                    modifier = Modifier.size(42.dp),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Icon(Icons.Default.DeleteSweep, contentDescription = "Apagar toda a lista")
+                }
             }
         }
         if (!showingCart) {
@@ -2113,7 +2123,7 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
     val context = LocalContext.current
     val today = java.time.LocalDate.now()
     val formatter = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")
-    val labels = mapOf("none" to "Não se repete", "daily" to "Diário", "weekly" to "Semanal", "monthly" to "Mensal", "custom" to "Escolher recorrência")
+    val labels = mapOf("none" to "Não se repete", "weekly" to "Escolher dias")
     val pickerState = rememberDatePickerState(initialSelectedDateMillis = runCatching { java.time.LocalDate.parse(selectedDate).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull())
     val timePickerState = rememberTimePickerState(initialHour = 9, initialMinute = 0, is24Hour = true)
 
@@ -2261,18 +2271,15 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
                     DropdownMenu(expanded = recurrenceExpanded, onDismissRequest = { recurrenceExpanded = false }) {
                         labels.forEach { (key, label) ->
                             DropdownMenuItem(text = { Text(label) }, onClick = {
-                            recurrence = key
-                            recurrenceExpanded = false
-                            if (key == "weekly") showWeeklyDaysDialog = true
-                        })
+                                recurrence = key
+                                recurrenceExpanded = false
+                                if (key == "weekly") showWeeklyDaysDialog = true
+                                else {
+                                    selectedWeekdays = emptySet()
+                                    customRecurrence = ""
+                                }
+                            })
                         }
-                    }
-                }
-                if (recurrence == "weekly") {
-                    TextButton(onClick = { showWeeklyDaysDialog = true }, modifier = Modifier.align(Alignment.Start)) {
-                        Icon(Icons.Default.CalendarMonth, null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Escolher dias da semana")
                     }
                 }
                 if (recurrence == "custom") {
@@ -2369,19 +2376,37 @@ private fun AgendaScreen(events: MutableList<CloudEntry>, repository: HouseholdR
             icon = { Icon(Icons.Default.Repeat, null) },
             title = { Text("Repetir em quais dias?") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Selecione um ou mais dias para repetir este compromisso toda semana.")
-                    weekDays.forEachIndexed { index, label ->
-                        Row(Modifier.fillMaxWidth().clickable {
-                            val day = index + 1
-                            selectedWeekdays = if (day in selectedWeekdays) selectedWeekdays - day else selectedWeekdays + day
-                        }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = index + 1 in selectedWeekdays, onCheckedChange = { checked ->
-                                val day = index + 1
-                                selectedWeekdays = if (checked) selectedWeekdays + day else selectedWeekdays - day
-                            })
-                            Spacer(Modifier.width(8.dp))
-                            Text(label, style = MaterialTheme.typography.bodyLarge)
+                    weekDays.chunked(4).forEach { dayRow ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            dayRow.forEach { label ->
+                                val day = weekDays.indexOf(label) + 1
+                                val selected = day in selectedWeekdays
+                                Surface(
+                                    modifier = Modifier.weight(1f).clickable {
+                                        selectedWeekdays = if (selected) selectedWeekdays - day else selectedWeekdays + day
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 2.dp, vertical = 6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Checkbox(
+                                            checked = selected,
+                                            onCheckedChange = { checked ->
+                                                selectedWeekdays = if (checked) selectedWeekdays + day else selectedWeekdays - day
+                                            },
+                                            modifier = Modifier.size(34.dp)
+                                        )
+                                        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+                            repeat(4 - dayRow.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                     if (selectedWeekdays.isEmpty()) Text("Selecione pelo menos um dia.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
