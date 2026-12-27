@@ -879,6 +879,13 @@ internal class HouseholdRepository {
         }
     }
 
+    suspend fun deleteAllShoppingItems() {
+        val (householdId, _) = householdContext()
+        client.postgrest["shopping_items"].delete {
+            filter { eq("household_id", householdId) }
+        }
+    }
+
     suspend fun loadEvents(): List<HouseholdEventDto> {
         val (householdId, _) = householdContext()
         return client.postgrest["household_events"].select {
