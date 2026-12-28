@@ -416,6 +416,7 @@ Deno.serve(async (req: Request) => {
         });
         data = {
           imports,
+          entries,
           period_filter: filter,
           period_start: periodStart,
           period_end: periodEnd,
