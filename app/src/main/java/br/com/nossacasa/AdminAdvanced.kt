@@ -526,19 +526,21 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                                 Text("Destinatários: " + campaign.advString("recipient_count") + " • Agendamento: " + campaign.advString("scheduled_at"))
                                 val delivery = campaign["delivery"] as? JsonObject
                                 if (delivery != null) Text("Entrega confirmada: " + delivery.advString("delivered") + " • Na fila: " + delivery.advString("queued") + " • Falhas: " + delivery.advString("failed"), style = MaterialTheme.typography.bodySmall)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(enabled = campaign.advString("status") == "draft" || campaign.advString("status") == "scheduled", onClick = {
-                                        scope.launch {
-                                            runCatching { call("send_campaign", buildJsonObject { put("id", campaign.advString("id")) }); message = "Campanha colocada na fila."; refresh++ }
-                                                .onFailure { message = "Falha ao enfileirar campanha." }
-                                        }
-                                    }) { Text("Enviar agora") }
-                                    TextButton(enabled = campaign.advString("status") == "draft" || campaign.advString("status") == "scheduled", onClick = {
-                                        scope.launch {
-                                            runCatching { call("cancel_campaign", buildJsonObject { put("id", campaign.advString("id")) }); message = "Campanha cancelada."; refresh++ }
-                                                .onFailure { message = "Falha ao cancelar campanha." }
-                                        }
-                                    }) { Text("Cancelar") }
+                                if (role in setOf("owner","admin")) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(enabled = campaign.advString("status") == "draft" || campaign.advString("status") == "scheduled", onClick = {
+                                            scope.launch {
+                                                runCatching { call("send_campaign", buildJsonObject { put("id", campaign.advString("id")) }); message = "Campanha colocada na fila."; refresh++ }
+                                                    .onFailure { message = "Falha ao enfileirar campanha." }
+                                            }
+                                        }) { Text("Enviar agora") }
+                                        TextButton(enabled = campaign.advString("status") == "draft" || campaign.advString("status") == "scheduled", onClick = {
+                                            scope.launch {
+                                                runCatching { call("cancel_campaign", buildJsonObject { put("id", campaign.advString("id")) }); message = "Campanha cancelada."; refresh++ }
+                                                    .onFailure { message = "Falha ao cancelar campanha." }
+                                            }
+                                        }) { Text("Cancelar") }
+                                    }
                                 }
                             }
                         }
@@ -546,7 +548,7 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                 }
                 "support" -> {
                     val tickets = data.advArray("tickets")
-                    if (tickets.isEmpty()) Text("Nenhum chamado recebido. O formulário de suporte do usuário será conectado na próxima etapa.")
+                    if (tickets.isEmpty()) Text("Nenhum chamado recebido.")
                     tickets.forEach { ticket ->
                         AdminSupportTicketCard(ticket, canManage = role in setOf("owner","admin","support"), onReply = { reply ->
                             scope.launch {
