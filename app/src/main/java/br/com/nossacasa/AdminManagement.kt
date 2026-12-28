@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
@@ -89,7 +90,7 @@ internal fun AdminManagementSection(section: String) {
                 "subscriptions" -> "Assinaturas e pagamentos"
                 "finance" -> "Atividade financeira"
                 "costs" -> "Custos operacionais"
-                "audit" -> "Registro de auditoria"
+                "audit" -> "Atividades administrativas"
                 "access" -> "Equipe administrativa"
                 "plans" -> "Catálogo de planos e produtos"
                 else -> "Gestão administrativa"
@@ -103,7 +104,7 @@ internal fun AdminManagementSection(section: String) {
                 "subscriptions" -> "Situação informada pela loja e validade das assinaturas. Alterações de cobrança são feitas pela loja."
                 "finance" -> "Transações registradas e custos operacionais. Valores de catálogo não são receita conciliada."
                 "costs" -> "Registre os custos do produto para acompanhar as despesas operacionais."
-                "audit" -> "Histórico de acessos e operações administrativas."
+                "audit" -> "Resumo de acessos e mudanças importantes. Consulte os detalhes apenas quando precisar investigar uma ação."
                 "access" -> "Somente OWNER pode conceder, alterar ou desativar funções. O usuário precisa ter uma conta no Nossa Casa."
                 "plans" -> "Produtos cadastrados na loja, periodicidade e compras registradas. Alterações comerciais precisam ser sincronizadas com a Google Play."
                 else -> ""
@@ -236,17 +237,19 @@ internal fun AdminManagementSection(section: String) {
                 rows.forEach { row ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        shape = RoundedCornerShape(18.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                     ) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             when (section) {
                                 "users" -> {
                                     Text(row.string("display_name").ifBlank { "Usuário" }, fontWeight = FontWeight.SemiBold)
                                     Text(row.string("email"))
-                                    Text("Cadastro: " + row.string("created_at").take(10))
-                                    Text("Residências vinculadas: " + row.string("households"))
-                                    Text("Último acesso: " + row.string("last_sign_in_at").ifBlank { "Ainda não registrado" }.take(19))
-                                    Text("Bloqueio: " + row.string("banned_until").ifBlank { "Não bloqueado" }.take(19))
+                                    AdminInfoLine("Cadastro", row.string("created_at").take(10))
+                                    AdminInfoLine("Residências", row.string("households").ifBlank { "0" })
+                                    AdminInfoLine("Último acesso", row.string("last_sign_in_at").ifBlank { "Ainda não registrado" }.take(19))
+                                    AdminInfoLine("Situação", if (row.string("banned_until").isBlank()) "Conta liberada" else "Bloqueio até " + row.string("banned_until").take(10))
                                     val owned = row.array("owned_households")
                                     if (owned.isNotEmpty()) Text("Residência própria: " + owned.joinToString { it.string("name") })
                                 }
@@ -263,9 +266,10 @@ internal fun AdminManagementSection(section: String) {
                                     Text(product?.string("plan_code")?.ifBlank { row.string("product_id") } ?: row.string("product_id"), fontWeight = FontWeight.SemiBold)
                                     Text("Titular: " + row.string("display_name"))
                                     Text("Produto: " + row.string("product_id"))
-                                    Text("Status: " + row.string("subscription_status").ifBlank { row.string("status") })
-                                    Text("Loja: " + row.string("store") + " • Renova: " + row.string("auto_renewing"))
-                                    Text("Validade: " + row.string("expires_at").ifBlank { "Não informada" }.take(19))
+                                    AdminInfoLine("Situação", readableAdminStatus(row.string("subscription_status").ifBlank { row.string("status") }))
+                                    AdminInfoLine("Renovação automática", if (row.string("auto_renewing") == "true") "Ativada" else "Desativada / não informada")
+                                    AdminInfoLine("Validade", row.string("expires_at").ifBlank { "Não informada" }.take(19))
+                                    AdminInfoLine("Loja", row.string("store"))
                                 }
                                 "costs" -> {
                                     Text(row.string("description"), fontWeight = FontWeight.SemiBold)
@@ -283,15 +287,16 @@ internal fun AdminManagementSection(section: String) {
                                     }) { Text("Editar") }
                                 }
                                 "audit" -> {
-                                    Text(row.string("action"), fontWeight = FontWeight.SemiBold)
-                                    Text("Recurso: " + row.string("resource_type").ifBlank { "Sistema" })
-                                    Text("Data: " + row.string("created_at").take(19))
+                                    Text(readableAuditAction(row.string("action")), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
+                                    AdminInfoLine("Área", row.string("resource_type").ifBlank { "Sistema" })
+                                    AdminInfoLine("Quando", row.string("created_at").replace("T", " ").take(19))
+                                    Text("Use este histórico quando precisar entender quem realizou uma ação. Se não houver ocorrência, nenhuma ação é necessária.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 "access" -> {
                                     Text(row.string("email").ifBlank { row.string("user_id") }, fontWeight = FontWeight.SemiBold)
-                                    Text("Função: " + row.string("role").uppercase())
-                                    Text("Ativo: " + row.string("active"))
-                                    Text("Último acesso: " + row.string("last_access_at").ifBlank { "Ainda não acessou" }.take(19))
+                                    AdminInfoLine("Permissão", readableAdminRole(row.string("role")))
+                                    AdminInfoLine("Acesso", if (row.string("active") == "true") "Ativo" else "Desativado")
+                                    AdminInfoLine("Último acesso", row.string("last_access_at").ifBlank { "Ainda não acessou" }.take(19))
                                     if (row.string("role") != "owner") {
                                         val currentlyActive = row.string("active") == "true"
                                         TextButton(
@@ -339,4 +344,38 @@ internal fun AdminManagementSection(section: String) {
         }
         Spacer(Modifier.height(12.dp))
     }
+}
+
+@Composable
+private fun AdminInfoLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value.ifBlank { "Não informado" }, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+    }
+}
+private fun readableAdminStatus(value: String): String = when (value.lowercase()) {
+    "active", "verified" -> "Ativo / confirmado"
+    "grace_period" -> "Em período de tolerância"
+    "on_hold" -> "Pagamento pendente"
+    "canceled", "cancelled" -> "Cancelado"
+    "expired" -> "Expirado"
+    "pending" -> "Pendente"
+    "refunded" -> "Reembolsado"
+    "revoked" -> "Revogado"
+    else -> value.ifBlank { "Não informado" }.replace("_", " ").replaceFirstChar { it.uppercase() }
+}
+private fun readableAdminRole(value: String): String = when (value) {
+    "owner" -> "Proprietário"
+    "admin" -> "Administrador"
+    "finance" -> "Financeiro"
+    "support" -> "Suporte"
+    "viewer" -> "Somente leitura"
+    else -> value.uppercase()
+}
+private fun readableAuditAction(value: String): String = when (value.lowercase()) {
+    "admin_access" -> "Acesso à Central Administrativa"
+    "admin_role_updated" -> "Permissão administrativa alterada"
+    "cost_created" -> "Novo custo cadastrado"
+    "cost_updated" -> "Custo atualizado"
+    else -> value.ifBlank { "Atividade do sistema" }.replace("_", " ").replaceFirstChar { it.uppercase() }
 }
