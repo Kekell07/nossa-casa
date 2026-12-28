@@ -278,7 +278,7 @@ private fun AdminDashboardScreen(
             } else if (selectedSection in setOf("users", "subscriptions", "costs", "audit", "access", "plans")) {
                 item { AdminManagementSection(section = selectedSection) }
             } else {
-                item { AdminAdvancedSection(section = selectedSection) }
+                item { AdminAdvancedSection(section = selectedSection, role = role) }
             }
         }
     }
