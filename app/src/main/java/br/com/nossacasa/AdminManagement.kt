@@ -223,6 +223,41 @@ internal fun AdminManagementSection(section: String) {
                 "plans" -> data?.array("plans").orEmpty()
                 else -> emptyList()
             }
+            val financeCostsForSummary = data?.array("costs").orEmpty()
+            val activeCostsForSummary = financeCostsForSummary.filter { it.string("active") == "true" }
+            val activeCostTotal = activeCostsForSummary.sumOf { it.string("amount_minor").toLongOrNull() ?: 0L }
+            val summary = when (section) {
+                "users" -> listOf("Contas nesta página" to rows.size.toString())
+                "subscriptions" -> listOf("Ativas" to rows.count { it.string("subscription_status") == "active" }.toString(), "Precisam de atenção" to rows.count { it.string("subscription_status") in setOf("grace_period", "on_hold", "expired") }.toString())
+                "finance" -> listOf("Transações" to rows.size.toString(), "Verificadas" to rows.count { it.string("status") == "verified" }.toString(), "Custos ativos" to activeCostsForSummary.size.toString())
+                "costs" -> listOf("Custos ativos" to activeCostsForSummary.size.toString(), "Total cadastrado" to java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(activeCostTotal / 100.0))
+                "audit" -> listOf("Atividades recentes" to rows.size.toString(), "Uso" to "Consultar quando investigar")
+                "access" -> listOf("Equipe ativa" to rows.count { it.string("active") == "true" }.toString(), "Membros listados" to rows.size.toString())
+                "plans" -> listOf("Produtos ativos" to rows.count { it.string("active") == "true" }.toString(), "Produtos cadastrados" to rows.size.toString())
+                else -> emptyList()
+            }
+            if (summary.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    summary.take(2).forEach { metric ->
+                        Card(Modifier.weight(1f), shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                            Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(metric.first, style = MaterialTheme.typography.labelMedium)
+                                Text(metric.second, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+                if (summary.size > 2) {
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+                        Row(Modifier.padding(13.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(summary[2].first, style = MaterialTheme.typography.labelMedium)
+                            Text(summary[2].second, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
             if (section == "finance") {
                 val financeCosts = data?.array("costs").orEmpty()
                 val activeCosts = financeCosts.filter { it.string("active") == "true" }
