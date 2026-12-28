@@ -197,14 +197,18 @@ Deno.serve(async (req: Request) => {
           .select("id,store,product_id,user_id,household_id,status,subscription_status,expires_at,auto_renewing,created_at,verified_at,last_verified_at,order_id,latest_order_id")
           .order("created_at", { ascending: false }).range((page - 1) * perPage, page * perPage - 1);
         if (error) throw new Error("subscriptions_query_failed");
-        const userIds = [...new Set((data || []).map((x) => x.user_id))];
-        const productIds = [...new Set((data || []).map((x) => x.product_id))];
+        const { data: attempts, error: attemptsError } = await admin.from("payment_attempts")
+          .select("id,user_id,household_id,store,product_id,status,created_at,expires_at,provider_order_id,provider_reference_id")
+          .order("created_at", { ascending: false }).range((page - 1) * perPage, page * perPage - 1);
+        if (attemptsError) throw new Error("payment_attempts_query_failed");
+        const allUserIds = [...new Set([...(data || []).map((x) => x.user_id), ...(attempts || []).map((x) => x.user_id)])];
+        const allProductIds = [...new Set([...(data || []).map((x) => x.product_id), ...(attempts || []).map((x) => x.product_id)])];
         const [productsResult, profilesResult] = await Promise.all([
-          productIds.length
-            ? admin.from("store_products").select("id,plan_code,product_kind,billing_period,amount_minor,currency,recurring").in("id", productIds)
+          allProductIds.length
+            ? admin.from("store_products").select("id,plan_code,product_kind,billing_period,amount_minor,currency,recurring").in("id", allProductIds)
             : Promise.resolve({ data: [], error: null }),
-          userIds.length
-            ? admin.from("profiles").select("user_id,display_name").in("user_id", userIds)
+          allUserIds.length
+            ? admin.from("profiles").select("user_id,display_name").in("user_id", allUserIds)
             : Promise.resolve({ data: [], error: null }),
         ]);
         if (productsResult.error || profilesResult.error) throw new Error("subscriptions_query_failed");
@@ -213,6 +217,11 @@ Deno.serve(async (req: Request) => {
         result = {
           page, per_page: perPage,
           subscriptions: (data || []).map((x) => ({
+            ...x,
+            product: products.get(x.product_id) || null,
+            display_name: profiles.get(x.user_id)?.display_name || "",
+          })),
+          payment_attempts: (attempts || []).map((x) => ({
             ...x,
             product: products.get(x.product_id) || null,
             display_name: profiles.get(x.user_id)?.display_name || "",
