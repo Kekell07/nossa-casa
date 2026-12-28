@@ -24,7 +24,7 @@
 - JWT é validado nas Edge Functions administrativas.
 - As tabelas administrativas novas têm RLS habilitado, sem grants de leitura/escrita para `anon` ou `authenticated`; o acesso operacional é exclusivo do `service_role`.
 - O Advisor ainda sinaliza 9 RPCs `SECURITY DEFINER` já existentes no produto. Foram revisadas: todas usam `search_path` vazio, não aceitam execução por `anon` e validam `auth.uid()` ou o papel de administrador da residência. O aviso permanece porque usuários autenticados precisam executar essas operações.
-- O Advisor também informa que a proteção de senha vazada do Supabase Auth está desativada. Ativá-la nas configurações de Auth é recomendado antes da publicação pública.
+- O Advisor também informa que a proteção de senha vazada do Supabase Auth está desativada. O recurso é disponível no Pro ou superior; no Free, usar como compensação senha mínima de 8 caracteres e requisitos de composição mais fortes. Antes da publicação, confirmar o plano e ajustar Authentication > Sign In / Providers > Email.
 - Atribuição de responsável em chamado valida se o destino é um administrador.
 - Suspender um usuário comum bloqueia o acesso por 7 dias, mas não cancela nem altera sua assinatura.
 - Contas administrativas, inclusive inativas, não podem ser suspensas pelo fluxo de usuário comum.
