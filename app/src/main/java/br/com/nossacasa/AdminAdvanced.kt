@@ -922,12 +922,36 @@ internal fun AdminAdvancedSection(section: String, role: String) {
 @Composable
 private fun AdminSupportTicketCard(ticket: JsonObject, canManage: Boolean, onReply: (String) -> Unit, onStatus: (String) -> Unit, onPriority: (String) -> Unit) {
     var reply by remember(ticket.advString("id")) { mutableStateOf("") }
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(ticket.advString("subject"), fontWeight = FontWeight.SemiBold)
-            Text("Usuário: " + ticket.advString("user_email").ifBlank { ticket.advString("user_id") })
-            Text("Status: " + ticket.advString("status") + " • Prioridade: " + ticket.advString("priority"))
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(ticket.advString("subject"), fontWeight = FontWeight.Bold, color = AdminText,
+                style = MaterialTheme.typography.titleSmall)
+            Text(
+                ticket.advString("user_email").ifBlank { ticket.advString("user_id") },
+                style = MaterialTheme.typography.bodySmall,
+                color = AdminMuted
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "STATUS • " + ticket.advString("status").replace("_", " ").uppercase(),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = AdminGreen
+                )
+                Text(
+                    "PRIORIDADE • " + ticket.advString("priority").uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (ticket.advString("priority") in setOf("high", "urgent")) Color(0xFFB93838) else AdminMuted
+                )
+            }
             ticket.advArray("messages").takeLast(4).forEach { item ->
                 Text(item.advString("author_kind") + ": " + item.advString("message"), style = MaterialTheme.typography.bodySmall)
             }
