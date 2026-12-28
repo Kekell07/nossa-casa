@@ -685,12 +685,11 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                                     }
                                 }
                                 "plans" -> {
-                                    Text(row.string("plan_code").ifBlank { row.string("id") }, fontWeight = FontWeight.SemiBold)
-                                    Text("Produto: " + row.string("id"))
-                                    Text("Loja: " + row.string("store") + " • Tipo: " + row.string("purchase_type"))
+                                    Text(adminPlanName(row.string("plan_code")), fontWeight = FontWeight.SemiBold)
+                                    Text("Loja: " + adminDisplayValue(row.string("store")) + " • Tipo: " + adminDisplayValue(row.string("purchase_type")))
                                     Text("Periodicidade: " + row.string("billing_period").ifBlank { "Não informada" })
                                     Text("Cobrança recorrente: " + (if (row.string("recurring") == "true") "Sim" else "Não") + " • Situação: " + (if (row.string("active") == "true") "Ativo" else "Inativo"))
-                                    Text("Assentos: " + row.string("seats_included") + " • Compras registradas: " + row.string("recorded_purchases"))
+                                    Text("Vagas incluídas: " + row.string("seats_included") + " • Compras registradas: " + row.string("recorded_purchases"))
                                     val amountMinor = row.string("amount_minor").toLongOrNull()
                                     Text("Preço de catálogo: " + (amountMinor?.let { "R$ " + String.format(java.util.Locale("pt", "BR"), "%.2f", it / 100.0) } ?: "Definido na loja"))
                                 }
