@@ -270,7 +270,7 @@ private fun AdminDashboardScreen(
             ) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("Nossa Casa", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = AdminText)
-                    Text("CENTRAL ADMINISTRATIVA • ${role.uppercase()}", style = MaterialTheme.typography.labelSmall, color = AdminMuted)
+                    Text("CENTRAL ADMINISTRATIVA • ${adminRoleName(role).uppercase()}", style = MaterialTheme.typography.labelSmall, color = AdminMuted)
                 }
                 androidx.compose.foundation.lazy.LazyColumn {
                     items(visibleAreas) { item ->
