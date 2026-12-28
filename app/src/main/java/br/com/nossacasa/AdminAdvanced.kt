@@ -626,3 +626,93 @@ private fun AdminSupportTicketCard(ticket: JsonObject, onReply: (String) -> Unit
         }
     }
 }
+
+
+@Composable
+internal fun SupportCenterCard() {
+    val scope = rememberCoroutineScope()
+    var subject by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("general") }
+    var tickets by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var refresh by remember { mutableStateOf(0) }
+
+    suspend fun invoke(action: String, extra: JsonObject = JsonObject(emptyMap())): JsonObject {
+        val response = SupabaseProvider.client.functions.invoke(
+            function = "nossa-casa-support",
+            body = buildJsonObject {
+                put("action", action)
+                extra.forEach { (key, value) -> put(key, value) }
+            }
+        )
+        return response.body<JsonObject>()
+    }
+
+    LaunchedEffect(refresh) {
+        loading = true
+        runCatching { invoke("list") }
+            .onSuccess { response -> tickets = response.advArray("tickets") }
+            .onFailure { statusMessage = "Não foi possível carregar seus chamados." }
+        loading = false
+    }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Fale com o suporte", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Envie sua solicitação e acompanhe as respostas por aqui.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(subject, { subject = it }, Modifier.fillMaxWidth(), label = { Text("Assunto") }, singleLine = true)
+        OutlinedTextField(category, { category = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Categoria: general, billing, account, bug, suggestion, other") }, singleLine = true)
+        OutlinedTextField(message, { message = it }, Modifier.fillMaxWidth(), label = { Text("Descreva o que aconteceu") }, minLines = 3)
+        Button(enabled = !saving && subject.trim().length >= 4 && message.isNotBlank(), onClick = {
+            saving = true
+            scope.launch {
+                runCatching {
+                    invoke("create", buildJsonObject {
+                        put("subject", subject.trim())
+                        put("category", category)
+                        put("message", message.trim())
+                    })
+                }.onSuccess {
+                    subject = ""; message = ""; statusMessage = "Chamado enviado. Você receberá a resposta nesta tela."; refresh++
+                }.onFailure { statusMessage = "Não foi possível enviar. Confira os dados e tente novamente." }
+                saving = false
+            }
+        }, Modifier.fillMaxWidth()) { Text(if (saving) "Enviando..." else "Enviar chamado") }
+        statusMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+        Text("Meus chamados", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        if (loading) CircularProgressIndicator()
+        else if (tickets.isEmpty()) Text("Você ainda não abriu nenhum chamado.", style = MaterialTheme.typography.bodySmall)
+        else tickets.forEach { ticket -> UserSupportTicketCard(ticket) { reply ->
+            scope.launch {
+                runCatching {
+                    invoke("reply", buildJsonObject {
+                        put("ticket_id", ticket.advString("id"))
+                        put("message", reply)
+                    })
+                }.onSuccess { statusMessage = "Mensagem enviada."; refresh++ }
+                    .onFailure { statusMessage = "Não foi possível enviar a mensagem." }
+            }
+        } }
+    }
+}
+
+@Composable
+private fun UserSupportTicketCard(ticket: JsonObject, onReply: (String) -> Unit) {
+    var reply by remember(ticket.advString("id")) { mutableStateOf("") }
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(ticket.advString("subject"), fontWeight = FontWeight.SemiBold)
+            Text("Status: " + ticket.advString("status") + " • Prioridade: " + ticket.advString("priority"), style = MaterialTheme.typography.labelSmall)
+            ticket.advArray("messages").takeLast(5).forEach { item ->
+                Text((if (item.advString("author_kind") == "admin") "Suporte: " else "Você: ") + item.advString("message"), style = MaterialTheme.typography.bodySmall)
+            }
+            if (ticket.advString("status") != "closed") {
+                OutlinedTextField(reply, { reply = it }, Modifier.fillMaxWidth(), label = { Text("Enviar complemento") }, minLines = 2)
+                TextButton(enabled = reply.isNotBlank(), onClick = { onReply(reply); reply = "" }) { Text("Enviar mensagem") }
+            }
+        }
+    }
+}
