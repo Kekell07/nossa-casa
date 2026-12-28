@@ -294,7 +294,9 @@ Deno.serve(async (req: Request) => {
           const { error } = await admin.from("admin_financial_entries").insert(normalized.slice(i,i+250));
           if (error) { await admin.from("admin_financial_imports").delete().eq("id", batch.id); throw new Error("finance_import_rows_failed"); }
         }
-        const { error: countError } = await admin.from("admin_financial_imports").update({ row_count: normalized.length }).eq("id", batch.id);\n        if (countError) throw new Error("finance_import_count_update_failed");\n        data = { import_id: batch.id, rows_imported: normalized.length, status: "imported" };
+        const { error: countError } = await admin.from("admin_financial_imports").update({ row_count: normalized.length }).eq("id", batch.id);
+        if (countError) throw new Error("finance_import_count_update_failed");
+        data = { import_id: batch.id, rows_imported: normalized.length, status: "imported" };
         break;
       }
       case "settings": {
