@@ -26,6 +26,8 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
 
+  let adminClient: any = null;
+  let actionForLog = "";
   try {
     const url = Deno.env.get("SUPABASE_URL") || "";
     const anonKey = Deno.env.get("SUPABASE_ANON_KEY") || "";
@@ -42,12 +44,14 @@ Deno.serve(async (req: Request) => {
     if (authError || !authData.user) return json({ error: "invalid_session" }, 401);
 
     const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    adminClient = admin;
     const { data: role, error: roleError } = await admin.rpc("get_platform_admin_role", { p_user_id: authData.user.id });
     if (roleError) return json({ error: "admin_authorization_unavailable" }, 503);
     if (!role) return json({ error: "admin_access_required" }, 403);
 
     const body = await req.json().catch(() => ({}));
     const action = typeof body.action === "string" ? body.action : "";
+    actionForLog = action;
     if (!roleActions[String(role)]?.has(action)) return json({ error: "admin_permission_denied" }, 403);
     let data: unknown = {};
 
@@ -364,6 +368,14 @@ Deno.serve(async (req: Request) => {
     return json({ action, data });
   } catch (error) {
     console.error("Admin operations failed", error instanceof Error ? error.message : "unknown_error");
+    if (adminClient) {
+      try {
+        await adminClient.from("admin_system_events").insert({
+          severity: "error", component: "admin_api", event_name: "admin_operations_failed",
+          message: "Falha ao processar uma operação administrativa.", context: { action: actionForLog },
+        });
+      } catch (_) { }
+    }
     return json({ error: "admin_operations_unavailable" }, 500);
   }
 });
