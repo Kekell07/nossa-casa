@@ -385,6 +385,10 @@ internal fun AdminAdvancedSection(section: String, role: String) {
     var settingKey by remember(section) { mutableStateOf("") }
     var settingValue by remember(section) { mutableStateOf("") }
     var settingDescription by remember(section) { mutableStateOf("") }
+    var showRatesDialog by remember(section) { mutableStateOf(false) }
+    var googleFeeRate by remember(section) { mutableStateOf("15") }
+    var taxReferenceRate by remember(section) { mutableStateOf("0") }
+    var loadingRates by remember { mutableStateOf(false) }
 
     suspend fun call(action: String, extra: JsonObject = JsonObject(emptyMap())): JsonObject {
         val response = SupabaseProvider.client.functions.invoke(
@@ -494,6 +498,21 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                         val minor = totals?.advString(key)?.toLongOrNull() ?: 0L
                         return java.text.NumberFormat.getCurrencyInstance(Locale("pt","BR")).format(minor / 100.0)
                     }
+                    if (role == "owner") {
+                        TextButton(onClick = {
+                            showRatesDialog = true
+                            loadingRates = true
+                            scope.launch {
+                                try {
+                                    val settingsData = call("settings")["data"] as? JsonObject
+                                    val settings = settingsData?.advArray("settings").orEmpty()
+                                    googleFeeRate = settings.firstOrNull { it.advString("setting_key") == "finance_google_fee_reference_percent" }?.get("setting_value").advText().ifBlank { "15" }
+                                    taxReferenceRate = settings.firstOrNull { it.advString("setting_key") == "finance_tax_reference_percent" }?.get("setting_value").advText().ifBlank { "0" }
+                                } catch (_: Throwable) { message = "Não foi possível carregar as taxas salvas." }
+                                finally { loadingRates = false }
+                            }
+                        }) { Text(if (loadingRates) "Carregando taxas..." else "Configurar taxas de referência") }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f)) { AdminFinanceMetric("Bruto", money("gross_minor")) }
                         Column(Modifier.weight(1f)) { AdminFinanceMetric("Taxas Google", money("fees_minor")) }
@@ -535,6 +554,43 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                             }
                         }
                     }
+                    if (showRatesDialog) {
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { if (!saving && !loadingRates) showRatesDialog = false },
+                            title = { Text("Taxas de referência") },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(googleFeeRate, { googleFeeRate = it }, label = { Text("Taxa Google estimada (%)") }, singleLine = true)
+                                    OutlinedTextField(taxReferenceRate, { taxReferenceRate = it }, label = { Text("Impostos estimados (%)") }, singleLine = true)
+                                    Text("Esses percentuais são apenas referências de planejamento. Os totais financeiros continuam usando os valores reais importados do relatório Google Play.", style = MaterialTheme.typography.bodySmall)
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(enabled = !saving && (googleFeeRate.toDoubleOrNull() ?: -1.0) in 0.0..100.0 && (taxReferenceRate.toDoubleOrNull() ?: -1.0) in 0.0..100.0, onClick = {
+                                    saving = true
+                                    scope.launch {
+                                        try {
+                                            call("save_setting", buildJsonObject {
+                                                put("setting_key", "finance_google_fee_reference_percent")
+                                                put("setting_value", JsonPrimitive(googleFeeRate.toDouble()))
+                                                put("description", "Taxa Google estimada para planejamento, não usada na conciliação.")
+                                            })
+                                            call("save_setting", buildJsonObject {
+                                                put("setting_key", "finance_tax_reference_percent")
+                                                put("setting_value", JsonPrimitive(taxReferenceRate.toDouble()))
+                                                put("description", "Impostos estimados para planejamento, não usados na conciliação.")
+                                            })
+                                            message = "Taxas de referência salvas."
+                                            showRatesDialog = false
+                                            refresh++
+                                        } catch (_: Throwable) { message = "Não foi possível salvar as taxas." }
+                                        finally { saving = false }
+                                    }
+                                }) { Text(if (saving) "Salvando..." else "Salvar") }
+                            },
+                            dismissButton = { TextButton(onClick = { if (!saving) showRatesDialog = false }) { Text("Cancelar") } }
+                        )
+                    }
                 }
                 "statistics" -> {
                     val metrics = listOf(
@@ -544,6 +600,11 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                         "Ativos em 7 dias (WAU)" to data.advString("active_users_7d"),
                         "Ativos em 30 dias (MAU)" to data.advString("active_users_30d"),
                         "Compradores" to data.advString("buyers"),
+                        "MRR estimado" to java.text.NumberFormat.getCurrencyInstance(Locale("pt","BR")).format((data.advString("mrr_minor").toLongOrNull() ?: 0L) / 100.0),
+                        "ARPU mensal" to java.text.NumberFormat.getCurrencyInstance(Locale("pt","BR")).format((data.advString("arpu_minor").toLongOrNull() ?: 0L) / 100.0),
+                        "Assinantes pagantes" to data.advString("paying_subscribers"),
+                        "Cancelamentos (30 dias)" to data.advString("churned_subscriptions_30d"),
+                        "Taxa de cancelamento estimada" to (data.advString("churn_rate_30d_percent").ifBlank { "Sem base suficiente" } + if (data.advString("churn_rate_30d_percent").isNotBlank()) "%" else ""),
                         "Conversão em compradores" to (data.advString("conversion_rate_percent").ifBlank { "Aguardando dados" } + if (data.advString("conversion_rate_percent").isNotBlank()) "%" else ""),
                         "Retenção no 7º dia" to (data.advString("d7_retention_percent").ifBlank { "Aguardando dados" } + if (data.advString("d7_retention_percent").isNotBlank()) "%" else ""),
                         "Eventos em 90 dias" to data.advString("events_recorded_90d"),
@@ -557,6 +618,25 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                                 Text(label); Text(value.ifBlank { "0" }, fontWeight = FontWeight.Bold)
                             }
                         }
+                    }
+                    Text(data.advString("subscription_metrics_note"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val planRows = data.advArray("plan_distribution")
+                    if (planRows.isNotEmpty()) {
+                        Text("Assinaturas por plano", fontWeight = FontWeight.SemiBold)
+                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                planRows.forEach { plan ->
+                                    val count = plan.advString("subscriptions").toIntOrNull() ?: 0
+                                    val share = (plan.advString("share_percent").toFloatOrNull() ?: 0f).coerceIn(0f,100f)
+                                    Text(plan.advString("plan").replaceFirstChar { it.uppercase() } + " • $count")
+                                    LinearProgressIndicator(progress = { share / 100f }, modifier = Modifier.fillMaxWidth().height(8.dp))
+                                    Text(String.format(Locale("pt","BR"), "%.1f%% da base ativa", share), style = MaterialTheme.typography.labelSmall, color = AdminMuted)
+                                }
+                            }
+                        }
+                    } else {
+                        Text("Ainda não há assinaturas recorrentes verificadas para distribuir por plano.", style = MaterialTheme.typography.bodySmall, color = AdminMuted)
                     }
                     Text(data.advString("note"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Atividade diária", fontWeight = FontWeight.SemiBold)
