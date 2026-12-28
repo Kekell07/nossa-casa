@@ -70,7 +70,7 @@ Deno.serve(async (req: Request) => {
         const nowMs = Date.now();
         for (const event of events) {
           const day = String(event.occurred_at).slice(0, 10);
-          if (event.user_id) {
+          if (event.event_name === "app_open" && event.user_id) {
             if (!dayMap.has(day)) dayMap.set(day, new Set());
             dayMap.get(day)!.add(event.user_id);
             if (!firstSeen.has(event.user_id)) firstSeen.set(event.user_id, day);
