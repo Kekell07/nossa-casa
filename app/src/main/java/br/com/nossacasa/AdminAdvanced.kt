@@ -388,6 +388,7 @@ internal fun AdminAdvancedSection(section: String, role: String) {
     var showRatesDialog by remember(section) { mutableStateOf(false) }
     var googleFeeRate by remember(section) { mutableStateOf("15") }
     var taxReferenceRate by remember(section) { mutableStateOf("6") }
+    var financePeriod by remember(section) { mutableStateOf("all") }
     var loadingRates by remember { mutableStateOf(false) }
 
     suspend fun call(action: String, extra: JsonObject = JsonObject(emptyMap())): JsonObject {
@@ -406,13 +407,13 @@ internal fun AdminAdvancedSection(section: String, role: String) {
         error = null
         try {
             val action = if (section == "finance") "finance_imports" else section
-            payload = call(action)
+            payload = if (section == "finance") call(action, buildJsonObject { put("period_filter", financePeriod) }) else call(action)
         } catch (_: Throwable) {
             error = "Não foi possível carregar este módulo. Verifique conexão e permissões."
         } finally { loading = false }
     }
 
-    LaunchedEffect(section, refresh) { load() }
+    LaunchedEffect(section, refresh, financePeriod) { load() }
     val data = payload?.get("data") as? JsonObject ?: JsonObject(emptyMap())
     val table = exportData(section, data)
 
@@ -493,6 +494,12 @@ internal fun AdminAdvancedSection(section: String, role: String) {
         } else {
             when (section) {
                 "finance" -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("month" to "Este mês", "last_3_months" to "Últimos 3 meses", "year" to "Este ano", "all" to "Todo período").forEach { (key, label) ->
+                            FilterChip(selected = financePeriod == key, onClick = { financePeriod = key }, label = { Text(label) })
+                        }
+                    }
+                    Text("Período: " + data.advString("period_start") + " até " + data.advString("period_end"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val totals = data["totals"] as? JsonObject
                     fun money(key: String): String {
                         val minor = totals?.advString(key)?.toLongOrNull() ?: 0L
