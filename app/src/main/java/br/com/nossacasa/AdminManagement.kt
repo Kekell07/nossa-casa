@@ -192,10 +192,24 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                 value = adminEmail, onValueChange = { adminEmail = it },
                 modifier = Modifier.fillMaxWidth(), label = { Text("E-mail da conta Nossa Casa") }, singleLine = true
             )
-            OutlinedTextField(
-                value = adminRole, onValueChange = { adminRole = it.lowercase().trim() },
-                modifier = Modifier.fillMaxWidth(), label = { Text("Função: admin, finance, support ou viewer") }, singleLine = true
-            )
+            Text("NÍVEL DE ACESSO", style = MaterialTheme.typography.labelSmall, color = AdminMuted, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    "admin" to "Administrador",
+                    "finance" to "Financeiro",
+                    "support" to "Suporte",
+                    "viewer" to "Leitura"
+                ).forEach { (key, label) ->
+                    FilterChip(
+                        selected = adminRole == key,
+                        onClick = { adminRole = key },
+                        label = { Text(label) }
+                    )
+                }
+            }
             Button(
                 enabled = !saving && adminEmail.contains("@") && adminRole in setOf("admin", "finance", "support", "viewer"),
                 onClick = {
@@ -235,14 +249,43 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                 value = amount, onValueChange = { amount = it },
                 modifier = Modifier.fillMaxWidth(), label = { Text("Valor em reais") }, singleLine = true
             )
-            OutlinedTextField(
-                value = category, onValueChange = { category = it },
-                modifier = Modifier.fillMaxWidth(), label = { Text("Categoria (ex.: platform, email, tools)") }, singleLine = true
-            )
-            OutlinedTextField(
-                value = recurrence, onValueChange = { recurrence = it },
-                modifier = Modifier.fillMaxWidth(), label = { Text("Recorrência: one_time, monthly ou annual") }, singleLine = true
-            )
+            Text("CATEGORIA", style = MaterialTheme.typography.labelSmall, color = AdminMuted, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    "platform" to "Plataforma",
+                    "email" to "E-mail",
+                    "tools" to "Ferramentas",
+                    "infrastructure" to "Infraestrutura",
+                    "marketing" to "Marketing",
+                    "other" to "Outros"
+                ).forEach { (key, label) ->
+                    FilterChip(
+                        selected = category == key,
+                        onClick = { category = key },
+                        label = { Text(label) }
+                    )
+                }
+            }
+            Text("RECORRÊNCIA", style = MaterialTheme.typography.labelSmall, color = AdminMuted, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    "one_time" to "Único",
+                    "monthly" to "Mensal",
+                    "annual" to "Anual"
+                ).forEach { (key, label) ->
+                    FilterChip(
+                        selected = recurrence == key,
+                        onClick = { recurrence = key },
+                        label = { Text(label) }
+                    )
+                }
+            }
             Button(
                 enabled = !saving && description.trim().length >= 2 && amount.replace(",", ".").toDoubleOrNull() != null,
                 onClick = {
@@ -383,9 +426,11 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                            border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White)
                         ) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Text(attempt.string("display_name").ifBlank { "Usuário" }, fontWeight = FontWeight.SemiBold)
                                 AdminInfoLine("Situação", readableAdminStatus(attempt.string("status")))
                                 AdminInfoLine("Produto", attempt.string("product_id"))
@@ -402,6 +447,12 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                     }
                 }
             }
+            Text(
+                "${visibleRows.size} registro(s) exibido(s) nesta página",
+                style = MaterialTheme.typography.labelSmall,
+                color = AdminMuted,
+                fontWeight = FontWeight.Medium
+            )
             if (visibleRows.isEmpty()) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
