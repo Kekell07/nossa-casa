@@ -164,6 +164,7 @@ Deno.serve(async (req) => {
         message: "A entrega push não foi concluída para todos os dispositivos.",
         context: { delivered, failed: failures.length, total_devices: devices.length, invalid_tokens: invalidTokenIds.length },
       });
+      await admin.from("admin_notification_recipients").update({ status: "failed" }).eq("notification_id", notification.id);
       return Response.json({ error: "fcm_delivery_incomplete", delivered, failed: failures.length }, { status: 502, headers: cors });
     }
 
@@ -172,6 +173,7 @@ Deno.serve(async (req) => {
       .eq("id", notification.id)
       .is("push_sent_at", null);
     if (markError) throw markError;
+    await admin.from("admin_notification_recipients").update({ status: "delivered" }).eq("notification_id", notification.id);
     return Response.json({ ok: true, delivered, invalid_tokens: invalidTokenIds.length }, { headers: cors });
   } catch (error) {
     console.error("push notification failed", error);
