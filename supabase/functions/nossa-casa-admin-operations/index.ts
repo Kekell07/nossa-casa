@@ -178,7 +178,11 @@ Deno.serve(async (req: Request) => {
           ? await admin.from("admin_support_messages").select("id,ticket_id,author_user_id,author_kind,message,created_at").in("ticket_id", ids).order("created_at", { ascending: true })
           : { data: [], error: null };
         if (messagesError) throw new Error("support_messages_query_failed");
-        data = { tickets: (tickets || []).map(t => ({ ...t, messages: (messages || []).filter(m => m.ticket_id === t.id) })) };
+        const userIds = [...new Set((tickets || []).map(t => t.user_id))];
+        const { data: authUsers, error: authUsersError } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+        if (authUsersError) throw new Error("support_users_query_failed");
+        const emailById = new Map(authUsers.users.filter(u => userIds.includes(u.id)).map(u => [u.id, u.email || ""]));
+        data = { tickets: (tickets || []).map(t => ({ ...t, user_email: emailById.get(t.user_id) || "", messages: (messages || []).filter(m => m.ticket_id === t.id) })) };
         break;
       }
       case "update_ticket": {
@@ -186,7 +190,12 @@ Deno.serve(async (req: Request) => {
         const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
         if (["open","in_progress","waiting_user","resolved","closed"].includes(String(body.status))) patch.status = body.status;
         if (["low","normal","high","urgent"].includes(String(body.priority))) patch.priority = body.priority;
-        if (body.assigned_admin === null || typeof body.assigned_admin === "string") patch.assigned_admin = body.assigned_admin;
+        if (body.assigned_admin === null) patch.assigned_admin = null;
+        else if (typeof body.assigned_admin === "string") {
+          const { data: assignedRole, error: assignedRoleError } = await admin.rpc("get_platform_admin_role", { p_user_id: body.assigned_admin });
+          if (assignedRoleError || !assignedRole) return json({ error: "assigned_user_is_not_admin" }, 400);
+          patch.assigned_admin = body.assigned_admin;
+        }
         if (patch.status === "resolved" || patch.status === "closed") patch.resolved_at = new Date().toISOString();
         const { data: ticket, error } = await admin.from("admin_support_tickets").update(patch).eq("id", id)
           .select("id,user_id,subject,status,priority,assigned_admin,updated_at,resolved_at").maybeSingle();
@@ -205,13 +214,15 @@ Deno.serve(async (req: Request) => {
           ticket_id: id, author_user_id: authData.user.id, author_kind: "admin", message,
         }).select("id,ticket_id,message,created_at").single();
         if (error) throw new Error("ticket_reply_failed");
-        await admin.from("admin_support_tickets").update({ status: "waiting_user", updated_at: new Date().toISOString() }).eq("id", id);
-        await admin.from("notifications").insert({
+        const { error: ticketUpdateError } = await admin.from("admin_support_tickets")
+          .update({ status: "waiting_user", updated_at: new Date().toISOString() }).eq("id", id);
+        if (ticketUpdateError) throw new Error("ticket_status_update_failed");
+        const { error: notificationError } = await admin.from("notifications").insert({
           user_id: ticket.user_id, category: "system", event_type: "support_reply",
           title: "Resposta do suporte", body: message.slice(0, 180),
           data: { ticket_id: id },
         });
-        data = { message: saved };
+        data = { message: saved, notification_created: !notificationError };
         break;
       }
       case "system": {
