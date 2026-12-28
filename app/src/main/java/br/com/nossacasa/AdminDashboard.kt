@@ -56,6 +56,16 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+internal val AdminBg = Color(0xFFF5F7F4)
+internal val AdminGreen = Color(0xFF246B38)
+internal val AdminText = Color(0xFF162A1D)
+internal val AdminMuted = Color(0xFF5C6E62)
+internal val AdminSoftGreen = Color(0xFFDCECE0)
+internal val AdminSoftNeutral = Color(0xFFE5EAE4)
+internal val AdminSoftCream = Color(0xFFF2ECE1)
+internal val AdminSoftRed = Color(0xFFF7DFDF)
+internal val AdminRed = Color(0xFFB93838)
+
 @Serializable
 internal data class AdminOverview(
     val generated_at: String,
@@ -227,8 +237,10 @@ private fun AdminDashboardScreen(
     val section = safeSelectedSection
 
     Scaffold(
+        containerColor = AdminBg,
         topBar = {
             TopAppBar(
+                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = AdminBg, titleContentColor = AdminText),
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                         Icon(Icons.Default.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -246,7 +258,7 @@ private fun AdminDashboardScreen(
         }
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxSize().background(AdminBg).padding(padding).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -334,8 +346,8 @@ private fun AdminMetricGrid(overview: AdminOverview) {
                 label = "Usuários",
                 value = overview.users.total.toString(),
                 detail = "Cadastrados",
-                container = MaterialTheme.colorScheme.primaryContainer,
-                accent = MaterialTheme.colorScheme.primary
+                container = AdminSoftGreen,
+                accent = AdminGreen
             )
             AdminMetricCard(
                 modifier = Modifier.weight(1f),
@@ -343,8 +355,8 @@ private fun AdminMetricGrid(overview: AdminOverview) {
                 label = "Assinaturas",
                 value = overview.subscriptions.active.toString(),
                 detail = "Ativas",
-                container = MaterialTheme.colorScheme.secondaryContainer,
-                accent = MaterialTheme.colorScheme.secondary
+                container = AdminSoftNeutral,
+                accent = Color(0xFF4A5D50)
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
@@ -354,8 +366,8 @@ private fun AdminMetricGrid(overview: AdminOverview) {
                 label = "Novos usuários",
                 value = overview.users.new_this_month.toString(),
                 detail = "Neste mês",
-                container = MaterialTheme.colorScheme.tertiaryContainer,
-                accent = MaterialTheme.colorScheme.tertiary
+                container = AdminSoftCream,
+                accent = Color(0xFF9C7A3C)
             )
             AdminMetricCard(
                 modifier = Modifier.weight(1f),
@@ -363,8 +375,8 @@ private fun AdminMetricGrid(overview: AdminOverview) {
                 label = "Atenção",
                 value = attention.toString(),
                 detail = "Precisam de atenção",
-                container = MaterialTheme.colorScheme.errorContainer,
-                accent = MaterialTheme.colorScheme.error
+                container = AdminSoftRed,
+                accent = AdminRed
             )
         }
     }
@@ -419,12 +431,12 @@ private fun AdminMetricCard(
                     value,
                     style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = AdminText
                 )
                 Text(
                     detail,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = AdminMuted
                 )
             }
         }
