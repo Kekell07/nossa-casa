@@ -552,20 +552,27 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                             minLines = 3
                         )
                         Text("Enviar para", fontWeight = FontWeight.SemiBold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = pushAudience == "all",
-                                onClick = { pushAudience = "all" },
-                                label = { Text("Todos") }
-                            )
-                            FilterChip(
-                                selected = pushAudience == "active_subscribers",
-                                onClick = { pushAudience = "active_subscribers" },
-                                label = { Text("Assinantes ativos") }
-                            )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                "all" to "Todos",
+                                "active_subscribers" to "Assinantes",
+                                "free_users" to "Gratuitos",
+                                "new_users" to "Novos",
+                                "inactive_users" to "Inativos",
+                                "admins_only" to "Equipe"
+                            ).forEach { (key, label) ->
+                                FilterChip(
+                                    selected = pushAudience == key,
+                                    onClick = { pushAudience = key },
+                                    label = { Text(label) }
+                                )
+                            }
                         }
                         Text(
-                            "O público gratuito ainda não possui um filtro confiável no servidor. A campanha será colocada na fila existente de notificações.",
+                            "Gratuitos exclui quem possui plano pago ativo ou compra vitalícia verificada. Equipe é o público seguro para testes.",
                             style = MaterialTheme.typography.bodySmall,
                             color = AdminMuted
                         )
