@@ -175,9 +175,9 @@ private fun parsePlayEarnings(bytes: ByteArray): List<PlayFinanceRow> {
         val type = normHeader(field(typeCol))
         val amount = moneyMinor(field(amountCol))
         val gross = if (type == "charge" || type == "charge rebill" || type == "cobranca") amount else 0L
-        val refund = if (type == "charge refund" || type == "reembolso de cobranca") kotlin.math.abs(amount) else 0L
-        val fee = if (type.startsWith("google fee") || type.startsWith("taxa do google")) -amount else 0L
-        val tax = if (type == "tax" || type == "imposto" || type.startsWith("tax refund") || type.startsWith("reembolso de imposto")) -amount else 0L
+        val refund = if (type.startsWith("charge refund") || type.startsWith("reembolso de cobranca") || type.startsWith("chargeback")) kotlin.math.abs(amount) else 0L
+        val fee = if (type.startsWith("google fee") || type.startsWith("taxa do google") || type.startsWith("chargeback fee")) -amount else 0L
+        val tax = if (type.startsWith("tax") || type.startsWith("imposto")) -amount else 0L
         val raw = buildJsonObject {
             put("transaction_type", field(typeCol))
             put("product_title", field(titleCol))
