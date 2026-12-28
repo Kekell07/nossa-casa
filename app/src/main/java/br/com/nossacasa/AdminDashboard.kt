@@ -210,7 +210,7 @@ private val adminSections = listOf(
 
 private data class AdminArea(val key: String, val label: String, val sections: List<String>)
 private val adminAreas = listOf(
-    AdminArea("home", "Dashboard", listOf("overview")),
+    AdminArea("home", "Painel", listOf("overview")),
     AdminArea("users", "Usuários", listOf("users")),
     AdminArea("subscriptions", "Assinaturas", listOf("subscriptions", "plans")),
     AdminArea("statistics", "Estatísticas", listOf("statistics")),
