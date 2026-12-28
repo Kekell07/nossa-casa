@@ -8,6 +8,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -307,6 +310,58 @@ private fun AdminFinanceMetric(label: String, value: String) {
 }
 
 @Composable
+private fun AdminFinanceTrendChart(series: List<JsonObject>, range: Int) {
+    var selectedRange by remember { mutableStateOf(range) }
+    val visible = series.takeLast(selectedRange)
+    val maxValue = visible.maxOfOrNull {
+        maxOf(
+            it.advString("gross_minor").toLongOrNull() ?: 0L,
+            it.advString("net_minor").toLongOrNull() ?: 0L,
+            it.advString("operational_costs_minor").toLongOrNull() ?: 0L
+        )
+    }?.coerceAtLeast(1L) ?: 1L
+    fun money(value: Long) = java.text.NumberFormat.getCurrencyInstance(Locale("pt","BR")).format(value / 100.0)
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Evolução financeira", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Valores mensais importados do relatório oficial. Resultado considera as despesas cadastradas.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(3,6,12).forEach { count ->
+                    FilterChip(selected = selectedRange == count, onClick = { selectedRange = count }, label = { Text("$count meses") })
+                }
+            }
+            if (visible.isEmpty()) {
+                Text("Importe um relatório de ganhos com datas para começar a visualizar os períodos.")
+            } else {
+                visible.forEach { item ->
+                    val month = item.advString("month")
+                    val label = month.takeLast(2) + "/" + month.take(4)
+                    val gross = item.advString("gross_minor").toLongOrNull() ?: 0L
+                    val net = item.advString("net_minor").toLongOrNull() ?: 0L
+                    val costs = item.advString("operational_costs_minor").toLongOrNull() ?: 0L
+                    val result = item.advString("result_after_costs_minor").toLongOrNull() ?: (net-costs)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(label, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+                        Text("Receita bruta • " + money(gross), style = MaterialTheme.typography.labelSmall)
+                        LinearProgressIndicator(progress = { (gross.toFloat()/maxValue).coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().height(7.dp))
+                        Text("Líquido Google • " + money(net), style = MaterialTheme.typography.labelSmall)
+                        LinearProgressIndicator(progress = { (net.toFloat()/maxValue).coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().height(7.dp), color = MaterialTheme.colorScheme.tertiary)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Despesas: " + money(costs), style = MaterialTheme.typography.labelSmall)
+                            Text("Resultado: " + money(result), style = MaterialTheme.typography.labelSmall,
+                                color = if (result < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (item != visible.last()) androidx.compose.material3.HorizontalDivider()
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun AdminAdvancedSection(section: String, role: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -451,6 +506,9 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                             Text(data.advString("note"), style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                    AdminFinanceTrendChart(data.advArray("monthly_series"), 12)
+                    Text("Comparação de ganhos e perdas", fontWeight = FontWeight.SemiBold)
+                    Text("As barras mostram receita bruta e valor líquido do Google. O resultado após despesas identifica meses positivos e negativos.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (role in setOf("owner","admin","finance")) {
                         Button(enabled = !saving, onClick = { importLauncher.launch(arrayOf("application/zip","text/csv","application/octet-stream")) }, modifier = Modifier.fillMaxWidth()) {
                             Text(if (saving) "Importando..." else "Importar relatório de ganhos (.ZIP / .CSV)")
