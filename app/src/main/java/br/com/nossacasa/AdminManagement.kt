@@ -1,6 +1,8 @@
 package br.com.nossacasa
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -136,7 +138,10 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                 singleLine = true
             )
             if (section == "subscriptions") {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     listOf(
                         "all" to "Todos",
                         "active" to "Ativos",
@@ -159,7 +164,8 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                 onClick = { showPushDialog = true },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = AdminGreen, contentColor = Color.White)
-            ) { Text("♧  Nova Notificação Push") }
+            ) { Text("Nova Notificação Push") }
+            message?.let { Text(it, color = AdminGreen, fontWeight = FontWeight.Medium) }
         }
 
         if (section == "access") {
