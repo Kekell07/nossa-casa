@@ -39,7 +39,7 @@ A navegação contempla:
 12. Configurações
 13. Acessos administrativos (OWNER)
 
-A visão geral exibe os indicadores disponíveis no banco: usuários, novos cadastros, residências e estados de assinatura. Os módulos Usuários, Assinaturas, Financeiro, Custos e Auditoria possuem consultas implementadas. A gestão de papéis possui tela e ações de backend para atribuir `admin`, `finance`, `support` e `viewer` a contas que já existam no Auth.
+A visão geral foi simplificada para quatro cards: usuários cadastrados, assinaturas ativas, novos usuários no mês e assinaturas que exigem atenção (carência + espera). Indicadores de canceladas, expiradas e residências permanecem nos módulos de detalhe, sem poluir a tela inicial. A receita líquida só aparece na visão geral quando houver valor efetivamente conciliado. A gestão de papéis possui tela e ações de backend para atribuir `admin`, `finance`, `support` e `viewer` a contas que já existam no Auth.
 
 Os módulos Planos, Estatísticas, Notificações, Suporte, Saúde do sistema e Configurações estão apresentados na navegação, mas ainda exigem implementação de seus fluxos de dados e ações. A interface identifica esses módulos como preparados, sem simular dados ou operações inexistentes.
 
