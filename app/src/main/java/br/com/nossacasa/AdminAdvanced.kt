@@ -502,7 +502,7 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                     if (role in setOf("owner","admin")) {
                         OutlinedTextField(campaignTitle, { campaignTitle = it }, Modifier.fillMaxWidth(), label = { Text("Título da notificação") }, singleLine = true)
                         OutlinedTextField(campaignBody, { campaignBody = it }, Modifier.fillMaxWidth(), label = { Text("Mensagem") }, minLines = 2)
-                        OutlinedTextField(audience, { audience = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Público: all, active_subscribers, new_users, inactive_users") }, singleLine = true)
+                        OutlinedTextField(audience, { audience = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Público: all, active_subscribers, new_users, inactive_users, admins_only") }, singleLine = true)
                         OutlinedTextField(scheduledAt, { scheduledAt = it }, Modifier.fillMaxWidth(), label = { Text("Agendar em ISO 8601 (opcional)") }, singleLine = true)
                         Button(enabled = !saving && campaignTitle.length >= 2 && campaignBody.length >= 2, onClick = {
                         saving = true
