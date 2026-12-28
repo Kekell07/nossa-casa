@@ -779,7 +779,17 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                 }
                 "notifications" -> {
                     if (role in setOf("owner","admin")) {
-                        OutlinedTextField(campaignTitle, { campaignTitle = it }, Modifier.fillMaxWidth(), label = { Text("Título da notificação") }, singleLine = true)
+                        Card(
+                            Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("CRIAR COMUNICADO", style = MaterialTheme.typography.labelSmall, color = AdminGreen, fontWeight = FontWeight.Bold)
+                                Text("Prepare a mensagem", style = MaterialTheme.typography.titleMedium, color = AdminText, fontWeight = FontWeight.SemiBold)
+                                OutlinedTextField(campaignTitle, { campaignTitle = it }, Modifier.fillMaxWidth(), label = { Text("Título da notificação") }, singleLine = true)
                         OutlinedTextField(campaignBody, { campaignBody = it }, Modifier.fillMaxWidth(), label = { Text("Mensagem") }, minLines = 2)
                         Text("PÚBLICO-ALVO", style = MaterialTheme.typography.labelSmall, color = AdminMuted, fontWeight = FontWeight.Bold)
                         Row(
@@ -825,7 +835,9 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                             } catch (_: Throwable) { message = "Não foi possível salvar a campanha." }
                             finally { saving = false }
                         }
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Salvar campanha") }
+                        }, modifier = Modifier.fillMaxWidth()) { Text(if (saving) "Salvando..." else "Salvar campanha") }
+                            }
+                        }
                     }
                     message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                     val campaigns = data.advArray("campaigns")
