@@ -31,7 +31,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material.icons.filled.Menu
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -201,13 +208,18 @@ private val adminSections = listOf(
 
 private data class AdminArea(val key: String, val label: String, val sections: List<String>)
 private val adminAreas = listOf(
-    AdminArea("home", "Início", listOf("overview")),
-    AdminArea("clients", "Clientes", listOf("users")),
-    AdminArea("sales", "Assinaturas", listOf("subscriptions", "plans")),
-    AdminArea("money", "Financeiro", listOf("finance", "costs")),
-    AdminArea("service", "Atendimento", listOf("support")),
-    AdminArea("communication", "Comunicação", listOf("notifications")),
-    AdminArea("management", "Gestão", listOf("statistics", "system", "audit", "access", "settings"))
+    AdminArea("home", "Dashboard", listOf("overview")),
+    AdminArea("users", "Usuários", listOf("users")),
+    AdminArea("subscriptions", "Assinaturas", listOf("subscriptions", "plans")),
+    AdminArea("statistics", "Estatísticas", listOf("statistics")),
+    AdminArea("notifications", "Notificações", listOf("notifications")),
+    AdminArea("finance", "Financeiro", listOf("finance")),
+    AdminArea("costs", "Custos", listOf("costs")),
+    AdminArea("reports", "Relatórios", listOf("finance")),
+    AdminArea("support", "Suporte", listOf("support")),
+    AdminArea("system", "Saúde do sistema", listOf("system")),
+    AdminArea("permissions", "Permissões e auditoria", listOf("access", "audit")),
+    AdminArea("settings", "Configurações", listOf("settings"))
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -220,6 +232,8 @@ private fun AdminDashboardScreen(
 ) {
     var selectedSection by remember { mutableStateOf("overview") }
     var selectedArea by remember { mutableStateOf("home") }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val drawerScope = rememberCoroutineScope()
     val role = overview.admin_role.lowercase()
     val visibleSections = when (role) {
         "finance" -> adminSections.filter { it.key in setOf("overview", "subscriptions", "finance", "costs") }
@@ -236,11 +250,53 @@ private fun AdminDashboardScreen(
     val safeSelectedSection = areaSections.firstOrNull { it.key == selectedSection } ?: areaSections.first()
     val section = safeSelectedSection
 
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = AdminBg,
+                drawerContentColor = AdminText
+            ) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("Nossa Casa", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = AdminText)
+                    Text("CENTRAL ADMINISTRATIVA • ${role.uppercase()}", style = MaterialTheme.typography.labelSmall, color = AdminMuted)
+                }
+                androidx.compose.foundation.lazy.LazyColumn {
+                    items(visibleAreas) { item ->
+                        NavigationDrawerItem(
+                            label = { Text(item.label, fontWeight = if (item.key == area.key) FontWeight.SemiBold else FontWeight.Normal) },
+                            selected = item.key == area.key,
+                            onClick = {
+                                selectedArea = item.key
+                                selectedSection = item.sections.first()
+                                drawerScope.launch { drawerState.close() }
+                            },
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                            colors = androidx.compose.material3.NavigationDrawerItemDefaults.colors(
+                                selectedContainerColor = AdminSoftGreen,
+                                selectedTextColor = AdminGreen,
+                                unselectedTextColor = AdminText
+                            )
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                TextButton(onClick = { drawerScope.launch { drawerState.close() }; onSignOut() }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Sair da conta", color = AdminRed)
+                }
+            }
+        }
+    ) {
     Scaffold(
         containerColor = AdminBg,
         topBar = {
             TopAppBar(
                 colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = AdminBg, titleContentColor = AdminText),
+                navigationIcon = {
+                    IconButton(onClick = { drawerScope.launch { drawerState.open() } }) {
+                        Icon(Icons.Default.Menu, contentDescription = "Abrir menu", tint = AdminGreen)
+                    }
+                },
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                         Icon(Icons.Default.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -332,6 +388,7 @@ private fun AdminDashboardScreen(
                 item { AdminAdvancedSection(section = selectedSection, role = role) }
             }
         }
+    }
     }
 }
 
