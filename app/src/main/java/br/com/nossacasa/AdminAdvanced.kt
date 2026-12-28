@@ -6,6 +6,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
@@ -308,6 +309,8 @@ private fun AdminFinanceMetric(label: String, value: String) {
         else -> AdminSoftCream
     }
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         colors = CardDefaults.cardColors(containerColor = background)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = AdminMuted)
@@ -329,6 +332,8 @@ private fun AdminFinanceTrendChart(series: List<JsonObject>, range: Int) {
     }?.coerceAtLeast(1L) ?: 1L
     fun money(value: Long) = java.text.NumberFormat.getCurrencyInstance(Locale("pt","BR")).format(value / 100.0)
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Evolução financeira", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -458,30 +463,40 @@ internal fun AdminAdvancedSection(section: String, role: String) {
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            when (section) {
-                "finance" -> "Financeiro e conciliação"
-                "statistics" -> "Estatísticas e atividade"
-                "notifications" -> "Campanhas de notificação"
-                "support" -> "Central de suporte"
-                "system" -> "Saúde do sistema"
-                "settings" -> "Configurações da plataforma"
-                else -> "Operações administrativas"
-            },
-            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold
-        )
-        Text(
-            when (section) {
-                "finance" -> "Importe o Relatório de ganhos do Google Play. Preços de catálogo não entram nos totais recebidos."
-                "statistics" -> "Indicadores calculados a partir dos eventos de uso registrados."
-                "notifications" -> "Crie comunicados, selecione o público e agende ou envie pela fila automática."
-                "support" -> "Acompanhe solicitações, responda usuários e atualize prioridades e status."
-                "system" -> "Resumo operacional de banco, dispositivos push e notificações pendentes."
-                "settings" -> "Parâmetros administrativos. Apenas OWNER pode alterar."
-                else -> ""
-            },
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    when (section) {
+                        "finance" -> "Financeiro e conciliação"
+                        "statistics" -> "Estatísticas e atividade"
+                        "notifications" -> "Campanhas de notificação"
+                        "support" -> "Central de suporte"
+                        "system" -> "Saúde do sistema"
+                        "settings" -> "Configurações da plataforma"
+                        else -> "Operações administrativas"
+                    },
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = AdminText
+                )
+                Text(
+                    when (section) {
+                        "finance" -> "Importe o Relatório de ganhos do Google Play. Preços de catálogo não entram nos totais recebidos."
+                        "statistics" -> "Indicadores calculados a partir dos eventos de uso registrados."
+                        "notifications" -> "Crie comunicados, selecione o público e agende ou envie pela fila automática."
+                        "support" -> "Acompanhe solicitações, responda usuários e atualize prioridades e status."
+                        "system" -> "Resumo operacional de banco, dispositivos push e notificações pendentes."
+                        "settings" -> "Parâmetros administrativos. Apenas OWNER pode alterar."
+                        else -> ""
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = AdminMuted
+                )
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = { scope.launch { load() } }) { Text("Atualizar") }
             TextButton(onClick = { pdfLauncher.launch("Nossa-Casa-" + section + ".pdf") }) { Text("Exportar PDF") }
@@ -491,6 +506,8 @@ internal fun AdminAdvancedSection(section: String, role: String) {
             FilterChip(selected = showDemoData, onClick = { showDemoData = !showDemoData }, label = { Text(if (showDemoData) "Ocultar demonstração" else "Ver dados demonstrativos") })
             if (showDemoData) {
                 Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, Color(0xFFE8D8B5)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                     colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3D6))) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text("DADOS DEMONSTRATIVOS • NÃO REAIS", fontWeight = FontWeight.Bold, color = Color(0xFF704B00))
@@ -564,7 +581,9 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                     if (ledgerRows.isEmpty()) Text("Nenhuma transação neste período.")
                     ledgerRows.take(100).forEach { entry ->
                         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                            border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White)) {
                             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(entry.advString("transaction_date").ifBlank { "Data não informada" }, fontWeight = FontWeight.SemiBold)
                                 Text("Moeda: " + entry.advString("currency_code") + " • Bruto: " +
@@ -590,7 +609,9 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                     if (imports.isEmpty()) Text("Nenhum relatório oficial importado ainda.")
                     imports.forEach { item ->
                         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                            border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White)) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(item.advString("source_file"), fontWeight = FontWeight.SemiBold)
                                 Text("Período: " + item.advString("period_start") + " a " + item.advString("period_end"))
@@ -657,7 +678,9 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                     )
                     metrics.forEach { (label, value) ->
                         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                            border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White)) {
                             Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(label); Text(value.ifBlank { "0" }, fontWeight = FontWeight.Bold)
                             }
