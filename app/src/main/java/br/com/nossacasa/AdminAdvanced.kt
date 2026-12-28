@@ -645,7 +645,7 @@ private fun AdminSupportTicketCard(ticket: JsonObject, canManage: Boolean, onRep
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(ticket.advString("subject"), fontWeight = FontWeight.SemiBold)
-            Text("Usuário: " + ticket.advString("user_id"))
+            Text("Usuário: " + ticket.advString("user_email").ifBlank { ticket.advString("user_id") })
             Text("Status: " + ticket.advString("status") + " • Prioridade: " + ticket.advString("priority"))
             ticket.advArray("messages").takeLast(4).forEach { item ->
                 Text(item.advString("author_kind") + ": " + item.advString("message"), style = MaterialTheme.typography.bodySmall)
