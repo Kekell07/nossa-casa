@@ -110,32 +110,60 @@ Deno.serve(async (req: Request) => {
         const { data, error } = await admin.auth.admin.listUsers({ page, perPage });
         if (error) throw new Error("users_query_failed");
         const ids = data.users.map((u) => u.id);
-        const [profilesResult, membershipsResult, householdsResult] = ids.length
+        const [profilesResult, membershipsResult, householdsResult, transactionsResult] = ids.length
           ? await Promise.all([
               admin.from("profiles").select("user_id,display_name,created_at").in("user_id", ids),
               admin.from("household_members").select("user_id,household_id,role,status").in("user_id", ids),
               admin.from("households").select("id,owner_user_id,name,plan_code").in("owner_user_id", ids),
+              admin.from("store_transactions").select("id,user_id,product_id,status,subscription_status,store,created_at,verified_at,expires_at,auto_renewing").in("user_id", ids).order("created_at", { ascending: false }).limit(5000),
             ])
-          : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }];
-        if (profilesResult.error || membershipsResult.error || householdsResult.error) throw new Error("users_query_failed");
+          : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }, { data: [], error: null }];
+        if (profilesResult.error || membershipsResult.error || householdsResult.error || transactionsResult.error) throw new Error("users_query_failed");
+        const transactionRows = transactionsResult.data || [];
+        const productIds = [...new Set(transactionRows.map((x) => x.product_id))];
+        const productsResult = productIds.length
+          ? await admin.from("store_products").select("id,plan_code,billing_period,amount_minor,currency").in("id", productIds)
+          : { data: [], error: null };
+        if (productsResult.error) throw new Error("users_products_query_failed");
         const profiles = new Map((profilesResult.data || []).map((p) => [p.user_id, p]));
+        const products = new Map((productsResult.data || []).map((p) => [p.id, p]));
         const memberships = membershipsResult.data || [];
         const homes = householdsResult.data || [];
+        const latestByUser = new Map<string, Record<string, unknown>>();
+        for (const tx of transactionRows) if (!latestByUser.has(tx.user_id)) latestByUser.set(tx.user_id, tx);
         result = {
           page, per_page: perPage,
-          users: data.users.map((u) => ({
-            id: u.id,
-            email: u.email || "",
-            created_at: u.created_at,
-            last_sign_in_at: u.last_sign_in_at,
-            banned_until: u.banned_until,
-            is_banned: Boolean(u.banned_until && Date.parse(u.banned_until) > Date.now()),
-            display_name: profiles.get(u.id)?.display_name || "",
-            households: memberships.filter((m) => m.user_id === u.id).length,
-            owned_households: homes.filter((h) => h.owner_user_id === u.id).map((h) => ({
-              id: h.id, name: h.name, plan_code: h.plan_code,
-            })),
-          })),
+          users: data.users.map((u) => {
+            const latest = latestByUser.get(u.id);
+            const product = latest ? products.get(String(latest.product_id)) : null;
+            return {
+              id: u.id,
+              email: u.email || "",
+              created_at: u.created_at,
+              last_sign_in_at: u.last_sign_in_at,
+              banned_until: u.banned_until,
+              is_banned: Boolean(u.banned_until && Date.parse(u.banned_until) > Date.now()),
+              display_name: profiles.get(u.id)?.display_name || "",
+              households: memberships.filter((m) => m.user_id === u.id).length,
+              owned_households: homes.filter((h) => h.owner_user_id === u.id).map((h) => ({
+                id: h.id, name: h.name, plan_code: h.plan_code,
+              })),
+              current_subscription: latest ? {
+                id: latest.id,
+                status: latest.subscription_status || latest.status,
+                transaction_status: latest.status,
+                product_id: latest.product_id,
+                plan_code: product?.plan_code || latest.product_id,
+                billing_period: product?.billing_period || null,
+                amount_minor: product?.amount_minor ?? null,
+                currency: product?.currency || null,
+                store: latest.store,
+                started_at: latest.created_at,
+                expires_at: latest.expires_at,
+                auto_renewing: latest.auto_renewing,
+              } : null,
+            };
+          }),
         };
         break;
       }
