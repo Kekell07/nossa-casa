@@ -51,9 +51,10 @@ PDF e Excel permanecem no escopo de entrega. Ainda não estão implementados nes
 
 ## Implantação e validação
 - Migration `admin_roles_matrix` aplicada no projeto Supabase `fdzxdkhzcyeigqqunnji` pela conexão Supabase.
-- Edge Function `nossa-casa-admin-manage` publicada na versão 5 e `nossa-casa-admin-overview` na versão 3, ambas com JWT obrigatório.
+- Edge Function `nossa-casa-admin-manage` publicada na versão 6 e `nossa-casa-admin-overview` na versão 3, ambas com JWT obrigatório.
+- Migration `admin_user_access_actions` aplicada; RPC de auditoria de suspensão/reativação executável apenas por `service_role` (verificação confirmou sem EXECUTE para `anon` e `authenticated`).
 - Verificação SQL confirmou OWNER ativo, um administrador ativo, sem EXECUTE para `anon`/`authenticated` nas RPCs de gestão, e EXECUTE restrito a `service_role`.
 - Build Android e testes automatizados devem passar antes de disponibilizar APK.
-- Build Android do commit mais recente ainda está em execução; validar o resultado antes de distribuir APK.
+- Build #662 concluiu com sucesso. Build #665 inclui a primeira rodada de gestão real de usuários e segue em validação; não distribuir APK antes de confirmar o resultado.
 - Testes manuais de OWNER, ADMIN, FINANCE, SUPPORT, VIEWER e usuário comum são obrigatórios.
 - Não mesclar PR nem substituir a Mark 1 antes da validação funcional, segurança, integração financeira e exportações.
