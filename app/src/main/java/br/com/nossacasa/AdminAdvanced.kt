@@ -706,12 +706,12 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                     val metrics = listOf(
                         "Usuários cadastrados" to data.advString("total_users"),
                         "Novos usuários (30 dias)" to data.advString("new_users_30d"),
-                        "Ativos hoje (DAU)" to data.advString("active_users_1d"),
-                        "Ativos em 7 dias (WAU)" to data.advString("active_users_7d"),
-                        "Ativos em 30 dias (MAU)" to data.advString("active_users_30d"),
+                        "Usuários ativos hoje" to data.advString("active_users_1d"),
+                        "Usuários ativos em 7 dias" to data.advString("active_users_7d"),
+                        "Usuários ativos em 30 dias" to data.advString("active_users_30d"),
                         "Compradores" to data.advString("buyers"),
-                        "MRR estimado" to java.text.NumberFormat.getCurrencyInstance(Locale("pt","BR")).format((data.advString("mrr_minor").toLongOrNull() ?: 0L) / 100.0),
-                        "ARPU mensal" to java.text.NumberFormat.getCurrencyInstance(Locale("pt","BR")).format((data.advString("arpu_minor").toLongOrNull() ?: 0L) / 100.0),
+                        "Receita recorrente mensal estimada" to java.text.NumberFormat.getCurrencyInstance(Locale("pt","BR")).format((data.advString("mrr_minor").toLongOrNull() ?: 0L) / 100.0),
+                        "Receita média mensal por cliente" to java.text.NumberFormat.getCurrencyInstance(Locale("pt","BR")).format((data.advString("arpu_minor").toLongOrNull() ?: 0L) / 100.0),
                         "Assinantes pagantes" to data.advString("paying_subscribers"),
                         "Cancelamentos (30 dias)" to data.advString("churned_subscriptions_30d"),
                         "Taxa de cancelamento estimada" to (data.advString("churn_rate_30d_percent").ifBlank { "Sem base suficiente" } + if (data.advString("churn_rate_30d_percent").isNotBlank()) "%" else ""),
@@ -1104,7 +1104,19 @@ internal fun SupportCenterCard() {
         Text("Fale com o suporte", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("Envie sua solicitação e acompanhe as respostas por aqui.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(subject, { subject = it }, Modifier.fillMaxWidth(), label = { Text("Assunto") }, singleLine = true)
-        OutlinedTextField(category, { category = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Categoria da solicitação") }, singleLine = true)
+        Text("TIPO DE SOLICITAÇÃO", style = MaterialTheme.typography.labelSmall, color = AdminMuted, fontWeight = FontWeight.Bold)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("general" to "Dúvida geral", "billing" to "Pagamento", "account" to "Conta").forEach { (key, label) ->
+                    FilterChip(selected = category == key, onClick = { category = key }, label = { Text(label) })
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("bug" to "Problema técnico", "suggestion" to "Sugestão", "other" to "Outro").forEach { (key, label) ->
+                    FilterChip(selected = category == key, onClick = { category = key }, label = { Text(label) })
+                }
+            }
+        }
         OutlinedTextField(message, { message = it }, Modifier.fillMaxWidth(), label = { Text("Descreva o que aconteceu") }, minLines = 3)
         Button(enabled = !saving && subject.trim().length >= 4 && message.isNotBlank(), onClick = {
             saving = true
@@ -1176,7 +1188,7 @@ internal fun AdminExportActions(title: String, headers: List<String>, rows: List
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = { pdf.launch("Nossa-Casa-" + title + ".pdf") }) { Text("Exportar PDF") }
-        TextButton(onClick = { xlsx.launch("Nossa-Casa-" + title + ".xlsx") }) { Text("Exportar Excel") }
+        TextButton(onClick = { xlsx.launch("Nossa-Casa-" + title + ".xlsx") }) { Text("Exportar planilha") }
     }
 }
 @Composable
