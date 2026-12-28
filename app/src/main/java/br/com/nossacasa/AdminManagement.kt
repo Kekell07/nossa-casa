@@ -564,5 +564,12 @@ private fun readableAuditAction(value: String): String = when (value.lowercase()
     "cost_updated" -> "Custo atualizado"
     "user.suspended" -> "Conta de usuário suspensa"
     "user.reactivated" -> "Conta de usuário reativada"
+    "save_campaign" -> "Campanha criada ou agendada"
+    "send_campaign" -> "Campanha enviada à fila"
+    "cancel_campaign" -> "Campanha cancelada"
+    "update_ticket" -> "Chamado atualizado"
+    "reply_ticket" -> "Resposta de suporte enviada"
+    "save_finance_import" -> "Relatório financeiro importado"
+    "save_setting" -> "Configuração alterada"
     else -> value.ifBlank { "Atividade do sistema" }.replace("_", " ").replaceFirstChar { it.uppercase() }
 }
