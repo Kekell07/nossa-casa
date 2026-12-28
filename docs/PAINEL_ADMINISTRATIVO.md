@@ -42,7 +42,7 @@
 - Não há cancelamento administrativo direto de assinatura Google Play: isso depende da integração autorizada com Google Play Developer API e credenciais de serviço. Não é simulado no banco.
 
 ### Financeiro
-- Importa ZIP/CSV do Relatório de ganhos do Google Play.
+- Importa ZIP/CSV do Relatório de ganhos do Google Play, incluindo UTF-16, e exige a coluna Package ID para evitar importar outro aplicativo.
 - Lê linhas de cobranças, taxas Google, impostos, reembolsos e ajustes; filtra o pacote `br.com.nossacasa`.
 - Preserva moeda e linha original para auditoria.
 - Deduplicação global por hash evita somar novamente as mesmas linhas ao reimportar um relatório.
