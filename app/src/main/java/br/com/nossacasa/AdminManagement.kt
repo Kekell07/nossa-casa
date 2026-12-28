@@ -19,6 +19,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,7 +50,7 @@ private fun JsonObject.array(key: String): List<JsonObject> =
     (this[key] as? JsonArray)?.mapNotNull { runCatching { it.jsonObject }.getOrNull() }.orEmpty()
 
 @Composable
-internal fun AdminManagementSection(section: String) {
+internal fun AdminManagementSection(section: String, role: String = "viewer") {
     var payload by remember(section) { mutableStateOf<JsonObject?>(null) }
     var loading by remember(section) { mutableStateOf(true) }
     var error by remember(section) { mutableStateOf<String?>(null) }
@@ -64,7 +66,11 @@ internal fun AdminManagementSection(section: String) {
     var pendingUserIsBanned by remember { mutableStateOf(false) }
     var currentPage by remember(section) { mutableStateOf(1) }
     var searchQuery by remember(section) { mutableStateOf("") }
-    var statusFilter by remember(section) { mutableStateOf("") }
+    var statusFilter by remember(section) { mutableStateOf("all") }
+    var showPushDialog by remember(section) { mutableStateOf(false) }
+    var pushTitle by remember(section) { mutableStateOf("") }
+    var pushMessage by remember(section) { mutableStateOf("") }
+    var pushAudience by remember(section) { mutableStateOf("all") }
     var adminEmail by remember(section) { mutableStateOf("") }
     var adminRole by remember(section) { mutableStateOf("viewer") }
     val scope = rememberCoroutineScope()
@@ -130,14 +136,30 @@ internal fun AdminManagementSection(section: String) {
                 singleLine = true
             )
             if (section == "subscriptions") {
-                OutlinedTextField(
-                    value = statusFilter,
-                    onValueChange = { statusFilter = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Filtrar situação (active, expired, pending...)") },
-                    singleLine = true
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        "all" to "Todos",
+                        "active" to "Ativos",
+                        "attention" to "Atenção",
+                        "trial" to "Trial",
+                        "cancelled" to "Cancelados"
+                    ).forEach { (key, label) ->
+                        FilterChip(
+                            selected = statusFilter == key,
+                            onClick = { statusFilter = key },
+                            label = { Text(label) }
+                        )
+                    }
+                }
             }
+        }
+
+        if (section == "users" && role in setOf("owner", "admin")) {
+            Button(
+                onClick = { showPushDialog = true },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = AdminGreen, contentColor = Color.White)
+            ) { Text("♧  Nova Notificação Push") }
         }
 
         if (section == "access") {
@@ -260,7 +282,15 @@ internal fun AdminManagementSection(section: String) {
                     else -> true
                 }
                 val status = row.string("subscription_status").ifBlank { row.string("status") }.lowercase()
-                matchesQuery && (section != "subscriptions" || statusFilter.isBlank() || status.contains(statusFilter.trim().lowercase()))
+                val matchesStatus = when (statusFilter) {
+                    "all" -> true
+                    "active" -> status == "active"
+                    "attention" -> status in setOf("grace_period", "on_hold", "expired", "past_due")
+                    "trial" -> status in setOf("trial", "trialing", "in_trial")
+                    "cancelled" -> status in setOf("cancelled", "canceled")
+                    else -> true
+                }
+                matchesQuery && (section != "subscriptions" || matchesStatus)
             }
             val financeCostsForSummary = data?.array("costs").orEmpty()
             val activeCostsForSummary = financeCostsForSummary.filter { it.string("active") == "true" }
@@ -495,6 +525,92 @@ internal fun AdminManagementSection(section: String) {
                 }
             }
         }
+        if (showPushDialog) {
+            AlertDialog(
+                onDismissRequest = { if (!saving) showPushDialog = false },
+                title = { Text("Nova Notificação Push") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = pushTitle,
+                            onValueChange = { pushTitle = it.take(80) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Título") },
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = pushMessage,
+                            onValueChange = { pushMessage = it.take(1000) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Mensagem") },
+                            minLines = 3
+                        )
+                        Text("Enviar para", fontWeight = FontWeight.SemiBold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = pushAudience == "all",
+                                onClick = { pushAudience = "all" },
+                                label = { Text("Todos") }
+                            )
+                            FilterChip(
+                                selected = pushAudience == "active_subscribers",
+                                onClick = { pushAudience = "active_subscribers" },
+                                label = { Text("Assinantes ativos") }
+                            )
+                        }
+                        Text(
+                            "O público gratuito ainda não possui um filtro confiável no servidor. A campanha será colocada na fila existente de notificações.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AdminMuted
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !saving && pushTitle.trim().length >= 2 && pushMessage.trim().length >= 2,
+                        onClick = {
+                            saving = true
+                            scope.launch {
+                                try {
+                                    val created = SupabaseProvider.client.functions.invoke(
+                                        function = "nossa-casa-admin-operations",
+                                        body = buildJsonObject {
+                                            put("action", "save_campaign")
+                                            put("title", pushTitle.trim())
+                                            put("body", pushMessage.trim())
+                                            put("audience", pushAudience)
+                                        }
+                                    ).body<JsonObject>()
+                                    val createdData = created["data"] as? JsonObject
+                                    val campaign = createdData?.get("campaign") as? JsonObject
+                                    val campaignId = campaign?.get("id")?.jsonPrimitive?.contentOrNull
+                                        ?: error("A campanha foi criada sem identificador.")
+                                    SupabaseProvider.client.functions.invoke(
+                                        function = "nossa-casa-admin-operations",
+                                        body = buildJsonObject {
+                                            put("action", "send_campaign")
+                                            put("id", campaignId)
+                                        }
+                                    ).body<JsonObject>()
+                                    message = "Notificação colocada na fila de envio."
+                                    pushTitle = ""
+                                    pushMessage = ""
+                                    showPushDialog = false
+                                } catch (_: Throwable) {
+                                    message = "Não foi possível enviar. Verifique sua permissão e tente novamente."
+                                } finally {
+                                    saving = false
+                                }
+                            }
+                        }
+                    ) { Text(if (saving) "Enviando..." else "Enviar notificação") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { if (!saving) showPushDialog = false }) { Text("Cancelar") }
+                }
+            )
+        }
+
         pendingUserId?.let { targetId ->
             AlertDialog(
                 onDismissRequest = { if (!saving) pendingUserId = null },
