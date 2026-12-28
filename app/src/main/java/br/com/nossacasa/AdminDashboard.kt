@@ -1,6 +1,7 @@
 package br.com.nossacasa
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -319,11 +320,22 @@ private fun AdminDashboardScreen(
         ) {
             item {
                 Column(Modifier.padding(top = 12.dp, bottom = 2.dp)) {
-                    Text(section.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text(section.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        if (selectedArea == "reports") "Relatórios e exportações" else section.title,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = AdminText
+                    )
+                    Text(
+                        if (selectedArea == "reports") "Consulte os dados financeiros e utilize as opções de exportação disponíveis nos módulos."
+                        else section.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AdminMuted
+                    )
                 }
             }
             item {
+                Text("ACESSO RÁPIDO", style = MaterialTheme.typography.labelSmall, color = AdminMuted, fontWeight = FontWeight.Bold)
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -452,7 +464,8 @@ private fun AdminMetricCard(
     Card(
         modifier = modifier.height(148.dp),
         shape = RoundedCornerShape(22.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         colors = CardDefaults.cardColors(containerColor = container)
     ) {
         Column(
