@@ -479,5 +479,7 @@ private fun readableAuditAction(value: String): String = when (value.lowercase()
     "admin_role_updated" -> "Permissão administrativa alterada"
     "cost_created" -> "Novo custo cadastrado"
     "cost_updated" -> "Custo atualizado"
+    "user.suspended" -> "Conta de usuário suspensa"
+    "user.reactivated" -> "Conta de usuário reativada"
     else -> value.ifBlank { "Atividade do sistema" }.replace("_", " ").replaceFirstChar { it.uppercase() }
 }
