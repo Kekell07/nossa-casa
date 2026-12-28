@@ -58,6 +58,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return Response.json({ error: "method_not_allowed" }, { status: 405, headers: cors });
 
+  let adminClient: any = null;
   try {
     const serviceAccountRaw = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -76,6 +77,7 @@ Deno.serve(async (req) => {
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+    adminClient = admin;
     const { data: notification, error: notificationError } = await admin
       .from("notifications")
       .select("id,user_id,title,body,data,push_sent_at")
@@ -155,6 +157,13 @@ Deno.serve(async (req) => {
     }
     if (failures.length || delivered !== devices.length) {
       console.error("FCM delivery incomplete", failures);
+      await admin.from("admin_system_events").insert({
+        severity: "warning",
+        component: "push",
+        event_name: "fcm_delivery_incomplete",
+        message: "A entrega push não foi concluída para todos os dispositivos.",
+        context: { delivered, failed: failures.length, total_devices: devices.length, invalid_tokens: invalidTokenIds.length },
+      });
       return Response.json({ error: "fcm_delivery_incomplete", delivered, failed: failures.length }, { status: 502, headers: cors });
     }
 
@@ -166,6 +175,15 @@ Deno.serve(async (req) => {
     return Response.json({ ok: true, delivered, invalid_tokens: invalidTokenIds.length }, { headers: cors });
   } catch (error) {
     console.error("push notification failed", error);
+    if (adminClient) {
+      await adminClient.from("admin_system_events").insert({
+        severity: "error",
+        component: "push",
+        event_name: "push_delivery_exception",
+        message: "Falha interna ao processar uma notificação push.",
+        context: {},
+      });
+    }
     return Response.json({ error: "push_delivery_failed" }, { status: 500, headers: cors });
   }
 });
