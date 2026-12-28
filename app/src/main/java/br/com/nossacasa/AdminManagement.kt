@@ -292,6 +292,34 @@ internal fun AdminManagementSection(section: String) {
                                     Text("Função: " + row.string("role").uppercase())
                                     Text("Ativo: " + row.string("active"))
                                     Text("Último acesso: " + row.string("last_access_at").ifBlank { "Ainda não acessou" }.take(19))
+                                    if (row.string("role") != "owner") {
+                                        val currentlyActive = row.string("active") == "true"
+                                        TextButton(
+                                            enabled = !saving,
+                                            onClick = {
+                                                saving = true
+                                                message = null
+                                                scope.launch {
+                                                    try {
+                                                        val response = SupabaseProvider.client.functions.invoke(
+                                                            function = "nossa-casa-admin-manage",
+                                                            body = buildJsonObject {
+                                                                put("action", "set_admin_role")
+                                                                put("email", row.string("email"))
+                                                                put("role", row.string("role"))
+                                                                put("active", !currentlyActive)
+                                                            }
+                                                        )
+                                                        response.body<JsonObject>()
+                                                        message = if (currentlyActive) "Acesso administrativo desativado." else "Acesso administrativo reativado."
+                                                        load()
+                                                    } catch (_: Throwable) {
+                                                        message = "Não foi possível alterar o acesso administrativo."
+                                                    } finally { saving = false }
+                                                }
+                                            }
+                                        ) { Text(if (currentlyActive) "Desativar acesso" else "Reativar acesso") }
+                                    }
                                 }
                                 "plans" -> {
                                     Text(row.string("plan_code").ifBlank { row.string("id") }, fontWeight = FontWeight.SemiBold)
