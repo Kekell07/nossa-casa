@@ -1,0 +1,628 @@
+package br.com.nossacasa
+
+import android.graphics.Paint
+import android.graphics.pdf.PdfDocument
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import io.github.jan.supabase.functions.functions
+import io.ktor.client.call.body
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.io.ByteArrayInputStream
+import java.io.OutputStream
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+private fun JsonObject.advString(key: String): String = this[key]?.jsonPrimitive?.contentOrNull ?: ""
+private fun JsonObject.advArray(key: String): List<JsonObject> =
+    (this[key] as? JsonArray)?.mapNotNull { runCatching { it.jsonObject }.getOrNull() }.orEmpty()
+private fun JsonElement?.advText(): String = when (this) {
+    null, JsonNull -> ""
+    is JsonPrimitive -> this.contentOrNull ?: toString()
+    else -> toString()
+}
+
+private data class PlayFinanceRow(
+    val date: String?, val orderId: String?, val productId: String?, val currency: String,
+    val gross: Long, val fee: Long, val tax: Long, val refund: Long, val net: Long, val raw: JsonObject
+)
+
+private fun normHeader(value: String): String =
+    java.text.Normalizer.normalize(value.trim().lowercase(Locale.ROOT), java.text.Normalizer.Form.NFD)
+        .replace(Regex("[\\u0300-\\u036f]"), "").replace(Regex("[^a-z0-9]+"), " ").trim()
+
+private fun parseCsvRows(source: String): List<List<String>> {
+    val rows = mutableListOf<List<String>>()
+    val row = mutableListOf<String>()
+    val cell = StringBuilder()
+    var quoted = false
+    var i = 0
+    while (i < source.length) {
+        val ch = source[i]
+        when {
+            ch == '"' && quoted && i + 1 < source.length && source[i + 1] == '"' -> { cell.append('"'); i++ }
+            ch == '"' -> quoted = !quoted
+            ch == ',' && !quoted -> { row.add(cell.toString()); cell.setLength(0) }
+            (ch == '\n' || ch == '\r') && !quoted -> {
+                if (ch == '\r' && i + 1 < source.length && source[i + 1] == '\n') i++
+                row.add(cell.toString()); cell.setLength(0)
+                if (row.any { it.isNotBlank() }) rows.add(row.toList())
+                row.clear()
+            }
+            else -> cell.append(ch)
+        }
+        i++
+    }
+    row.add(cell.toString())
+    if (row.any { it.isNotBlank() }) rows.add(row)
+    return rows
+}
+
+private fun decodeCsv(bytes: ByteArray): String = when {
+    bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() ->
+        bytes.copyOfRange(2, bytes.size).toString(Charsets.UTF_16LE)
+    bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() ->
+        bytes.copyOfRange(2, bytes.size).toString(Charsets.UTF_16BE)
+    else -> bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
+}
+
+private fun extractCsv(bytes: ByteArray): ByteArray {
+    if (bytes.size >= 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (!entry.isDirectory && entry.name.lowercase(Locale.ROOT).endsWith(".csv")) {
+                    val out = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = zip.read(buffer)
+                        if (count <= 0) break
+                        out.write(buffer, 0, count)
+                        require(out.size() <= 20 * 1024 * 1024) { "O CSV dentro do ZIP excede 20 MB." }
+                    }
+                    return out.toByteArray()
+                }
+            }
+        }
+        error("Não encontrei um CSV dentro do arquivo ZIP.")
+    }
+    return bytes
+}
+
+private fun moneyMinor(value: String): Long {
+    val clean = value.trim().replace(" ", "").replace("$", "")
+    if (clean.isBlank()) return 0L
+    val normalized = if (clean.contains(',') && !clean.contains('.')) clean.replace(',', '.') else clean.replace(",", "")
+    return BigDecimal(normalized).movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact()
+}
+
+private fun playDate(value: String): String? {
+    val raw = value.trim()
+    if (raw.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) return raw
+    for (pattern in listOf("MMM d, yyyy", "MMMM d, yyyy", "dd/MM/yyyy")) {
+        try {
+            val parser = SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }
+            return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(parser.parse(raw) ?: continue)
+        } catch (_: Throwable) { }
+    }
+    return null
+}
+
+private fun parsePlayEarnings(bytes: ByteArray): List<PlayFinanceRow> {
+    require(bytes.size <= 25 * 1024 * 1024) { "O arquivo excede 25 MB." }
+    val rows = parseCsvRows(decodeCsv(extractCsv(bytes)))
+    require(rows.size >= 2) { "O relatório não contém transações." }
+    val headers = rows.first().map(::normHeader)
+    fun col(vararg names: String) = headers.indexOfFirst { it in names.map(::normHeader) }
+    val typeCol = col("Transaction Type", "Tipo de transacao")
+    val amountCol = col("Amount (Merchant Currency)", "Amount Merchant Currency", "Valor moeda do comerciante")
+    val currencyCol = col("Merchant Currency", "Moeda do comerciante")
+    require(typeCol >= 0 && amountCol >= 0 && currencyCol >= 0) {
+        "Arquivo incompatível. Selecione o Relatório de ganhos do Google Play, não o relatório de vendas estimadas."
+    }
+    val dateCol = col("Transaction Date", "Data da transacao")
+    val orderCol = col("Description", "Descricao")
+    val skuCol = col("SKU ID", "ID do SKU")
+    val titleCol = col("Product Title", "Titulo do produto")
+    val packageCol = col("Package ID", "ID do pacote")
+    val result = mutableListOf<PlayFinanceRow>()
+    for (line in rows.drop(1)) {
+        fun field(index: Int) = if (index >= 0 && index < line.size) line[index].trim() else ""
+        val packageId = field(packageCol)
+        if (packageId.isNotBlank() && packageId != "br.com.nossacasa") continue
+        val type = normHeader(field(typeCol))
+        val amount = moneyMinor(field(amountCol))
+        val gross = if (type == "charge" || type == "charge rebill" || type == "cobranca") amount else 0L
+        val refund = if (type == "charge refund" || type == "reembolso de cobranca") kotlin.math.abs(amount) else 0L
+        val fee = if (type.startsWith("google fee") || type.startsWith("taxa do google")) -amount else 0L
+        val tax = if (type == "tax" || type == "imposto" || type.startsWith("tax refund") || type.startsWith("reembolso de imposto")) -amount else 0L
+        val raw = buildJsonObject {
+            put("transaction_type", field(typeCol))
+            put("product_title", field(titleCol))
+            put("package_id", packageId)
+            put("amount_merchant_currency", field(amountCol))
+        }
+        result.add(PlayFinanceRow(
+            playDate(field(dateCol)), field(orderCol).ifBlank { null }, field(skuCol).ifBlank { null },
+            field(currencyCol).uppercase(Locale.ROOT).ifBlank { "BRL" },
+            gross, fee, tax, refund, amount, raw
+        ))
+        require(result.size <= 5000) { "O relatório tem mais de 5.000 linhas. Divida o período em arquivos menores." }
+    }
+    require(result.isNotEmpty()) { "Não encontrei transações do pacote br.com.nossacasa neste relatório." }
+    return result
+}
+
+private fun playRowsJson(rows: List<PlayFinanceRow>) = JsonArray(rows.map { row ->
+    buildJsonObject {
+        row.date?.let { put("transaction_date", it) }
+        row.orderId?.let { put("order_id", it) }
+        row.productId?.let { put("product_id", it) }
+        put("currency_code", row.currency)
+        put("gross_minor", row.gross)
+        put("fee_minor", row.fee)
+        put("tax_minor", row.tax)
+        put("refund_minor", row.refund)
+        put("net_minor", row.net)
+        put("original_data", row.raw)
+    }
+})
+
+private fun exportData(section: String, data: JsonObject): Pair<List<String>, List<List<String>>> {
+    val key = when (section) {
+        "finance" -> "imports"
+        "statistics" -> "daily_active_users"
+        "notifications" -> "campaigns"
+        "support" -> "tickets"
+        "settings" -> "settings"
+        else -> ""
+    }
+    val records = data.advArray(key)
+    if (records.isNotEmpty()) {
+        val columns = records.flatMap { it.keys }.distinct().take(16)
+        return columns to records.map { item -> columns.map { item[it].advText() } }
+    }
+    val pairs = data.entries.map { it.key to it.value.advText() }
+    return listOf("Indicador", "Valor") to pairs.map { listOf(it.first, it.second) }
+}
+
+private fun xmlSafe(value: String) = value.replace("&", "&amp;").replace("<", "&lt;")
+    .replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;")
+
+private fun excelColumn(index: Int): String {
+    var n = index + 1
+    var value = ""
+    while (n > 0) {
+        val rem = (n - 1) % 26
+        value = ('A'.code + rem).toChar() + value
+        n = (n - 1) / 26
+    }
+    return value
+}
+
+private fun writeXlsx(output: OutputStream, title: String, headers: List<String>, rows: List<List<String>>) {
+    ZipOutputStream(output).use { zip ->
+        fun add(name: String, content: String) {
+            zip.putNextEntry(java.util.zip.ZipEntry(name))
+            zip.write(content.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+        add("[Content_Types].xml", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>""")
+        add("_rels/.rels", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>""")
+        add("xl/workbook.xml", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Relatorio" sheetId="1" r:id="rId1"/></sheets></workbook>""")
+        add("xl/_rels/workbook.xml.rels", """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>""")
+        val sheet = buildString {
+            append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>""")
+            (listOf(headers) + rows).forEachIndexed { rowIndex, row ->
+                append("<row r=\"" + (rowIndex + 1) + "\">")
+                row.forEachIndexed { colIndex, value ->
+                    val ref = excelColumn(colIndex) + (rowIndex + 1)
+                    append("<c r=\"" + ref + "\" t=\"inlineStr\"><is><t xml:space=\"preserve\">" + xmlSafe(value) + "</t></is></c>")
+                }
+                append("</row>")
+            }
+            append("</sheetData></worksheet>")
+        }
+        add("xl/worksheets/sheet1.xml", sheet)
+    }
+}
+
+private fun writePdf(output: OutputStream, title: String, headers: List<String>, rows: List<List<String>>) {
+    val pdf = PdfDocument()
+    val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 18f; isFakeBoldText = true }
+    val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 9f }
+    val pages = (if (rows.isEmpty()) listOf(listOf("Sem registros")) else rows).chunked(38)
+    pages.forEachIndexed { index, pageRows ->
+        val page = pdf.startPage(PdfDocument.PageInfo.Builder(595, 842, index + 1).create())
+        val canvas = page.canvas
+        canvas.drawText("Nossa Casa | " + title, 32f, 42f, titlePaint)
+        canvas.drawText("Gerado em " + SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt","BR")).format(Date()), 32f, 62f, bodyPaint)
+        canvas.drawText(headers.joinToString(" | ").take(100), 32f, 90f, bodyPaint)
+        var y = 112f
+        pageRows.forEach { row ->
+            val line = row.mapIndexed { i, v -> (headers.getOrNull(i) ?: "Campo") + ": " + v }
+                .joinToString("   •   ").replace("\n", " ").take(145)
+            canvas.drawText(line, 32f, y, bodyPaint)
+            y += 18f
+        }
+        canvas.drawText("Página " + (index + 1) + " de " + pages.size, 32f, 818f, bodyPaint)
+        pdf.finishPage(page)
+    }
+    pdf.writeTo(output)
+    pdf.close()
+}
+
+@Composable
+private fun AdminFinanceMetric(label: String, value: String) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall)
+            Text(value, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+internal fun AdminAdvancedSection(section: String) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var payload by remember(section) { mutableStateOf<JsonObject?>(null) }
+    var loading by remember(section) { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var refresh by remember { mutableStateOf(0) }
+    var campaignTitle by remember(section) { mutableStateOf("") }
+    var campaignBody by remember(section) { mutableStateOf("") }
+    var audience by remember(section) { mutableStateOf("all") }
+    var scheduledAt by remember(section) { mutableStateOf("") }
+    var settingKey by remember(section) { mutableStateOf("") }
+    var settingValue by remember(section) { mutableStateOf("") }
+    var settingDescription by remember(section) { mutableStateOf("") }
+
+    suspend fun call(action: String, extra: JsonObject = JsonObject(emptyMap())): JsonObject {
+        val response = SupabaseProvider.client.functions.invoke(
+            function = "nossa-casa-admin-operations",
+            body = buildJsonObject {
+                put("action", action)
+                extra.forEach { (key, value) -> put(key, value) }
+            }
+        )
+        return response.body<JsonObject>()
+    }
+
+    suspend fun load() {
+        loading = true
+        error = null
+        try {
+            val action = if (section == "finance") "finance_imports" else section
+            payload = call(action)
+        } catch (_: Throwable) {
+            error = "Não foi possível carregar este módulo. Verifique conexão e permissões."
+        } finally { loading = false }
+    }
+
+    LaunchedEffect(section, refresh) { load() }
+    val data = payload?.get("data") as? JsonObject ?: JsonObject(emptyMap())
+    val table = exportData(section, data)
+
+    val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri: Uri? ->
+        if (uri != null) runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { writePdf(it, section, table.first, table.second) }
+            Toast.makeText(context, "PDF exportado.", Toast.LENGTH_SHORT).show()
+        }.onFailure { Toast.makeText(context, "Falha ao exportar PDF.", Toast.LENGTH_LONG).show() }
+    }
+    val xlsxLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri: Uri? ->
+        if (uri != null) runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { writeXlsx(it, section, table.first, table.second) }
+            Toast.makeText(context, "Excel exportado.", Toast.LENGTH_SHORT).show()
+        }.onFailure { Toast.makeText(context, "Falha ao exportar Excel.", Toast.LENGTH_LONG).show() }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            saving = true
+            message = null
+            try {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Não foi possível ler o arquivo.")
+                val parsed = parsePlayEarnings(bytes)
+                val dates = parsed.mapNotNull { it.date }.sorted()
+                val filename = uri.lastPathSegment?.substringAfterLast('/')?.take(200)?.ifBlank { "google-play-earnings.csv" } ?: "google-play-earnings.csv"
+                val result = call("save_finance_import", buildJsonObject {
+                    put("source_file", filename)
+                    put("report_type", "google_play_earnings")
+                    if (dates.isNotEmpty()) { put("period_start", dates.first()); put("period_end", dates.last()) }
+                    put("rows", playRowsJson(parsed))
+                    put("notes", "Importado do Relatório de ganhos do Google Play.")
+                })
+                val imported = (result["data"] as? JsonObject)?.advString("rows_imported") ?: parsed.size.toString()
+                message = "Relatório importado: " + imported + " linhas."
+                refresh++
+            } catch (e: Throwable) {
+                message = e.message ?: "Não foi possível importar o relatório."
+            } finally { saving = false }
+        }
+    }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            when (section) {
+                "finance" -> "Financeiro e conciliação"
+                "statistics" -> "Estatísticas e atividade"
+                "notifications" -> "Campanhas de notificação"
+                "support" -> "Central de suporte"
+                "system" -> "Saúde do sistema"
+                "settings" -> "Configurações da plataforma"
+                else -> "Operações administrativas"
+            },
+            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold
+        )
+        Text(
+            when (section) {
+                "finance" -> "Importe o Relatório de ganhos do Google Play. Preços de catálogo não entram nos totais recebidos."
+                "statistics" -> "Indicadores calculados a partir dos eventos de uso registrados."
+                "notifications" -> "Crie comunicados, selecione o público e agende ou envie pela fila automática."
+                "support" -> "Acompanhe solicitações, responda usuários e atualize prioridades e status."
+                "system" -> "Resumo operacional de banco, dispositivos push e notificações pendentes."
+                "settings" -> "Parâmetros administrativos. Apenas OWNER pode alterar."
+                else -> ""
+            },
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { scope.launch { load() } }) { Text("Atualizar") }
+            TextButton(onClick = { pdfLauncher.launch("Nossa-Casa-" + section + ".pdf") }) { Text("Exportar PDF") }
+            TextButton(onClick = { xlsxLauncher.launch("Nossa-Casa-" + section + ".xlsx") }) { Text("Exportar Excel") }
+        }
+        if (loading) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() }
+        } else if (error != null) {
+            Text(error!!, color = MaterialTheme.colorScheme.error)
+            TextButton(onClick = { refresh++ }) { Text("Tentar novamente") }
+        } else {
+            when (section) {
+                "finance" -> {
+                    val totals = data["totals"] as? JsonObject
+                    fun money(key: String): String {
+                        val minor = totals?.advString(key)?.toLongOrNull() ?: 0L
+                        return java.text.NumberFormat.getCurrencyInstance(Locale("pt","BR")).format(minor / 100.0)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) { AdminFinanceMetric("Bruto", money("gross_minor")) }
+                        Column(Modifier.weight(1f)) { AdminFinanceMetric("Taxas Google", money("fees_minor")) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) { AdminFinanceMetric("Impostos", money("taxes_minor")) }
+                        Column(Modifier.weight(1f)) { AdminFinanceMetric("Reembolsos", money("refunds_minor")) }
+                    }
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Líquido registrado", fontWeight = FontWeight.SemiBold)
+                            Text(money("net_minor"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            Text(data.advString("note"), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    Button(enabled = !saving, onClick = { importLauncher.launch(arrayOf("application/zip","text/csv","application/octet-stream")) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (saving) "Importando..." else "Importar relatório de ganhos (.ZIP / .CSV)")
+                    }
+                    message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                    Text("Relatórios importados", fontWeight = FontWeight.SemiBold)
+                    val imports = data.advArray("imports")
+                    if (imports.isEmpty()) Text("Nenhum relatório oficial importado ainda.")
+                    imports.forEach { item ->
+                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(item.advString("source_file"), fontWeight = FontWeight.SemiBold)
+                                Text("Período: " + item.advString("period_start") + " a " + item.advString("period_end"))
+                                Text("Linhas: " + item.advString("row_count") + " • Importado: " + item.advString("imported_at").take(10))
+                            }
+                        }
+                    }
+                }
+                "statistics" -> {
+                    val metrics = listOf(
+                        "Usuários cadastrados" to data.advString("total_users"),
+                        "Ativos registrados em 30 dias" to data.advString("active_users_30d"),
+                        "Eventos em 90 dias" to data.advString("events_recorded_90d"),
+                        "Transações verificadas" to data.advString("verified_transactions"),
+                        "Assinaturas ativas" to data.advString("active_subscriptions")
+                    )
+                    metrics.forEach { (label, value) ->
+                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                            Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(label); Text(value.ifBlank { "0" }, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    Text(data.advString("note"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Atividade diária", fontWeight = FontWeight.SemiBold)
+                    data.advArray("daily_active_users").takeLast(30).forEach { day ->
+                        Text(day.advString("date") + ": " + day.advString("active_users") + " usuários ativos")
+                    }
+                }
+                "notifications" -> {
+                    OutlinedTextField(campaignTitle, { campaignTitle = it }, Modifier.fillMaxWidth(), label = { Text("Título da notificação") }, singleLine = true)
+                    OutlinedTextField(campaignBody, { campaignBody = it }, Modifier.fillMaxWidth(), label = { Text("Mensagem") }, minLines = 2)
+                    OutlinedTextField(audience, { audience = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Público: all, active_subscribers, new_users, inactive_users") }, singleLine = true)
+                    OutlinedTextField(scheduledAt, { scheduledAt = it }, Modifier.fillMaxWidth(), label = { Text("Agendar em ISO 8601 (opcional)") }, singleLine = true)
+                    Button(enabled = !saving && campaignTitle.length >= 2 && campaignBody.length >= 2, onClick = {
+                        saving = true
+                        scope.launch {
+                            try {
+                                call("save_campaign", buildJsonObject {
+                                    put("title", campaignTitle.trim()); put("body", campaignBody.trim()); put("audience", audience)
+                                    if (scheduledAt.isNotBlank()) put("scheduled_at", scheduledAt.trim())
+                                })
+                                campaignTitle = ""; campaignBody = ""; scheduledAt = ""
+                                message = "Campanha salva."; refresh++
+                            } catch (_: Throwable) { message = "Não foi possível salvar a campanha." }
+                            finally { saving = false }
+                        }
+                    }, Modifier.fillMaxWidth()) { Text("Salvar campanha") }
+                    message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                    data.advArray("campaigns").forEach { campaign ->
+                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(campaign.advString("title"), fontWeight = FontWeight.SemiBold)
+                                Text(campaign.advString("body"))
+                                Text("Público: " + campaign.advString("audience") + " • Estado: " + campaign.advString("status"))
+                                Text("Destinatários: " + campaign.advString("recipient_count") + " • Agendamento: " + campaign.advString("scheduled_at"))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(enabled = campaign.advString("status") == "draft" || campaign.advString("status") == "scheduled", onClick = {
+                                        scope.launch {
+                                            runCatching { call("send_campaign", buildJsonObject { put("id", campaign.advString("id")) }); message = "Campanha colocada na fila."; refresh++ }
+                                                .onFailure { message = "Falha ao enfileirar campanha." }
+                                        }
+                                    }) { Text("Enviar agora") }
+                                    TextButton(enabled = campaign.advString("status") == "draft" || campaign.advString("status") == "scheduled", onClick = {
+                                        scope.launch {
+                                            runCatching { call("cancel_campaign", buildJsonObject { put("id", campaign.advString("id")) }); message = "Campanha cancelada."; refresh++ }
+                                                .onFailure { message = "Falha ao cancelar campanha." }
+                                        }
+                                    }) { Text("Cancelar") }
+                                }
+                            }
+                        }
+                    }
+                }
+                "support" -> {
+                    val tickets = data.advArray("tickets")
+                    if (tickets.isEmpty()) Text("Nenhum chamado recebido. O formulário de suporte do usuário será conectado na próxima etapa.")
+                    tickets.forEach { ticket ->
+                        AdminSupportTicketCard(ticket, onReply = { reply ->
+                            scope.launch {
+                                runCatching {
+                                    call("reply_ticket", buildJsonObject { put("id", ticket.advString("id")); put("message", reply) })
+                                    message = "Resposta enviada."; refresh++
+                                }.onFailure { message = "Não foi possível enviar a resposta." }
+                            }
+                        }, onStatus = { status ->
+                            scope.launch {
+                                runCatching {
+                                    call("update_ticket", buildJsonObject { put("id", ticket.advString("id")); put("status", status) })
+                                    message = "Chamado atualizado."; refresh++
+                                }.onFailure { message = "Não foi possível atualizar o chamado." }
+                            }
+                        })
+                    }
+                    message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                }
+                "system" -> {
+                    listOf(
+                        "Banco de dados" to data.advString("database"),
+                        "Usuários cadastrados" to data.advString("registered_users"),
+                        "Dispositivos push ativos" to data.advString("active_push_devices"),
+                        "Notificações pendentes ou sem dispositivo" to data.advString("notifications_waiting_or_without_device"),
+                        "Lotes financeiros" to data.advString("financial_import_batches")
+                    ).forEach { (label, value) ->
+                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                            Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(label); Text(value.ifBlank { "0" }, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    Text(data.advString("note"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                "settings" -> {
+                    OutlinedTextField(settingKey, { settingKey = it }, Modifier.fillMaxWidth(), label = { Text("Chave da configuração") }, singleLine = true)
+                    OutlinedTextField(settingValue, { settingValue = it }, Modifier.fillMaxWidth(), label = { Text("Valor (texto ou JSON)") }, minLines = 2)
+                    OutlinedTextField(settingDescription, { settingDescription = it }, Modifier.fillMaxWidth(), label = { Text("Descrição") }, singleLine = true)
+                    Button(enabled = !saving && settingKey.length >= 2, onClick = {
+                        saving = true
+                        scope.launch {
+                            try {
+                                val value: JsonElement = runCatching { Json.parseToJsonElement(settingValue) }.getOrElse { JsonPrimitive(settingValue) }
+                                call("save_setting", buildJsonObject {
+                                    put("setting_key", settingKey.trim()); put("setting_value", value); put("description", settingDescription.trim())
+                                })
+                                settingKey = ""; settingValue = ""; settingDescription = ""
+                                message = "Configuração salva."; refresh++
+                            } catch (_: Throwable) { message = "Não foi possível salvar. Somente OWNER pode alterar." }
+                            finally { saving = false }
+                        }
+                    }, Modifier.fillMaxWidth()) { Text("Salvar configuração") }
+                    message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                    data.advArray("settings").forEach { item ->
+                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(item.advString("setting_key"), fontWeight = FontWeight.SemiBold)
+                                Text(item["setting_value"].advText())
+                                Text(item.advString("description"), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminSupportTicketCard(ticket: JsonObject, onReply: (String) -> Unit, onStatus: (String) -> Unit) {
+    var reply by remember(ticket.advString("id")) { mutableStateOf("") }
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(ticket.advString("subject"), fontWeight = FontWeight.SemiBold)
+            Text("Usuário: " + ticket.advString("user_id"))
+            Text("Status: " + ticket.advString("status") + " • Prioridade: " + ticket.advString("priority"))
+            ticket.advArray("messages").takeLast(4).forEach { item ->
+                Text(item.advString("author_kind") + ": " + item.advString("message"), style = MaterialTheme.typography.bodySmall)
+            }
+            OutlinedTextField(reply, { reply = it }, Modifier.fillMaxWidth(), label = { Text("Responder ao usuário") }, minLines = 2)
+            Button(enabled = reply.isNotBlank(), onClick = { onReply(reply); reply = "" }) { Text("Enviar resposta") }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { onStatus("in_progress") }) { Text("Em atendimento") }
+                TextButton(onClick = { onStatus("waiting_user") }) { Text("Aguardar usuário") }
+                TextButton(onClick = { onStatus("resolved") }) { Text("Resolver") }
+            }
+        }
+    }
+}
