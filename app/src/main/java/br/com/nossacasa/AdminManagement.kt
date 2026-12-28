@@ -296,6 +296,11 @@ internal fun AdminManagementSection(section: String) {
                     }
                 }
             }
+            if (rows.isNotEmpty()) {
+                val exportHeaders = rows.flatMap { it.keys }.distinct().take(20)
+                val exportRows = rows.map { row -> exportHeaders.map { row[it]?.toString().orEmpty() } }
+                AdminExportActions(section, exportHeaders, exportRows)
+            }
             if (section == "finance") {
                 val financeCosts = data?.array("costs").orEmpty()
                 val activeCosts = financeCosts.filter { it.string("active") == "true" }
