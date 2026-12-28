@@ -439,9 +439,13 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                         Column(Modifier.weight(1f)) { AdminFinanceMetric("Impostos", money("taxes_minor")) }
                         Column(Modifier.weight(1f)) { AdminFinanceMetric("Reembolsos", money("refunds_minor")) }
                     }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) { AdminFinanceMetric("Custos do período", money("operational_costs_minor")) }
+                        Column(Modifier.weight(1f)) { AdminFinanceMetric("Resultado após custos", money("net_after_costs_minor")) }
+                    }
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Líquido registrado", fontWeight = FontWeight.SemiBold)
+                            Text("Líquido do relatório", fontWeight = FontWeight.SemiBold)
                             Text(money("net_minor"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                             Text(data.advString("note"), style = MaterialTheme.typography.bodySmall)
                         }
