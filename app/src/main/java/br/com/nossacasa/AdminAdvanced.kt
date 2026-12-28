@@ -465,7 +465,13 @@ internal fun AdminAdvancedSection(section: String) {
                 "statistics" -> {
                     val metrics = listOf(
                         "Usuários cadastrados" to data.advString("total_users"),
-                        "Ativos registrados em 30 dias" to data.advString("active_users_30d"),
+                        "Novos usuários (30 dias)" to data.advString("new_users_30d"),
+                        "Ativos hoje (DAU)" to data.advString("active_users_1d"),
+                        "Ativos em 7 dias (WAU)" to data.advString("active_users_7d"),
+                        "Ativos em 30 dias (MAU)" to data.advString("active_users_30d"),
+                        "Compradores" to data.advString("buyers"),
+                        "Conversão em compradores" to (data.advString("conversion_rate_percent").ifBlank { "Aguardando dados" } + if (data.advString("conversion_rate_percent").isNotBlank()) "%" else ""),
+                        "Retenção no 7º dia" to (data.advString("d7_retention_percent").ifBlank { "Aguardando dados" } + if (data.advString("d7_retention_percent").isNotBlank()) "%" else ""),
                         "Eventos em 90 dias" to data.advString("events_recorded_90d"),
                         "Transações verificadas" to data.advString("verified_transactions"),
                         "Assinaturas ativas" to data.advString("active_subscriptions")
@@ -512,6 +518,8 @@ internal fun AdminAdvancedSection(section: String) {
                                 Text(campaign.advString("body"))
                                 Text("Público: " + campaign.advString("audience") + " • Estado: " + campaign.advString("status"))
                                 Text("Destinatários: " + campaign.advString("recipient_count") + " • Agendamento: " + campaign.advString("scheduled_at"))
+                                val delivery = campaign["delivery"] as? JsonObject
+                                if (delivery != null) Text("Entrega confirmada: " + delivery.advString("delivered") + " • Na fila: " + delivery.advString("queued") + " • Falhas: " + delivery.advString("failed"), style = MaterialTheme.typography.bodySmall)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     TextButton(enabled = campaign.advString("status") == "draft" || campaign.advString("status") == "scheduled", onClick = {
                                         scope.launch {
@@ -547,6 +555,13 @@ internal fun AdminAdvancedSection(section: String) {
                                     call("update_ticket", buildJsonObject { put("id", ticket.advString("id")); put("status", status) })
                                     message = "Chamado atualizado."; refresh++
                                 }.onFailure { message = "Não foi possível atualizar o chamado." }
+                            }
+                        }, onPriority = { priority ->
+                            scope.launch {
+                                runCatching {
+                                    call("update_ticket", buildJsonObject { put("id", ticket.advString("id")); put("priority", priority) })
+                                    message = "Prioridade atualizada."; refresh++
+                                }.onFailure { message = "Não foi possível atualizar a prioridade." }
                             }
                         })
                     }
@@ -605,7 +620,7 @@ internal fun AdminAdvancedSection(section: String) {
 }
 
 @Composable
-private fun AdminSupportTicketCard(ticket: JsonObject, onReply: (String) -> Unit, onStatus: (String) -> Unit) {
+private fun AdminSupportTicketCard(ticket: JsonObject, onReply: (String) -> Unit, onStatus: (String) -> Unit, onPriority: (String) -> Unit) {
     var reply by remember(ticket.advString("id")) { mutableStateOf("") }
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
@@ -622,6 +637,11 @@ private fun AdminSupportTicketCard(ticket: JsonObject, onReply: (String) -> Unit
                 TextButton(onClick = { onStatus("in_progress") }) { Text("Em atendimento") }
                 TextButton(onClick = { onStatus("waiting_user") }) { Text("Aguardar usuário") }
                 TextButton(onClick = { onStatus("resolved") }) { Text("Resolver") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { onPriority("normal") }) { Text("Normal") }
+                TextButton(onClick = { onPriority("high") }) { Text("Alta") }
+                TextButton(onClick = { onPriority("urgent") }) { Text("Urgente") }
             }
         }
     }
