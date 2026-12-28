@@ -389,6 +389,7 @@ internal fun AdminAdvancedSection(section: String, role: String) {
     var googleFeeRate by remember(section) { mutableStateOf("15") }
     var taxReferenceRate by remember(section) { mutableStateOf("6") }
     var financePeriod by remember(section) { mutableStateOf("all") }
+    var showDemoData by remember(section) { mutableStateOf(false) }
     var loadingRates by remember { mutableStateOf(false) }
 
     suspend fun call(action: String, extra: JsonObject = JsonObject(emptyMap())): JsonObject {
@@ -485,6 +486,24 @@ internal fun AdminAdvancedSection(section: String, role: String) {
             TextButton(onClick = { scope.launch { load() } }) { Text("Atualizar") }
             TextButton(onClick = { pdfLauncher.launch("Nossa-Casa-" + section + ".pdf") }) { Text("Exportar PDF") }
             TextButton(onClick = { xlsxLauncher.launch("Nossa-Casa-" + section + ".xlsx") }) { Text("Exportar Excel") }
+        }
+        if (section == "statistics" || section == "finance") {
+            FilterChip(selected = showDemoData, onClick = { showDemoData = !showDemoData }, label = { Text(if (showDemoData) "Ocultar demonstração" else "Ver dados demonstrativos") })
+            if (showDemoData) {
+                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3D6))) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("DADOS DEMONSTRATIVOS • NÃO REAIS", fontWeight = FontWeight.Bold, color = Color(0xFF704B00))
+                        if (section == "statistics") {
+                            Text("Exemplo ilustrativo: 12 novas assinaturas, 3 cancelamentos e 2 contas em carência no mês.")
+                            Text("Os números são fictícios e não são enviados ao banco de dados.")
+                        } else {
+                            Text("Exemplo ilustrativo: receita bruta R$ 1.000, taxas R$ 150, impostos R$ 60, custos R$ 200 e resultado R$ 590.")
+                            Text("Valores fictícios. Não entram nos totais, gráficos, extratos nem exportações reais.")
+                        }
+                    }
+                }
+            }
         }
         if (loading) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() }
