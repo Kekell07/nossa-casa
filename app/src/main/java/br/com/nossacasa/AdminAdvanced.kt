@@ -70,6 +70,44 @@ private fun JsonElement?.advText(): String = when (this) {
     else -> toString()
 }
 
+
+private fun adminLabel(value: String): String = when (value.lowercase()) {
+    "draft" -> "Rascunho"
+    "scheduled" -> "Agendada"
+    "sent" -> "Enviada"
+    "queued" -> "Na fila"
+    "delivered" -> "Entregue"
+    "failed" -> "Falhou"
+    "canceled", "cancelled" -> "Cancelada"
+    "all" -> "Todos os clientes"
+    "active_subscribers" -> "Assinantes ativos"
+    "free_users" -> "Clientes gratuitos"
+    "new_users" -> "Novos clientes"
+    "inactive_users" -> "Clientes inativos"
+    "admins_only" -> "Equipe administrativa"
+    "in_progress" -> "Em atendimento"
+    "waiting_user" -> "Aguardando cliente"
+    "resolved" -> "Resolvido"
+    "closed" -> "Encerrado"
+    "normal" -> "Normal"
+    "high" -> "Alta"
+    "urgent" -> "Urgente"
+    "info" -> "Informativo"
+    "warning" -> "Atenção"
+    "critical" -> "Crítico"
+    "admin" -> "Equipe"
+    "user" -> "Cliente"
+    else -> value.replace("_", " ").replaceFirstChar { it.uppercase() }
+}
+private fun adminSettingName(key: String): String = when {
+    key.contains("google_fee", true) -> "Taxa de referência da loja"
+    key.contains("tax_reference", true) -> "Impostos de referência"
+    key.contains("notification", true) -> "Configurações de notificações"
+    key.contains("support", true) -> "Configurações de atendimento"
+    key.contains("limit", true) -> "Limites operacionais"
+    else -> "Parâmetro de operação"
+}
+
 internal data class PlayFinanceRow(
     val date: String?, val orderId: String?, val productId: String?, val currency: String,
     val gross: Long, val fee: Long, val tax: Long, val refund: Long, val net: Long, val raw: JsonObject
@@ -507,7 +545,7 @@ internal fun AdminAdvancedSection(section: String, role: String) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = { scope.launch { load() } }) { Text("Atualizar") }
             TextButton(onClick = { pdfLauncher.launch("Nossa-Casa-" + section + ".pdf") }) { Text("Exportar PDF") }
-            TextButton(onClick = { xlsxLauncher.launch("Nossa-Casa-" + section + ".xlsx") }) { Text("Exportar Excel") }
+            TextButton(onClick = { xlsxLauncher.launch("Nossa-Casa-" + section + ".xlsx") }) { Text("Exportar planilha") }
         }
         if (section == "statistics" || section == "finance") {
             FilterChip(selected = showDemoData, onClick = { showDemoData = !showDemoData }, label = { Text(if (showDemoData) "Ocultar demonstração" else "Ver dados demonstrativos") })
@@ -821,7 +859,7 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                             style = MaterialTheme.typography.bodySmall,
                             color = AdminMuted
                         )
-                        OutlinedTextField(scheduledAt, { scheduledAt = it }, Modifier.fillMaxWidth(), label = { Text("Agendar em ISO 8601 (opcional)") }, singleLine = true)
+                        OutlinedTextField(scheduledAt, { scheduledAt = it }, Modifier.fillMaxWidth(), label = { Text("Data e horário do envio (opcional)") }, singleLine = true)
                         Button(enabled = !saving && campaignTitle.length >= 2 && campaignBody.length >= 2, onClick = {
                         saving = true
                         scope.launch {
@@ -853,7 +891,7 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text(campaign.advString("title"), fontWeight = FontWeight.SemiBold)
                                 Text(campaign.advString("body"))
-                                Text("Público: " + campaign.advString("audience") + " • Estado: " + campaign.advString("status"))
+                                Text("Público: " + adminLabel(campaign.advString("audience")) + " • Situação: " + adminLabel(campaign.advString("status")))
                                 Text("Destinatários: " + campaign.advString("recipient_count") + " • Agendamento: " + campaign.advString("scheduled_at"))
                                 val delivery = campaign["delivery"] as? JsonObject
                                 if (delivery != null) Text("Entrega confirmada: " + delivery.advString("delivered") + " • Na fila: " + delivery.advString("queued") + " • Falhas: " + delivery.advString("failed"), style = MaterialTheme.typography.bodySmall)
@@ -932,7 +970,7 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(event.advString("event_name") + " • " + event.advString("severity"), fontWeight = FontWeight.SemiBold)
+                                Text(adminLabel(event.advString("event_name")) + " • " + adminLabel(event.advString("severity")), fontWeight = FontWeight.SemiBold)
                                 Text(event.advString("message"), style = MaterialTheme.typography.bodySmall)
                                 Text(event.advString("created_at").replace("T", " ").take(16), style = MaterialTheme.typography.labelSmall)
                             }
@@ -964,8 +1002,8 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(item.advString("setting_key"), fontWeight = FontWeight.SemiBold)
-                                Text(item["setting_value"].advText())
+                                Text(adminSettingName(item.advString("setting_key")), fontWeight = FontWeight.SemiBold)
+                                Text("Parâmetro configurado", style = MaterialTheme.typography.bodySmall, color = AdminMuted)
                                 Text(item.advString("description"), style = MaterialTheme.typography.bodySmall)
                             }
                         }
@@ -990,27 +1028,27 @@ private fun AdminSupportTicketCard(ticket: JsonObject, canManage: Boolean, onRep
             Text(ticket.advString("subject"), fontWeight = FontWeight.Bold, color = AdminText,
                 style = MaterialTheme.typography.titleSmall)
             Text(
-                ticket.advString("user_email").ifBlank { ticket.advString("user_id") },
+                ticket.advString("user_email").ifBlank { "Cliente sem e-mail disponível" },
                 style = MaterialTheme.typography.bodySmall,
                 color = AdminMuted
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "STATUS • " + ticket.advString("status").replace("_", " ").uppercase(),
+                    "SITUAÇÃO • " + adminLabel(ticket.advString("status")).uppercase(),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = AdminGreen
                 )
                 Text(
-                    "PRIORIDADE • " + ticket.advString("priority").uppercase(),
+                    "PRIORIDADE • " + adminLabel(ticket.advString("priority")).uppercase(),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = if (ticket.advString("priority") in setOf("high", "urgent")) Color(0xFFB93838) else AdminMuted
                 )
             }
             ticket.advArray("messages").takeLast(4).forEach { item ->
-                Text(item.advString("author_kind") + ": " + item.advString("message"), style = MaterialTheme.typography.bodySmall)
+                Text((if (item.advString("author_kind") == "admin") "Equipe: " else "Cliente: ") + item.advString("message"), style = MaterialTheme.typography.bodySmall)
             }
             if (canManage) {
                 OutlinedTextField(reply, { reply = it }, Modifier.fillMaxWidth(), label = { Text("Responder ao usuário") }, minLines = 2)
@@ -1066,7 +1104,7 @@ internal fun SupportCenterCard() {
         Text("Fale com o suporte", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("Envie sua solicitação e acompanhe as respostas por aqui.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(subject, { subject = it }, Modifier.fillMaxWidth(), label = { Text("Assunto") }, singleLine = true)
-        OutlinedTextField(category, { category = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Categoria: general, billing, account, bug, suggestion, other") }, singleLine = true)
+        OutlinedTextField(category, { category = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Categoria da solicitação") }, singleLine = true)
         OutlinedTextField(message, { message = it }, Modifier.fillMaxWidth(), label = { Text("Descreva o que aconteceu") }, minLines = 3)
         Button(enabled = !saving && subject.trim().length >= 4 && message.isNotBlank(), onClick = {
             saving = true
@@ -1108,7 +1146,7 @@ private fun UserSupportTicketCard(ticket: JsonObject, onReply: (String) -> Unit)
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(ticket.advString("subject"), fontWeight = FontWeight.SemiBold)
-            Text("Status: " + ticket.advString("status") + " • Prioridade: " + ticket.advString("priority"), style = MaterialTheme.typography.labelSmall)
+            Text("Situação: " + adminLabel(ticket.advString("status")) + " • Prioridade: " + adminLabel(ticket.advString("priority")), style = MaterialTheme.typography.labelSmall)
             ticket.advArray("messages").takeLast(5).forEach { item ->
                 Text((if (item.advString("author_kind") == "admin") "Suporte: " else "Você: ") + item.advString("message"), style = MaterialTheme.typography.bodySmall)
             }
