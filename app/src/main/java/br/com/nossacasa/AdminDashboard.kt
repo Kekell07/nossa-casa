@@ -224,6 +224,15 @@ private val adminAreas = listOf(
     AdminArea("settings", "Configurações", listOf("settings"))
 )
 
+
+private fun adminRoleName(role: String): String = when (role.lowercase()) {
+    "owner" -> "Administrador principal"
+    "admin" -> "Administrador"
+    "finance" -> "Financeiro"
+    "support" -> "Atendimento"
+    else -> "Consulta"
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AdminDashboardScreen(
@@ -304,7 +313,7 @@ private fun AdminDashboardScreen(
                         Icon(Icons.Default.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Column {
                             Text("Nossa Casa", fontWeight = FontWeight.Bold)
-                            Text("Central administrativa • ${role.uppercase()}", style = MaterialTheme.typography.labelSmall)
+                            Text("Central administrativa • ${adminRoleName(role)}", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 },
@@ -316,30 +325,45 @@ private fun AdminDashboardScreen(
         }
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().background(AdminBg).padding(padding).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.fillMaxSize().background(AdminBg).padding(padding).padding(horizontal = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                Column(Modifier.padding(top = 12.dp, bottom = 2.dp)) {
-                    Text(
-                        if (selectedArea == "reports") "Relatórios e exportações" else section.title,
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = AdminText
-                    )
-                    Text(
-                        if (selectedArea == "reports") "Consulte os dados financeiros e utilize as opções de exportação disponíveis nos módulos."
-                        else section.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AdminMuted
-                    )
+                if (selectedSection == "overview") {
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = 12.dp)
+                            .background(AdminGreen, RoundedCornerShape(24.dp)).padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("PAINEL DE GESTÃO", style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.78f), fontWeight = FontWeight.Bold)
+                        Text("Visão geral do Nossa Casa", style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("Acompanhe clientes, assinaturas e pontos que precisam de atenção.",
+                            style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.size(8.dp).background(Color(0xFFB8E3C0), CircleShape))
+                            Text("Acesso: ${adminRoleName(role)}", style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.92f))
+                        }
+                    }
+                } else {
+                    Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(if (selectedArea == "reports") "Relatórios e exportações" else section.title,
+                            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = AdminText)
+                        Text(if (selectedArea == "reports")
+                            "Consulte os resultados e exporte informações disponíveis."
+                            else section.description,
+                            style = MaterialTheme.typography.bodyMedium, color = AdminMuted)
+                    }
                 }
             }
             item {
-                Text("ACESSO RÁPIDO", style = MaterialTheme.typography.labelSmall, color = AdminMuted, fontWeight = FontWeight.Bold)
+                Text("NAVEGAÇÃO", style = MaterialTheme.typography.labelSmall, color = AdminMuted,
+                    fontWeight = FontWeight.Bold)
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     visibleAreas.forEach { item ->
                         val selected = item.key == area.key
@@ -356,10 +380,8 @@ private fun AdminDashboardScreen(
             }
             if (areaSections.size > 1) {
                 item {
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         areaSections.forEach { item ->
                             TextButton(onClick = { selectedSection = item.key }) {
                                 Text(if (section.key == item.key) "• ${item.label}" else item.label)
@@ -370,69 +392,105 @@ private fun AdminDashboardScreen(
             }
             if (selectedSection == "overview") {
                 item {
-                    Text("DADOS DA CONTA", style = MaterialTheme.typography.labelSmall, color = AdminMuted, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(6.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("Indicadores principais", style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold, color = AdminText)
+                        TextButton(onClick = onRefresh) { Text("Atualizar") }
+                    }
                     AdminMetricGrid(overview)
                 }
-                if (overview.financials.revenue_net_minor != null) {
-                    item {
-                        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-                            border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                            colors = CardDefaults.cardColors(containerColor = AdminSoftGreen)) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("LÍQUIDO CONCILIADO", style = MaterialTheme.typography.labelSmall, color = AdminMuted, fontWeight = FontWeight.Bold)
-                                Text(java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(overview.financials.revenue_net_minor / 100.0),
-                                    style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = AdminText)
-                            }
-                        }
-                    }
-                }
                 item {
-                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-                        border = BorderStroke(1.dp, Color(0xFFDCE2D8)), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+                        border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                         colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Crescimento e conversão", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = AdminText)
-                            Text("O histórico mensal será exibido quando a série histórica estiver disponível.", style = MaterialTheme.typography.bodySmall, color = AdminMuted)
-                            Box(Modifier.fillMaxWidth().height(92.dp).background(AdminBg, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                                Text("Histórico ainda não disponível", style = MaterialTheme.typography.labelMedium, color = AdminMuted)
+                        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("Crescimento e conversão", style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold, color = AdminText)
+                                Text("Evolução de cadastros e assinaturas ao longo dos meses.",
+                                    style = MaterialTheme.typography.bodySmall, color = AdminMuted)
+                            }
+                            Box(Modifier.fillMaxWidth().height(104.dp)
+                                .background(AdminBg, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Icon(Icons.Default.Refresh, contentDescription = null, tint = AdminMuted)
+                                    Text("Histórico ainda não disponível", style = MaterialTheme.typography.labelMedium,
+                                        color = AdminMuted)
+                                }
                             }
                         }
                     }
                 }
                 item {
                     val attention = overview.subscriptions.grace_period + overview.subscriptions.on_hold
-                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-                        border = BorderStroke(1.dp, Color(0xFFDCE2D8)), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+                        border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                         colors = CardDefaults.cardColors(containerColor = if (attention > 0) AdminSoftCream else Color.White)) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Alertas importantes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = AdminText)
-                            if (attention > 0) {
-                                Text("$" + "{attention} assinatura(s) precisam de atenção.", style = MaterialTheme.typography.bodyMedium, color = AdminText)
-                                Text("Em carência: $" + "{overview.subscriptions.grace_period} • Em espera: $" + "{overview.subscriptions.on_hold}", style = MaterialTheme.typography.bodySmall, color = AdminMuted)
-                            } else Text("Nenhuma assinatura em carência ou espera foi sinalizada pela conta.", style = MaterialTheme.typography.bodyMedium, color = AdminMuted)
+                        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                Icon(Icons.Default.WarningAmber, contentDescription = null,
+                                    tint = if (attention > 0) Color(0xFF9C6B20) else AdminMuted)
+                                Text("Atenção necessária", style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold, color = AdminText)
+                            }
+                            Text("$attention assinatura(s) em situação de atenção",
+                                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = AdminText)
+                            Text("Em período de carência: ${overview.subscriptions.grace_period}  •  Em espera: ${overview.subscriptions.on_hold}",
+                                style = MaterialTheme.typography.bodySmall, color = AdminMuted)
                         }
                     }
                 }
                 item {
-                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-                        border = BorderStroke(1.dp, Color(0xFFDCE2D8)), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+                        border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                         colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text("Resumo de atividades", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = AdminText)
-                            Text("O histórico de atividades recentes ainda não está conectado a este painel.", style = MaterialTheme.typography.bodySmall, color = AdminMuted)
+                        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Resumo da operação", style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold, color = AdminText)
+                            AdminFinanceRow("Transações verificadas", overview.transactions.verified.toLong())
+                            AdminFinanceRow("Residências cadastradas", overview.households.total.toLong())
+                            Divider(color = AdminSoftNeutral)
+                            Text("Os indicadores são apresentados conforme os dados disponíveis na conta.",
+                                style = MaterialTheme.typography.bodySmall, color = AdminMuted)
                         }
                     }
                 }
-                item { androidx.compose.material3.Button(onClick = onOpenApp, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Home, contentDescription = null); Text("  Acessar meu Nossa Casa")
-                } }
+                if (overview.financials.revenue_net_minor != null) {
+                    item {
+                        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+                            border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            colors = CardDefaults.cardColors(containerColor = AdminSoftGreen)) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("RECEITA LÍQUIDA CONCILIADA", style = MaterialTheme.typography.labelSmall,
+                                    color = AdminMuted, fontWeight = FontWeight.Bold)
+                                Text(java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR"))
+                                    .format(overview.financials.revenue_net_minor / 100.0),
+                                    style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = AdminText)
+                                Text("Valor informado pela fonte financeira disponível.",
+                                    style = MaterialTheme.typography.bodySmall, color = AdminMuted)
+                            }
+                        }
+                    }
+                }
+                item {
+                    androidx.compose.material3.Button(onClick = onOpenApp, modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp)) {
+                        Icon(Icons.Default.Home, contentDescription = null)
+                        Text("  Abrir aplicativo Nossa Casa")
+                    }
+                }
             } else if (selectedSection in setOf("users", "subscriptions", "costs", "audit", "access", "plans")) {
                 item { AdminManagementSection(section = selectedSection, role = role) }
             } else {
                 item { AdminAdvancedSection(section = selectedSection, role = role) }
             }
+            item { Spacer(Modifier.height(12.dp)) }
         }
     }
     }
@@ -560,10 +618,10 @@ private fun AdminModuleStatus(section: AdminSection, role: String) {
     }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("O que você poderá acompanhar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Sobre esta área", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(ready, style = MaterialTheme.typography.bodyMedium)
-            Text("Perfil com acesso: ${role.uppercase()}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            Text("Situação: em preparação. Nenhum número fictício será exibido. Quando a fonte estiver conectada, os cards mostrarão indicadores reais e o que precisa de ação.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Perfil de acesso: ${adminRoleName(role)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text("Os indicadores serão exibidos quando a fonte de dados estiver disponível. Nenhum número fictício será apresentado.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
