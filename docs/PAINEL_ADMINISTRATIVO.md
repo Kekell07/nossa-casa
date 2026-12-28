@@ -65,7 +65,7 @@
 - Retenção D7 só aparece quando houver coorte suficiente.
 
 ### Notificações
-- Campanhas para todos, assinantes ativos, usuários recentes ou usuários inativos.
+- Campanhas para todos, assinantes ativos, usuários recentes, usuários inativos ou apenas administradores (público seguro para testes).
 - Rascunho, agendamento, envio imediato e cancelamento antes do processamento.
 - Agendador PostgreSQL executa a fila a cada minuto.
 - Cada destinatário recebe notificação interna e o gatilho existente encaminha push ao FCM.
@@ -105,11 +105,12 @@ Migrations administrativas aplicadas:
 - `admin_system_events`
 - `admin_operations_audit`
 - `admin_notification_cron_fix`
+- `admin_notification_admin_test_audience`
 
 Edge Functions ativas verificadas:
 - `nossa-casa-admin-manage` v11 (JWT obrigatório)
 - `nossa-casa-admin-overview` v3 (JWT obrigatório)
-- `nossa-casa-admin-operations` v8 (JWT obrigatório)
+- `nossa-casa-admin-operations` v9 (JWT obrigatório)
 - `nossa-casa-track-event` v1 (JWT obrigatório)
 - `nossa-casa-support` v2 (JWT obrigatório)
 - `nossa-casa-send-push` v5 (webhook interno; JWT desativado conforme fluxo existente)
@@ -117,7 +118,7 @@ Edge Functions ativas verificadas:
 ## Validação e pendências de entrega
 - O build #674 foi concluído com sucesso para a primeira versão administrativa, mas antecede os novos módulos.
 - Builds intermediários mais recentes encontraram erros de compilação em argumentos Compose; correções foram aplicadas.
-- Build #711 está sendo usado para validar a versão funcional anterior às últimas telas de auditoria; um novo build será exigido após as alterações mais recentes. Só distribuir APK após testes e upload do artefato mais recente.
+- Build #711 passou nos testes e na geração do APK. Build #724 está validando as últimas alterações, incluindo auditoria operacional e público de teste apenas para administradores. Só distribuir APK após testes e upload do artefato mais recente.
 - Testar em aparelho real: OWNER, ADMIN, FINANCE, SUPPORT, VIEWER e usuário comum.
 - Testar importação com um relatório de ganhos real do Play Console e comparar os totais com o relatório de origem.
 - Testar envio para um público pequeno antes de campanha geral; confirmar entrega FCM e estado dos destinatários.
