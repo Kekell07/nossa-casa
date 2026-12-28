@@ -254,16 +254,39 @@ Deno.serve(async (req: Request) => {
         ]);
         if (importsResult.error || entriesResult.error || costsResult.error) throw new Error("finance_imports_query_failed");
         const entries = entriesResult.data || [];
+        const imports = importsResult.data || [];
+        const costs = Array.isArray(costsResult.data) ? costsResult.data : [];
         const sum = (key: string) => entries.filter(x => x.currency_code === "BRL").reduce((acc,x) => acc + Number(x[key] || 0), 0);
+        const dates = imports.flatMap(x => [x.period_start, x.period_end]).filter(Boolean).sort();
+        const periodStart = dates[0] || null;
+        const periodEnd = dates[dates.length - 1] || null;
+        let periodMonths = 0;
+        if (periodStart && periodEnd) {
+          const startDate = new Date(String(periodStart) + "T00:00:00Z");
+          const endDate = new Date(String(periodEnd) + "T00:00:00Z");
+          periodMonths = Math.max(1, (endDate.getUTCFullYear() - startDate.getUTCFullYear()) * 12 + endDate.getUTCMonth() - startDate.getUTCMonth() + 1);
+        }
+        const periodCosts = periodMonths ? costs.filter(x => x.active === true).reduce((total, cost) => {
+          const amount = Number(cost.amount_minor || 0);
+          if (cost.recurrence === "monthly") return total + amount * periodMonths;
+          if (cost.recurrence === "annual") return total + Math.round(amount * periodMonths / 12);
+          if (cost.recurrence === "one_time" && cost.effective_on && periodStart && periodEnd &&
+              String(cost.effective_on) >= String(periodStart) && String(cost.effective_on) <= String(periodEnd)) return total + amount;
+          return total;
+        }, 0) : 0;
+        const net = sum("net_minor");
         data = {
-          imports: importsResult.data || [],
+          imports,
+          period_start: periodStart,
+          period_end: periodEnd,
           totals: {
             gross_minor: sum("gross_minor"), fees_minor: sum("fee_minor"),
-            taxes_minor: sum("tax_minor"), refunds_minor: sum("refund_minor"), net_minor: sum("net_minor"),
+            taxes_minor: sum("tax_minor"), refunds_minor: sum("refund_minor"),
+            net_minor: net, operational_costs_minor: periodCosts, net_after_costs_minor: net - periodCosts,
           },
-          costs: Array.isArray(costsResult.data) ? costsResult.data : [],
+          costs,
           entries_count: entries.length,
-          note: entries.length ? "Totais calculados a partir dos relatórios importados. Confira período, moeda e duplicidades antes de considerar a conciliação encerrada." : "Nenhum relatório financeiro oficial foi importado. O preço do catálogo não é receita recebida.",
+          note: entries.length ? "Totais do relatório oficial em BRL. Custos mensais e anuais foram rateados pelo período; custos pontuais entram quando a data está dentro do período. Confirme o depósito bancário para fechar a conciliação." : "Nenhum relatório financeiro oficial foi importado. O preço do catálogo não é receita recebida.",
         };
         break;
       }
