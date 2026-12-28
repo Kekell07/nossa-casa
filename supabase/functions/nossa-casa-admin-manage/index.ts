@@ -274,6 +274,7 @@ Deno.serve(async (req: Request) => {
           try {
             if (!tx.household_id) { failed++; continue; }
             const product = productById.get(tx.product_id);
+            if (!product) { failed++; continue; }
             const token = String(tx.purchase_token);
             const lookupUrl = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/" +
               encodeURIComponent(packageName) + "/purchases/subscriptionsv2/tokens/" + encodeURIComponent(token);
