@@ -290,13 +290,17 @@ Deno.serve(async (req: Request) => {
           normalized.push({ import_id: batch.id, row_hash: rowHash, ...clean });
         }
         if (!normalized.length) { await admin.from("admin_financial_imports").delete().eq("id", batch.id); throw new Error("finance_import_empty_after_validation"); }
+        let insertedCount = 0;
         for (let i=0;i<normalized.length;i+=250) {
-          const { error } = await admin.from("admin_financial_entries").insert(normalized.slice(i,i+250));
+          const { data: inserted, error } = await admin.from("admin_financial_entries")
+            .upsert(normalized.slice(i,i+250), { onConflict: "row_hash", ignoreDuplicates: true })
+            .select("id");
           if (error) { await admin.from("admin_financial_imports").delete().eq("id", batch.id); throw new Error("finance_import_rows_failed"); }
+          insertedCount += inserted?.length || 0;
         }
-        const { error: countError } = await admin.from("admin_financial_imports").update({ row_count: normalized.length }).eq("id", batch.id);
+        const { error: countError } = await admin.from("admin_financial_imports").update({ row_count: insertedCount }).eq("id", batch.id);
         if (countError) throw new Error("finance_import_count_update_failed");
-        data = { import_id: batch.id, rows_imported: normalized.length, status: "imported" };
+        data = { import_id: batch.id, rows_imported: insertedCount, duplicate_rows_skipped: normalized.length - insertedCount, status: "imported" };
         break;
       }
       case "settings": {
