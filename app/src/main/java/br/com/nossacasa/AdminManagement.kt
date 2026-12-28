@@ -429,6 +429,28 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                                             pendingUserIsBanned = isBanned
                                         }
                                     ) { Text(if (isBanned) "Reativar conta" else "Suspender por 7 dias") }
+                                    if (role in setOf("owner", "admin") && currentSubscription?.string("store") == "google_play") {
+                                        TextButton(enabled = !saving, onClick = {
+                                            saving = true
+                                            message = null
+                                            scope.launch {
+                                                try {
+                                                    val response = SupabaseProvider.client.functions.invoke(
+                                                        function = "nossa-casa-admin-manage",
+                                                        body = buildJsonObject {
+                                                            put("action", "resync_google_play_user")
+                                                            put("user_id", row.string("id"))
+                                                        }
+                                                    ).body<JsonObject>()
+                                                    val sync = response["data"] as? JsonObject
+                                                    message = "Google Play: ${sync?.string("updated") ?: "0"} atualizada(s), ${sync?.string("failed") ?: "0"} falha(s), ${sync?.string("skipped") ?: "0"} ignorada(s)."
+                                                    load()
+                                                } catch (_: Throwable) {
+                                                    message = "Não foi possível sincronizar. Verifique se a integração Google Play está configurada e se a compra pertence a esta conta."
+                                                } finally { saving = false }
+                                            }
+                                        }) { Text("Sincronizar Google Play") }
+                                    }
                                 }
                                 "finance" -> {
                                     val product = row["product"] as? JsonObject
