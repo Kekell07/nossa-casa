@@ -244,7 +244,7 @@ internal fun AdminManagementSection(section: String) {
                 "subscriptions" -> data?.array("subscriptions").orEmpty()
                 "finance" -> data?.array("transactions").orEmpty()
                 "costs" -> data?.array("costs").orEmpty()
-                "audit" -> data?.array("events").orEmpty()
+                "audit" -> data?.array("events").orEmpty() + data?.array("operations").orEmpty()
                 "access" -> data?.array("administrators").orEmpty()
                 "plans" -> data?.array("plans").orEmpty()
                 else -> emptyList()
@@ -414,9 +414,13 @@ internal fun AdminManagementSection(section: String) {
                                 }
                                 "audit" -> {
                                     Text(readableAuditAction(row.string("action")), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
-                                    AdminInfoLine("Área", row.string("resource_type").ifBlank { "Sistema" })
+                                    AdminInfoLine("Área", row.string("resource_type").ifBlank { row.string("resource").ifBlank { "Sistema" } })
+                                    if (row.string("actor_role").isNotBlank()) AdminInfoLine("Perfil", readableAdminRole(row.string("actor_role")))
+                                    if (row.string("actor_user_id").isNotBlank()) AdminInfoLine("Responsável", row.string("actor_user_id").take(12))
+                                    if (row.string("resource_id").isNotBlank()) AdminInfoLine("Registro", row.string("resource_id").take(36))
                                     AdminInfoLine("Quando", row.string("created_at").replace("T", " ").take(19))
-                                    Text("Use este histórico quando precisar entender quem realizou uma ação. Se não houver ocorrência, nenhuma ação é necessária.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    val details = row["details"] as? JsonObject
+                                    if (details != null && details.isNotEmpty()) Text("Detalhes: " + details.toString(), style = MaterialTheme.typography.bodySmall)
                                 }
                                 "access" -> {
                                     Text(row.string("email").ifBlank { row.string("user_id") }, fontWeight = FontWeight.SemiBold)
