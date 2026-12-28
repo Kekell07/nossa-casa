@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.functions.functions
@@ -227,23 +228,22 @@ private fun AdminDashboardScreen(
             }
             if (selectedSection == "overview") {
                 item { AdminMetricGrid(overview) }
-                item {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Resumo financeiro", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            AdminFinanceRow("Faturamento bruto conciliado", overview.financials.revenue_gross_minor)
-                            AdminFinanceRow("Taxas da loja", overview.financials.store_fees_minor)
-                            AdminFinanceRow("Receita após taxas", overview.financials.revenue_net_minor)
-                            Text(overview.financials.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-                item {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Atenção", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("Pagamentos e renovações devem ser acompanhados no módulo Assinaturas.")
-                            Text("A conciliação financeira depende dos relatórios oficiais da Google Play.")
+                if (overview.financials.revenue_net_minor != null) {
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                        ) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Receita líquida conciliada", style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR"))
+                                        .format(overview.financials.revenue_net_minor / 100.0),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
@@ -264,28 +264,73 @@ private fun AdminDashboardScreen(
 
 @Composable
 private fun AdminMetricGrid(overview: AdminOverview) {
-    val metrics = listOf(
-        "Usuários" to overview.users.total,
-        "Novos no mês" to overview.users.new_this_month,
-        "Residências" to overview.households.total,
-        "Assinaturas ativas" to overview.subscriptions.active,
-        "Em carência" to overview.subscriptions.grace_period,
-        "Em espera" to overview.subscriptions.on_hold,
-        "Canceladas" to overview.subscriptions.canceled,
-        "Expiradas" to overview.subscriptions.expired
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        metrics.chunked(2).forEach { pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                pair.forEach { (label, value) ->
-                    Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                        Column(Modifier.padding(15.dp)) {
-                            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.height(7.dp))
-                            Text(value.toString(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
+    val attention = overview.subscriptions.grace_period + overview.subscriptions.on_hold
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            AdminMetricCard(
+                modifier = Modifier.weight(1f),
+                symbol = "◎",
+                label = "Usuários",
+                value = overview.users.total.toString(),
+                detail = "Cadastrados",
+                container = MaterialTheme.colorScheme.primaryContainer
+            )
+            AdminMetricCard(
+                modifier = Modifier.weight(1f),
+                symbol = "⌂",
+                label = "Assinaturas",
+                value = overview.subscriptions.active.toString(),
+                detail = "Ativas",
+                container = MaterialTheme.colorScheme.secondaryContainer
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            AdminMetricCard(
+                modifier = Modifier.weight(1f),
+                symbol = "↗",
+                label = "Novos usuários",
+                value = overview.users.new_this_month.toString(),
+                detail = "Neste mês",
+                container = MaterialTheme.colorScheme.tertiaryContainer
+            )
+            AdminMetricCard(
+                modifier = Modifier.weight(1f),
+                symbol = "!",
+                label = "Atenção",
+                value = attention.toString(),
+                detail = "Assinaturas pendentes",
+                container = MaterialTheme.colorScheme.errorContainer
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdminMetricCard(
+    modifier: Modifier,
+    symbol: String,
+    label: String,
+    value: String,
+    detail: String,
+    container: androidx.compose.ui.graphics.Color
+) {
+    Card(
+        modifier = modifier.height(142.dp),
+        shape = RoundedCornerShape(22.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.cardColors(containerColor = container)
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(15.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(symbol, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text(detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
