@@ -429,6 +429,26 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                                             pendingUserIsBanned = isBanned
                                         }
                                     ) { Text(if (isBanned) "Reativar conta" else "Suspender por 7 dias") }
+                                    if (currentSubscription?.string("status") in setOf("on_hold", "grace_period")) {
+                                        TextButton(enabled = !saving, onClick = {
+                                            saving = true
+                                            message = null
+                                            scope.launch {
+                                                try {
+                                                    SupabaseProvider.client.functions.invoke(
+                                                        function = "nossa-casa-admin-operations",
+                                                        body = buildJsonObject {
+                                                            put("action", "send_individual_payment_reminder")
+                                                            put("user_id", row.string("id"))
+                                                        }
+                                                    ).body<JsonObject>()
+                                                    message = "Lembrete individual adicionado à fila de notificações."
+                                                } catch (_: Throwable) {
+                                                    message = "Não foi possível enviar o lembrete. Verifique a conexão e as permissões."
+                                                } finally { saving = false }
+                                            }
+                                        }) { Text("Enviar lembrete de pagamento") }
+                                    }
                                     if (role in setOf("owner", "admin") && currentSubscription?.string("store") == "google_play" && currentSubscription?.string("billing_period") in setOf("monthly", "yearly")) {
                                         TextButton(enabled = !saving, onClick = {
                                             saving = true
