@@ -37,7 +37,7 @@ class AdminFinanceImportTest {
 
     @Test
     fun readsUtf16GooglePlayCsv() {
-        val csv = "Transaction Type,Amount (Merchant Currency),Merchant Currency\nCharge,10.00,BRL\n"
+        val csv = "Transaction Type,Amount (Merchant Currency),Merchant Currency,Package ID\nCharge,10.00,BRL,br.com.nossacasa\n"
         val rows = parsePlayEarnings(csv.toByteArray(Charsets.UTF_16))
         assertEquals(1, rows.size)
         assertEquals(1_000L, rows.single().gross)
@@ -45,7 +45,7 @@ class AdminFinanceImportTest {
 
     @Test
     fun importsCsvInsideGooglePlayZip() {
-        val csv = "Transaction Type,Amount (Merchant Currency),Merchant Currency\nCharge,10.00,BRL\n"
+        val csv = "Transaction Type,Amount (Merchant Currency),Merchant Currency,Package ID\nCharge,10.00,BRL,br.com.nossacasa\n"
         val zipped = ByteArrayOutputStream()
         ZipOutputStream(zipped).use { zip ->
             zip.putNextEntry(ZipEntry("earnings.csv"))
