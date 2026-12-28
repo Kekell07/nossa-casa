@@ -484,8 +484,8 @@ internal fun AdminAdvancedSection(section: String, role: String) {
     val xlsxLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri: Uri? ->
         if (uri != null) runCatching {
             context.contentResolver.openOutputStream(uri)?.use { writeXlsx(it, section, table.first, table.second) }
-            Toast.makeText(context, "Excel exportado.", Toast.LENGTH_SHORT).show()
-        }.onFailure { Toast.makeText(context, "Falha ao exportar Excel.", Toast.LENGTH_LONG).show() }
+            Toast.makeText(context, "Planilha exportada.", Toast.LENGTH_SHORT).show()
+        }.onFailure { Toast.makeText(context, "Falha ao exportar a planilha.", Toast.LENGTH_LONG).show() }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) scope.launch {
@@ -658,7 +658,7 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                     Text("As barras mostram receita bruta e valor líquido do Google. O resultado após despesas identifica meses positivos e negativos.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (role in setOf("owner","admin","finance")) {
                         Button(enabled = !saving, onClick = { importLauncher.launch(arrayOf("application/zip","text/csv","application/octet-stream")) }, modifier = Modifier.fillMaxWidth()) {
-                            Text(if (saving) "Importando..." else "Importar relatório de ganhos (.ZIP / .CSV)")
+                            Text(if (saving) "Importando..." else "Importar relatório de ganhos (arquivo de dados)")
                         }
                     }
                     message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
@@ -1220,8 +1220,8 @@ internal fun AdminExportActions(title: String, headers: List<String>, rows: List
     val xlsx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri: Uri? ->
         if (uri != null) runCatching {
             context.contentResolver.openOutputStream(uri)?.use { writeXlsx(it, title, headers, rows) }
-            Toast.makeText(context, "Excel exportado.", Toast.LENGTH_SHORT).show()
-        }.onFailure { Toast.makeText(context, "Falha ao exportar Excel.", Toast.LENGTH_LONG).show() }
+            Toast.makeText(context, "Planilha exportada.", Toast.LENGTH_SHORT).show()
+        }.onFailure { Toast.makeText(context, "Falha ao exportar a planilha.", Toast.LENGTH_LONG).show() }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = { pdf.launch("Nossa-Casa-" + title + ".pdf") }) { Text("Exportar PDF") }
