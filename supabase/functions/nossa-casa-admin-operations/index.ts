@@ -62,7 +62,7 @@ Deno.serve(async (req: Request) => {
           admin.from("admin_app_events").select("user_id,event_name,occurred_at").gte("occurred_at", since).order("occurred_at", { ascending: true }).limit(20000),
           admin.from("profiles").select("user_id", { count: "exact", head: true }),
           admin.from("profiles").select("user_id", { count: "exact", head: true }).gte("created_at", new Date(Date.now() - 30 * 86400000).toISOString()),
-          admin.from("store_transactions").select("id,user_id,product_id,status,subscription_status,created_at,updated_at,expires_at,refunded_at").order("created_at", { ascending: false }).limit(20000),
+          admin.from("store_transactions").select("id,user_id,household_id,original_transaction_id,product_id,status,subscription_status,created_at,updated_at,expires_at,refunded_at").order("created_at", { ascending: false }).limit(20000),
         ]);
         if (eventsResult.error || usersResult.error || newUsersResult.error || purchasesResult.error) throw new Error("statistics_query_failed");
         const events = eventsResult.data || [];
@@ -94,12 +94,21 @@ Deno.serve(async (req: Request) => {
         if (productsError) throw new Error("statistics_products_query_failed");
         const productById = new Map((products || []).map(x => [x.id, x]));
         const now = Date.now();
-        const activeRecurring = tx.filter(x => {
+        const activeCandidates = tx.filter(x => {
           const product = productById.get(x.product_id);
           return x.status === "verified" && x.subscription_status === "active" &&
             (!x.expires_at || Date.parse(x.expires_at) > now) &&
             product?.recurring === true && product?.currency === "BRL";
         });
+        const activeBySubscription = new Map<string, typeof activeCandidates[number]>();
+        for (const row of activeCandidates) {
+          const key = String(row.original_transaction_id || row.household_id || row.user_id || row.id);
+          const previous = activeBySubscription.get(key);
+          if (!previous || Date.parse(row.updated_at || row.created_at) > Date.parse(previous.updated_at || previous.created_at)) {
+            activeBySubscription.set(key, row);
+          }
+        }
+        const activeRecurring = [...activeBySubscription.values()];
         const monthlyRevenueMinor = activeRecurring.reduce((sum, x) => {
           const product = productById.get(x.product_id);
           const amount = Number(product?.amount_minor || 0);
@@ -113,10 +122,15 @@ Deno.serve(async (req: Request) => {
           const label = String(product?.plan_code || "outro");
           planCounts.set(label, (planCounts.get(label) || 0) + 1);
         }
-        const churnedLast30d = tx.filter(x =>
-          ["cancelled","canceled","expired"].includes(String(x.subscription_status || "").toLowerCase()) &&
-          x.updated_at && Date.parse(x.updated_at) >= now - 30 * 86400000
-        ).length;
+        const churnedBySubscription = new Map<string, typeof tx[number]>();
+        for (const row of tx) {
+          if (!["cancelled","canceled","expired"].includes(String(row.subscription_status || "").toLowerCase()) ||
+              !row.updated_at || Date.parse(row.updated_at) < now - 30 * 86400000) continue;
+          const key = String(row.original_transaction_id || row.household_id || row.user_id || row.id);
+          const previous = churnedBySubscription.get(key);
+          if (!previous || Date.parse(row.updated_at) > Date.parse(previous.updated_at)) churnedBySubscription.set(key, row);
+        }
+        const churnedLast30d = churnedBySubscription.size;
         const churnDenominator = activeRecurring.length + churnedLast30d;
         const planDistribution = [...planCounts.entries()].map(([plan, subscriptions]) => ({
           plan, subscriptions, share_percent: activeRecurring.length ? Math.round(subscriptions / activeRecurring.length * 10000) / 100 : 0,
