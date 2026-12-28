@@ -513,7 +513,7 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                             } catch (_: Throwable) { message = "Não foi possível salvar a campanha." }
                             finally { saving = false }
                         }
-                        }, Modifier.fillMaxWidth()) { Text("Salvar campanha") }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Salvar campanha") }
                     }
                     message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                     data.advArray("campaigns").forEach { campaign ->
@@ -623,7 +623,7 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                             } catch (_: Throwable) { message = "Não foi possível salvar. Somente OWNER pode alterar." }
                             finally { saving = false }
                         }
-                        }, Modifier.fillMaxWidth()) { Text("Salvar configuração") }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Salvar configuração") }
                     }
                     message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                     data.advArray("settings").forEach { item ->
@@ -724,7 +724,7 @@ internal fun SupportCenterCard() {
                 }.onFailure { statusMessage = "Não foi possível enviar. Confira os dados e tente novamente." }
                 saving = false
             }
-        }, Modifier.fillMaxWidth()) { Text(if (saving) "Enviando..." else "Enviar chamado") }
+        }, modifier = Modifier.fillMaxWidth()) { Text(if (saving) "Enviando..." else "Enviar chamado") }
         statusMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
         Text("Meus chamados", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         if (loading) CircularProgressIndicator()
