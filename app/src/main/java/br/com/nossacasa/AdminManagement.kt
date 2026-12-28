@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -57,6 +58,9 @@ internal fun AdminManagementSection(section: String) {
     var editingId by remember(section) { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var pendingUserId by remember { mutableStateOf<String?>(null) }
+    var pendingUserName by remember { mutableStateOf("") }
+    var pendingUserIsBanned by remember { mutableStateOf(false) }
     var adminEmail by remember(section) { mutableStateOf("") }
     var adminRole by remember(section) { mutableStateOf("viewer") }
     val scope = rememberCoroutineScope()
@@ -284,9 +288,18 @@ internal fun AdminManagementSection(section: String) {
                                     AdminInfoLine("Cadastro", row.string("created_at").take(10))
                                     AdminInfoLine("Residências", row.string("households").ifBlank { "0" })
                                     AdminInfoLine("Último acesso", row.string("last_sign_in_at").ifBlank { "Ainda não registrado" }.take(19))
-                                    AdminInfoLine("Situação", if (row.string("banned_until").isBlank()) "Conta liberada" else "Bloqueio até " + row.string("banned_until").take(10))
+                                    val isBanned = row.string("is_banned") == "true"
+                                    AdminInfoLine("Situação", if (isBanned) "Suspensa até " + row.string("banned_until").take(10) else "Conta liberada")
                                     val owned = row.array("owned_households")
                                     if (owned.isNotEmpty()) Text("Residência própria: " + owned.joinToString { it.string("name") })
+                                    TextButton(
+                                        enabled = !saving,
+                                        onClick = {
+                                            pendingUserId = row.string("id")
+                                            pendingUserName = row.string("display_name").ifBlank { row.string("email") }
+                                            pendingUserIsBanned = isBanned
+                                        }
+                                    ) { Text(if (isBanned) "Reativar conta" else "Suspender por 7 dias") }
                                 }
                                 "finance" -> {
                                     val product = row["product"] as? JsonObject
@@ -377,6 +390,50 @@ internal fun AdminManagementSection(section: String) {
                 }
             }
         }
+        pendingUserId?.let { targetId ->
+            AlertDialog(
+                onDismissRequest = { if (!saving) pendingUserId = null },
+                title = { Text(if (pendingUserIsBanned) "Reativar conta?" else "Suspender conta?") },
+                text = {
+                    Text(
+                        if (pendingUserIsBanned)
+                            "A conta de $pendingUserName poderá entrar novamente. A assinatura não será alterada."
+                        else
+                            "A conta de $pendingUserName ficará impedida de entrar por 7 dias. Isso não cancela nem altera a assinatura."
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        enabled = !saving,
+                        onClick = {
+                            saving = true
+                            scope.launch {
+                                try {
+                                    val response = SupabaseProvider.client.functions.invoke(
+                                        function = "nossa-casa-admin-manage",
+                                        body = buildJsonObject {
+                                            put("action", "set_user_access")
+                                            put("user_id", targetId)
+                                            put("active", pendingUserIsBanned)
+                                        }
+                                    )
+                                    response.body<JsonObject>()
+                                    message = if (pendingUserIsBanned) "Conta reativada." else "Conta suspensa por 7 dias."
+                                    pendingUserId = null
+                                    load()
+                                } catch (_: Throwable) {
+                                    message = "Não foi possível alterar o acesso. A conta administrativa é protegida."
+                                } finally { saving = false }
+                            }
+                        }
+                    ) { Text(if (saving) "Aguarde..." else "Confirmar") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingUserId = null }, enabled = !saving) { Text("Voltar") }
+                }
+            )
+        }
+        message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         Spacer(Modifier.height(12.dp))
     }
 }
