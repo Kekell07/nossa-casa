@@ -682,14 +682,42 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                         "Transações verificadas" to data.advString("verified_transactions"),
                         "Assinaturas ativas" to data.advString("active_subscriptions")
                     )
-                    metrics.forEach { (label, value) ->
-                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                            Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(label); Text(value.ifBlank { "0" }, fontWeight = FontWeight.Bold)
+                    metrics.chunked(2).forEachIndexed { rowIndex, pair ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pair.forEach { (label, value) ->
+                                Card(
+                                    Modifier.weight(1f),
+                                    shape = RoundedCornerShape(16.dp),
+                                    border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = when {
+                                            label.contains("Cancelamento", true) -> AdminSoftRed
+                                            label.contains("MRR", true) || label.contains("Ativos", true) -> AdminSoftGreen
+                                            else -> Color.White
+                                        }
+                                    )
+                                ) {
+                                    Column(
+                                        Modifier.fillMaxWidth().padding(13.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = AdminMuted,
+                                            minLines = 2
+                                        )
+                                        Text(
+                                            value.ifBlank { "0" },
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = AdminText
+                                        )
+                                    }
+                                }
                             }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
                     Text(data.advString("subscription_metrics_note"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
