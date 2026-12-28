@@ -731,9 +731,11 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                             it.advString("delinquent").toIntOrNull() ?: 0
                         ) }.coerceAtLeast(1)
                         subscriptionSeries.forEach { month ->
-                            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(month.advString("month"), fontWeight = FontWeight.SemiBold)
                                     val newCount = month.advString("new_subscriptions").toIntOrNull() ?: 0
                                     val canceledCount = month.advString("cancellations").toIntOrNull() ?: 0
@@ -776,7 +778,36 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                     if (role in setOf("owner","admin")) {
                         OutlinedTextField(campaignTitle, { campaignTitle = it }, Modifier.fillMaxWidth(), label = { Text("Título da notificação") }, singleLine = true)
                         OutlinedTextField(campaignBody, { campaignBody = it }, Modifier.fillMaxWidth(), label = { Text("Mensagem") }, minLines = 2)
-                        OutlinedTextField(audience, { audience = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Público: all, active_subscribers, new_users, inactive_users, admins_only") }, singleLine = true)
+                        Text("PÚBLICO-ALVO", style = MaterialTheme.typography.labelSmall, color = AdminMuted, fontWeight = FontWeight.Bold)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                "all" to "Todos",
+                                "active_subscribers" to "Assinantes",
+                                "free_users" to "Gratuitos"
+                            ).forEach { (key, label) ->
+                                FilterChip(selected = audience == key, onClick = { audience = key }, label = { Text(label) })
+                            }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                "new_users" to "Novos",
+                                "inactive_users" to "Inativos",
+                                "admins_only" to "Equipe"
+                            ).forEach { (key, label) ->
+                                FilterChip(selected = audience == key, onClick = { audience = key }, label = { Text(label) })
+                            }
+                        }
+                        Text(
+                            "A opção Equipe é indicada para testar comunicados antes de alcançar clientes.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AdminMuted
+                        )
                         OutlinedTextField(scheduledAt, { scheduledAt = it }, Modifier.fillMaxWidth(), label = { Text("Agendar em ISO 8601 (opcional)") }, singleLine = true)
                         Button(enabled = !saving && campaignTitle.length >= 2 && campaignBody.length >= 2, onClick = {
                         saving = true
@@ -795,9 +826,11 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                     }
                     message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                     data.advArray("campaigns").forEach { campaign ->
-                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text(campaign.advString("title"), fontWeight = FontWeight.SemiBold)
                                 Text(campaign.advString("body"))
                                 Text("Público: " + campaign.advString("audience") + " • Estado: " + campaign.advString("status"))
