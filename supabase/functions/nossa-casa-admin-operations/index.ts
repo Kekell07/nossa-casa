@@ -364,8 +364,39 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    const auditTypes: Record<string,string> = {
+      save_campaign: "notification_campaign", send_campaign: "notification_campaign",
+      cancel_campaign: "notification_campaign", update_ticket: "support_ticket",
+      reply_ticket: "support_ticket", save_finance_import: "finance_import", save_setting: "setting",
+    };
+    let auditRecorded: boolean | null = null;
+    if (auditTypes[action]) {
+      const resultData = data as Record<string, any>;
+      const resourceId = resultData?.campaign?.id || resultData?.ticket?.id ||
+        resultData?.message?.ticket_id || resultData?.import_id || resultData?.setting?.setting_key || null;
+      const details: Record<string, unknown> = {};
+      if (action === "save_campaign") details.audience = body.audience;
+      if (action === "update_ticket") { details.status = body.status || null; details.priority = body.priority || null; }
+      if (action === "save_finance_import") {
+        details.rows_imported = resultData?.rows_imported || 0;
+        details.duplicate_rows_skipped = resultData?.duplicate_rows_skipped || 0;
+      }
+      if (action === "save_setting") details.setting_key = body.setting_key;
+      const { error: operationAuditError } = await admin.from("admin_operations_audit").insert({
+        actor_user_id: authData.user.id, actor_role: String(role), action,
+        resource_type: auditTypes[action], resource_id: resourceId, details,
+      });
+      auditRecorded = !operationAuditError;
+      if (operationAuditError) {
+        await admin.from("admin_system_events").insert({
+          severity: "error", component: "admin_audit", event_name: "admin_operation_audit_failed",
+          message: "Não foi possível gravar a trilha de auditoria de uma operação administrativa.",
+          context: { action },
+        });
+      }
+    }
     await admin.rpc("record_platform_admin_access", { p_user_id: authData.user.id });
-    return json({ action, data });
+    return json({ action, data, audit_recorded: auditRecorded });
   } catch (error) {
     console.error("Admin operations failed", error instanceof Error ? error.message : "unknown_error");
     if (adminClient) {
