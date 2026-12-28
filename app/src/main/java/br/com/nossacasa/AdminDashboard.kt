@@ -1,5 +1,6 @@
 package br.com.nossacasa
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,6 +20,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -39,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.functions.functions
@@ -269,37 +278,41 @@ private fun AdminMetricGrid(overview: AdminOverview) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             AdminMetricCard(
                 modifier = Modifier.weight(1f),
-                symbol = "◎",
+                icon = Icons.Default.People,
                 label = "Usuários",
                 value = overview.users.total.toString(),
                 detail = "Cadastrados",
-                container = MaterialTheme.colorScheme.primaryContainer
+                container = MaterialTheme.colorScheme.primaryContainer,
+                accent = MaterialTheme.colorScheme.primary
             )
             AdminMetricCard(
                 modifier = Modifier.weight(1f),
-                symbol = "⌂",
+                icon = Icons.Default.CreditCard,
                 label = "Assinaturas",
                 value = overview.subscriptions.active.toString(),
                 detail = "Ativas",
-                container = MaterialTheme.colorScheme.secondaryContainer
+                container = MaterialTheme.colorScheme.secondaryContainer,
+                accent = MaterialTheme.colorScheme.secondary
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             AdminMetricCard(
                 modifier = Modifier.weight(1f),
-                symbol = "↗",
+                icon = Icons.Default.PersonAdd,
                 label = "Novos usuários",
                 value = overview.users.new_this_month.toString(),
                 detail = "Neste mês",
-                container = MaterialTheme.colorScheme.tertiaryContainer
+                container = MaterialTheme.colorScheme.tertiaryContainer,
+                accent = MaterialTheme.colorScheme.tertiary
             )
             AdminMetricCard(
                 modifier = Modifier.weight(1f),
-                symbol = "!",
+                icon = Icons.Default.WarningAmber,
                 label = "Atenção",
                 value = attention.toString(),
-                detail = "Assinaturas pendentes",
-                container = MaterialTheme.colorScheme.errorContainer
+                detail = "Precisam de atenção",
+                container = MaterialTheme.colorScheme.errorContainer,
+                accent = MaterialTheme.colorScheme.error
             )
         }
     }
@@ -308,29 +321,59 @@ private fun AdminMetricGrid(overview: AdminOverview) {
 @Composable
 private fun AdminMetricCard(
     modifier: Modifier,
-    symbol: String,
+    icon: ImageVector,
     label: String,
     value: String,
     detail: String,
-    container: androidx.compose.ui.graphics.Color
+    container: Color,
+    accent: Color
 ) {
     Card(
-        modifier = modifier.height(142.dp),
+        modifier = modifier.height(148.dp),
         shape = RoundedCornerShape(22.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         colors = CardDefaults.cardColors(containerColor = container)
     ) {
         Column(
-            Modifier.fillMaxSize().padding(15.dp),
+            Modifier.fillMaxSize().padding(16.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text(symbol, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.58f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text(detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    value,
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    detail,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
