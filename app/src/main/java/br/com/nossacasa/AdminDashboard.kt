@@ -53,6 +53,8 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.functions.functions
 import io.ktor.client.call.body
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 @Serializable
 internal data class AdminOverview(
@@ -116,6 +118,17 @@ internal fun AdminModeGate(
                 AdminAccessState.NotAdmin
             } else {
                 AdminAccessState.Unavailable("Não foi possível validar a permissão administrativa. Verifique sua conexão e tente novamente.")
+            }
+        }
+    }
+
+    LaunchedEffect(userId) {
+        if (userId.isNotBlank()) {
+            runCatching {
+                SupabaseProvider.client.functions.invoke(
+                    function = "nossa-casa-track-event",
+                    body = buildJsonObject { put("event_name", "app_open") }
+                )
             }
         }
     }
@@ -262,10 +275,10 @@ private fun AdminDashboardScreen(
                         Text("  Acessar meu Nossa Casa")
                     }
                 }
-            } else if (selectedSection in setOf("users", "subscriptions", "finance", "costs", "audit", "access", "plans")) {
+            } else if (selectedSection in setOf("users", "subscriptions", "costs", "audit", "access", "plans")) {
                 item { AdminManagementSection(section = selectedSection) }
             } else {
-                item { AdminModuleStatus(section = section, role = role) }
+                item { AdminAdvancedSection(section = selectedSection) }
             }
         }
     }
