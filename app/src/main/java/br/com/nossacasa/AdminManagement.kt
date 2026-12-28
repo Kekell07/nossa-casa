@@ -172,7 +172,7 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                         "finance" -> "Transações registradas e custos operacionais. Valores de catálogo não são receita conciliada."
                         "costs" -> "Registre os custos do produto para acompanhar as despesas operacionais."
                         "audit" -> "Resumo de acessos e mudanças importantes. Consulte os detalhes apenas quando precisar investigar uma ação."
-                        "access" -> "Somente OWNER pode conceder, alterar ou desativar funções. O usuário precisa ter uma conta no Nossa Casa."
+                        "access" -> "Somente o administrador principal pode conceder, alterar ou desativar permissões. A pessoa precisa ter uma conta no Nossa Casa."
                         "plans" -> "Produtos cadastrados na loja, periodicidade e compras registradas. Alterações comerciais precisam ser sincronizadas com a Google Play."
                         else -> ""
                     },
@@ -191,16 +191,16 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                 colors = CardDefaults.cardColors(containerColor = Color.White)
             ) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("BUSCA E FILTROS", style = MaterialTheme.typography.labelSmall, color = AdminGreen, fontWeight = FontWeight.Bold)
+                    Text("PESQUISAR E FILTRAR", style = MaterialTheme.typography.labelSmall, color = AdminGreen, fontWeight = FontWeight.Bold)
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text(if (section == "users") "Nome ou e-mail" else "Usuário, produto ou pedido") },
+                        label = { Text(if (section == "users") "Nome ou e-mail" else "Cliente ou referência da compra") },
                         singleLine = true
                     )
                     if (section == "subscriptions") {
-                        Text("SITUAÇÃO DA ASSINATURA", style = MaterialTheme.typography.labelSmall, color = AdminMuted, fontWeight = FontWeight.Bold)
+                        Text("SITUAÇÃO", style = MaterialTheme.typography.labelSmall, color = AdminMuted, fontWeight = FontWeight.Bold)
                         Row(
                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -553,7 +553,7 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                                         AdminInfoLine("Assinatura", readableAdminStatus(currentSubscription.string("status")))
                                         AdminInfoLine("Início", currentSubscription.string("started_at").take(10))
                                         AdminInfoLine("Validade", currentSubscription.string("expires_at").ifBlank { "Não informada" }.take(10))
-                                        AdminInfoLine("Loja", currentSubscription.string("store"))
+                                        AdminInfoLine("Origem da assinatura", adminDisplayValue(currentSubscription.string("store")))
                                     } else {
                                         Text("Plano atual: nenhuma compra registrada", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
@@ -618,20 +618,20 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                                 }
                                 "subscriptions" -> {
                                     val product = row["product"] as? JsonObject
-                                    Text(product?.string("plan_code")?.ifBlank { row.string("product_id") } ?: row.string("product_id"), fontWeight = FontWeight.SemiBold)
+                                    Text(product?.string("plan_code")?.let { adminPlanName(it) } ?: "Assinatura", fontWeight = FontWeight.SemiBold)
                                     Text("Titular: " + row.string("display_name"))
                                     
                                     AdminInfoLine("Situação", readableAdminStatus(row.string("subscription_status").ifBlank { row.string("status") }))
                                     AdminInfoLine("Renovação automática", if (row.string("auto_renewing") == "true") "Ativada" else "Desativada / não informada")
                                     AdminInfoLine("Validade", row.string("expires_at").ifBlank { "Não informada" }.take(19))
-                                    AdminInfoLine("Loja", row.string("store"))
+                                    AdminInfoLine("Origem da assinatura", adminDisplayValue(row.string("store")))
                                 }
                                 "costs" -> {
                                     Text(row.string("description"), fontWeight = FontWeight.SemiBold)
                                     val cents = row.string("amount_minor").toLongOrNull() ?: 0L
                                     Text("R$ " + String.format(java.util.Locale("pt", "BR"), "%.2f", cents / 100.0))
                                     Text("Categoria: " + adminDisplayValue(row.string("category")) + " • Frequência: " + adminDisplayValue(row.string("recurrence")))
-                                    Text("Data: " + row.string("effective_on") + " • Situação: " + if (row.string("active") == "true") "Ativo" else "Inativo")
+                                    Text("Data: " + row.string("effective_on") + " • Situação: " + (if (row.string("active") == "true") "Ativo" else "Inativo"))
                                     TextButton(onClick = {
                                         editingId = row.string("id")
                                         description = row.string("description")
@@ -643,7 +643,7 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                                 }
                                 "audit" -> {
                                     Text(readableAuditAction(row.string("action")), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
-                                    AdminInfoLine("Área", row.string("resource_type").ifBlank { row.string("resource").ifBlank { "Sistema" } })
+                                    AdminInfoLine("Área", adminDisplayValue(row.string("resource_type").ifBlank { row.string("resource").ifBlank { "Sistema" } }))
                                     if (row.string("actor_role").isNotBlank()) AdminInfoLine("Perfil", readableAdminRole(row.string("actor_role")))
                                     AdminInfoLine("Responsável", row.string("actor_email").ifBlank { "Equipe administrativa" })
                                     
