@@ -627,6 +627,32 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                         }
                     }
                     Text(data.advString("subscription_metrics_note"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Evolução de assinaturas • últimos 3 meses", fontWeight = FontWeight.SemiBold)
+                    val subscriptionSeries = data.advArray("subscription_monthly_series")
+                    if (subscriptionSeries.isNotEmpty()) {
+                        val maxSubscription = subscriptionSeries.maxOf { maxOf(
+                            it.advString("new_subscriptions").toIntOrNull() ?: 0,
+                            it.advString("cancellations").toIntOrNull() ?: 0,
+                            it.advString("delinquent").toIntOrNull() ?: 0
+                        ) }.coerceAtLeast(1)
+                        subscriptionSeries.forEach { month ->
+                            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(month.advString("month"), fontWeight = FontWeight.SemiBold)
+                                    val newCount = month.advString("new_subscriptions").toIntOrNull() ?: 0
+                                    val canceledCount = month.advString("cancellations").toIntOrNull() ?: 0
+                                    val lateCount = month.advString("delinquent").toIntOrNull() ?: 0
+                                    Text("Novas: $newCount")
+                                    LinearProgressIndicator(progress = { newCount.toFloat() / maxSubscription }, modifier = Modifier.fillMaxWidth().height(6.dp))
+                                    Text("Cancelamentos: $canceledCount")
+                                    LinearProgressIndicator(progress = { canceledCount.toFloat() / maxSubscription }, modifier = Modifier.fillMaxWidth().height(6.dp))
+                                    Text("Em atraso / carência: $lateCount")
+                                    LinearProgressIndicator(progress = { lateCount.toFloat() / maxSubscription }, modifier = Modifier.fillMaxWidth().height(6.dp))
+                                }
+                            }
+                        }
+                    } else Text("Sem histórico suficiente para exibir a evolução.", style = MaterialTheme.typography.bodySmall)
                     val planRows = data.advArray("plan_distribution")
                     if (planRows.isNotEmpty()) {
                         Text("Assinaturas por plano", fontWeight = FontWeight.SemiBold)
