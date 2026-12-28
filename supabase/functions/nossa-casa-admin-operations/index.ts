@@ -183,7 +183,7 @@ Deno.serve(async (req: Request) => {
         const audience = String(body.audience || "all");
         const scheduledAt = body.scheduled_at ? new Date(String(body.scheduled_at)) : null;
         if (title.length < 2 || title.length > 80 || message.length < 2 || message.length > 1000 ||
-            !["all","active_subscribers","new_users","inactive_users","admins_only"].includes(audience) ||
+            !["all","active_subscribers","free_users","new_users","inactive_users","admins_only"].includes(audience) ||
             (scheduledAt && Number.isNaN(scheduledAt.getTime()))) return json({ error: "invalid_campaign_data" }, 400);
         const { data: campaign, error } = await admin.from("admin_notification_campaigns").insert({
           title, body: message, audience, status: scheduledAt ? "scheduled" : "draft",
