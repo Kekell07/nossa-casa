@@ -46,10 +46,10 @@ Deno.serve(async (req: Request) => {
     const action = typeof body.action === "string" ? body.action : "";
     const readActions = new Set(["users", "subscriptions", "finance", "costs", "audit", "plans"]);
     const roleActions: Record<string, Set<string>> = {
-      owner: new Set(["users", "subscriptions", "finance", "costs", "save_cost", "audit", "admin_roles", "set_admin_role", "plans"]),
-      admin: new Set(["users", "subscriptions", "finance", "costs", "save_cost", "audit", "plans"]),
+      owner: new Set(["users", "set_user_access", "subscriptions", "finance", "costs", "save_cost", "audit", "admin_roles", "set_admin_role", "plans"]),
+      admin: new Set(["users", "set_user_access", "subscriptions", "finance", "costs", "save_cost", "audit", "plans"]),
       finance: new Set(["subscriptions", "finance", "costs", "save_cost"]),
-      support: new Set(["users", "subscriptions"]),
+      support: new Set(["users", "set_user_access", "subscriptions"]),
       viewer: readActions,
     };
     if (!roleActions[String(adminRole)]?.has(action)) return json({ error: "admin_permission_denied" }, 403);
@@ -129,6 +129,7 @@ Deno.serve(async (req: Request) => {
             created_at: u.created_at,
             last_sign_in_at: u.last_sign_in_at,
             banned_until: u.banned_until,
+            is_banned: Boolean(u.banned_until && Date.parse(u.banned_until) > Date.now()),
             display_name: profiles.get(u.id)?.display_name || "",
             households: memberships.filter((m) => m.user_id === u.id).length,
             owned_households: homes.filter((h) => h.owner_user_id === u.id).map((h) => ({
@@ -136,6 +137,32 @@ Deno.serve(async (req: Request) => {
             })),
           })),
         };
+        break;
+      }
+      case "set_user_access": {
+        const targetId = String(body.user_id || "");
+        const active = body.active === true;
+        const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+        if (!uuidPattern.test(targetId)) return json({ error: "invalid_user_id" }, 400);
+        if (targetId === authData.user.id) return json({ error: "cannot_change_own_access" }, 403);
+        const { data: targetRole, error: targetRoleError } = await admin.rpc("get_platform_admin_role", { p_user_id: targetId });
+        if (targetRoleError) throw new Error("target_role_check_failed");
+        if (targetRole) return json({ error: "administrator_account_protected" }, 403);
+
+        const banUntil = active ? null : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+        const { data: updatedUser, error: updateError } = await admin.auth.admin.updateUserById(
+          targetId,
+          { ban_duration: active ? "none" : "168h" },
+        );
+        if (updateError || !updatedUser.user) throw new Error("user_access_update_failed");
+        const { error: auditChangeError } = await admin.rpc("admin_record_user_access_change", {
+          p_actor: authData.user.id,
+          p_target: targetId,
+          p_action: active ? "user.reactivated" : "user.suspended",
+          p_ban_until: banUntil,
+        });
+        if (auditChangeError) throw new Error("user_access_audit_failed");
+        result = { user_id: targetId, active, banned_until: updatedUser.user.banned_until || null };
         break;
       }
       case "subscriptions": {
