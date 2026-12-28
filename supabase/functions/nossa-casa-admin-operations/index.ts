@@ -1,0 +1,306 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2.90.1";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+const roleActions: Record<string, Set<string>> = {
+  owner: new Set(["statistics","notifications","save_campaign","send_campaign","cancel_campaign","support","update_ticket","reply_ticket","system","finance_imports","save_finance_import","settings","save_setting"]),
+  admin: new Set(["statistics","notifications","save_campaign","send_campaign","cancel_campaign","support","update_ticket","reply_ticket","system","finance_imports","save_finance_import","settings"]),
+  finance: new Set(["statistics","system","finance_imports","save_finance_import"]),
+  support: new Set(["support","update_ticket","reply_ticket"]),
+  viewer: new Set(["statistics","notifications","support","system","finance_imports","settings"]),
+};
+
+const sha256 = async (value: string) => {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+};
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+
+  try {
+    const url = Deno.env.get("SUPABASE_URL") || "";
+    const anonKey = Deno.env.get("SUPABASE_ANON_KEY") || "";
+    const secretKeys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
+    const serviceKey = secretKeys.default || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+    if (!url || !anonKey || !serviceKey) return json({ error: "server_not_configured" }, 503);
+
+    const authorization = req.headers.get("Authorization") || "";
+    const jwt = authorization.replace(/^Bearer\\s+/i, "");
+    if (!jwt || jwt === authorization) return json({ error: "authentication_required" }, 401);
+
+    const authClient = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: authData, error: authError } = await authClient.auth.getUser(jwt);
+    if (authError || !authData.user) return json({ error: "invalid_session" }, 401);
+
+    const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: role, error: roleError } = await admin.rpc("get_platform_admin_role", { p_user_id: authData.user.id });
+    if (roleError) return json({ error: "admin_authorization_unavailable" }, 503);
+    if (!role) return json({ error: "admin_access_required" }, 403);
+
+    const body = await req.json().catch(() => ({}));
+    const action = typeof body.action === "string" ? body.action : "";
+    if (!roleActions[String(role)]?.has(action)) return json({ error: "admin_permission_denied" }, 403);
+    let data: unknown = {};
+
+    switch (action) {
+      case "statistics": {
+        const since = new Date(Date.now() - 90 * 86400000).toISOString();
+        const [eventsResult, usersResult, purchasesResult] = await Promise.all([
+          admin.from("admin_app_events").select("user_id,event_name,occurred_at").gte("occurred_at", since).order("occurred_at", { ascending: true }).limit(20000),
+          admin.from("profiles").select("user_id,created_at", { count: "exact" }),
+          admin.from("store_transactions").select("id,status,subscription_status,created_at").order("created_at", { ascending: false }).limit(5000),
+        ]);
+        if (eventsResult.error || usersResult.error || purchasesResult.error) throw new Error("statistics_query_failed");
+        const events = eventsResult.data || [];
+        const dayMap = new Map<string, Set<string>>();
+        const eventMap = new Map<string, number>();
+        const active30 = new Set<string>();
+        for (const event of events) {
+          const day = String(event.occurred_at).slice(0, 10);
+          if (event.user_id) {
+            if (!dayMap.has(day)) dayMap.set(day, new Set());
+            dayMap.get(day)!.add(event.user_id);
+            if (Date.parse(event.occurred_at) >= Date.now() - 30 * 86400000) active30.add(event.user_id);
+          }
+          eventMap.set(event.event_name, (eventMap.get(event.event_name) || 0) + 1);
+        }
+        const dailyActive = Array.from(dayMap.entries()).map(([date, users]) => ({ date, active_users: users.size }));
+        const eventCounts = Array.from(eventMap.entries()).map(([event, count]) => ({ event, count })).sort((a,b) => b.count-a.count);
+        const tx = purchasesResult.data || [];
+        data = {
+          period_days: 90,
+          total_users: usersResult.count ?? (usersResult.data || []).length,
+          active_users_30d: active30.size,
+          events_recorded_90d: events.length,
+          daily_active_users: dailyActive,
+          event_counts: eventCounts,
+          verified_transactions: tx.filter(x => x.status === "verified").length,
+          active_subscriptions: tx.filter(x => x.subscription_status === "active").length,
+          analytics_status: events.length ? "available" : "collecting",
+          note: events.length ? "Indicadores calculados a partir dos eventos registrados." : "Ainda não há eventos de uso suficientes. Os indicadores de atividade e retenção aparecerão após a instrumentação do aplicativo.",
+        };
+        break;
+      }
+      case "notifications": {
+        const { data: campaigns, error } = await admin.from("admin_notification_campaigns")
+          .select("id,title,body,audience,status,scheduled_at,created_at,sent_at,recipient_count")
+          .order("created_at", { ascending: false }).limit(100);
+        if (error) throw new Error("campaigns_query_failed");
+        const ids = (campaigns || []).map(x => x.id);
+        const { data: recipients, error: recipientError } = ids.length
+          ? await admin.from("admin_notification_recipients").select("campaign_id,status,notification_id").in("campaign_id", ids)
+          : { data: [], error: null };
+        if (recipientError) throw new Error("campaign_recipients_query_failed");
+        const counts = new Map<string, { queued: number; delivered: number; failed: number }>();
+        for (const row of recipients || []) {
+          const item = counts.get(row.campaign_id) || { queued: 0, delivered: 0, failed: 0 };
+          if (row.status === "delivered") item.delivered++;
+          else if (row.status === "failed") item.failed++;
+          else if (row.status === "queued") item.queued++;
+          counts.set(row.campaign_id, item);
+        }
+        data = { campaigns: (campaigns || []).map(x => ({ ...x, delivery: counts.get(x.id) || { queued: 0, delivered: 0, failed: 0 } })) };
+        break;
+      }
+      case "save_campaign": {
+        const title = String(body.title || "").trim();
+        const message = String(body.body || "").trim();
+        const audience = String(body.audience || "all");
+        const scheduledAt = body.scheduled_at ? new Date(String(body.scheduled_at)) : null;
+        if (title.length < 2 || title.length > 80 || message.length < 2 || message.length > 1000 ||
+            !["all","active_subscribers","new_users","inactive_users"].includes(audience) ||
+            (scheduledAt && Number.isNaN(scheduledAt.getTime()))) return json({ error: "invalid_campaign_data" }, 400);
+        const { data: campaign, error } = await admin.from("admin_notification_campaigns").insert({
+          title, body: message, audience, status: scheduledAt ? "scheduled" : "draft",
+          scheduled_at: scheduledAt?.toISOString() || null, created_by: authData.user.id,
+        }).select("id,title,body,audience,status,scheduled_at,created_at").single();
+        if (error) throw new Error("campaign_save_failed");
+        data = { campaign };
+        break;
+      }
+      case "send_campaign": {
+        const id = String(body.id || "");
+        const { data: campaign, error } = await admin.from("admin_notification_campaigns")
+          .update({ status: "scheduled", scheduled_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+          .eq("id", id).in("status", ["draft","scheduled"]).select("id,status,scheduled_at").maybeSingle();
+        if (error) throw new Error("campaign_schedule_failed");
+        if (!campaign) return json({ error: "campaign_not_sendable" }, 409);
+        data = { campaign, message: "Campanha colocada na fila de envio. O processador verifica a fila a cada minuto." };
+        break;
+      }
+      case "cancel_campaign": {
+        const id = String(body.id || "");
+        const { data: campaign, error } = await admin.from("admin_notification_campaigns")
+          .update({ status: "cancelled", updated_at: new Date().toISOString() })
+          .eq("id", id).in("status", ["draft","scheduled"]).select("id,status").maybeSingle();
+        if (error) throw new Error("campaign_cancel_failed");
+        if (!campaign) return json({ error: "campaign_not_cancellable" }, 409);
+        data = { campaign };
+        break;
+      }
+      case "support": {
+        const { data: tickets, error } = await admin.from("admin_support_tickets")
+          .select("id,user_id,subject,status,priority,category,assigned_admin,created_at,updated_at,resolved_at")
+          .order("updated_at", { ascending: false }).limit(100);
+        if (error) throw new Error("support_query_failed");
+        const ids = (tickets || []).map(x => x.id);
+        const { data: messages, error: messagesError } = ids.length
+          ? await admin.from("admin_support_messages").select("id,ticket_id,author_user_id,author_kind,message,created_at").in("ticket_id", ids).order("created_at", { ascending: true })
+          : { data: [], error: null };
+        if (messagesError) throw new Error("support_messages_query_failed");
+        data = { tickets: (tickets || []).map(t => ({ ...t, messages: (messages || []).filter(m => m.ticket_id === t.id) })) };
+        break;
+      }
+      case "update_ticket": {
+        const id = String(body.id || "");
+        const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+        if (["open","in_progress","waiting_user","resolved","closed"].includes(String(body.status))) patch.status = body.status;
+        if (["low","normal","high","urgent"].includes(String(body.priority))) patch.priority = body.priority;
+        if (body.assigned_admin === null || typeof body.assigned_admin === "string") patch.assigned_admin = body.assigned_admin;
+        if (patch.status === "resolved" || patch.status === "closed") patch.resolved_at = new Date().toISOString();
+        const { data: ticket, error } = await admin.from("admin_support_tickets").update(patch).eq("id", id)
+          .select("id,user_id,subject,status,priority,assigned_admin,updated_at,resolved_at").maybeSingle();
+        if (error) throw new Error("ticket_update_failed");
+        if (!ticket) return json({ error: "ticket_not_found" }, 404);
+        data = { ticket };
+        break;
+      }
+      case "reply_ticket": {
+        const id = String(body.id || "");
+        const message = String(body.message || "").trim();
+        if (message.length < 1 || message.length > 8000) return json({ error: "invalid_ticket_message" }, 400);
+        const { data: ticket, error: ticketError } = await admin.from("admin_support_tickets").select("id,user_id,subject").eq("id", id).maybeSingle();
+        if (ticketError || !ticket) return json({ error: "ticket_not_found" }, 404);
+        const { data: saved, error } = await admin.from("admin_support_messages").insert({
+          ticket_id: id, author_user_id: authData.user.id, author_kind: "admin", message,
+        }).select("id,ticket_id,message,created_at").single();
+        if (error) throw new Error("ticket_reply_failed");
+        await admin.from("admin_support_tickets").update({ status: "waiting_user", updated_at: new Date().toISOString() }).eq("id", id);
+        await admin.from("notifications").insert({
+          user_id: ticket.user_id, category: "system", event_type: "support_reply",
+          title: "Resposta do suporte", body: message.slice(0, 180),
+          data: { ticket_id: id },
+        });
+        data = { message: saved };
+        break;
+      }
+      case "system": {
+        const [users, tokens, pending, imports] = await Promise.all([
+          admin.from("profiles").select("user_id", { count: "exact", head: true }),
+          admin.from("device_push_tokens").select("id", { count: "exact", head: true }).eq("active", true),
+          admin.from("notifications").select("id", { count: "exact", head: true }).is("push_sent_at", null).gte("created_at", new Date(Date.now()-48*3600000).toISOString()),
+          admin.from("admin_financial_imports").select("id", { count: "exact", head: true }),
+        ]);
+        if (users.error || tokens.error || pending.error || imports.error) throw new Error("system_health_query_failed");
+        data = {
+          database: "healthy",
+          registered_users: users.count ?? 0,
+          active_push_devices: tokens.count ?? 0,
+          notifications_waiting_or_without_device: pending.count ?? 0,
+          financial_import_batches: imports.count ?? 0,
+          checked_at: new Date().toISOString(),
+          note: "O painel verifica o banco e as filas acessíveis. Diagnóstico detalhado de logs e falhas de versões será conectado na etapa de observabilidade.",
+        };
+        break;
+      }
+      case "finance_imports": {
+        const [importsResult, entriesResult, costsResult] = await Promise.all([
+          admin.from("admin_financial_imports").select("*").order("imported_at", { ascending: false }).limit(100),
+          admin.from("admin_financial_entries").select("currency_code,gross_minor,fee_minor,tax_minor,refund_minor,net_minor,transaction_date").limit(20000),
+          admin.rpc("admin_list_cost_entries"),
+        ]);
+        if (importsResult.error || entriesResult.error || costsResult.error) throw new Error("finance_imports_query_failed");
+        const entries = entriesResult.data || [];
+        const sum = (key: string) => entries.filter(x => x.currency_code === "BRL").reduce((acc,x) => acc + Number(x[key] || 0), 0);
+        data = {
+          imports: importsResult.data || [],
+          totals: {
+            gross_minor: sum("gross_minor"), fees_minor: sum("fee_minor"),
+            taxes_minor: sum("tax_minor"), refunds_minor: sum("refund_minor"), net_minor: sum("net_minor"),
+          },
+          costs: Array.isArray(costsResult.data) ? costsResult.data : [],
+          entries_count: entries.length,
+          note: entries.length ? "Totais calculados a partir dos relatórios importados. Confira período, moeda e duplicidades antes de considerar a conciliação encerrada." : "Nenhum relatório financeiro oficial foi importado. O preço do catálogo não é receita recebida.",
+        };
+        break;
+      }
+      case "save_finance_import": {
+        const sourceFile = String(body.source_file || "").trim().slice(0,240);
+        const reportType = String(body.report_type || "google_play_earnings");
+        const rows = Array.isArray(body.rows) ? body.rows : [];
+        if (!sourceFile || !["google_play_earnings","google_play_sales","manual"].includes(reportType) || rows.length < 1 || rows.length > 5000) {
+          return json({ error: "invalid_finance_import" }, 400);
+        }
+        const { data: batch, error: batchError } = await admin.from("admin_financial_imports").insert({
+          source_file: sourceFile, report_type: reportType,
+          period_start: body.period_start || null, period_end: body.period_end || null,
+          row_count: rows.length, imported_by: authData.user.id,
+          notes: String(body.notes || "").slice(0,2000),
+        }).select("id").single();
+        if (batchError) throw new Error("finance_import_batch_failed");
+        const normalized = [];
+        for (const row of rows) {
+          if (!row || typeof row !== "object") continue;
+          const currency = String(row.currency_code || "BRL").toUpperCase();
+          if (!/^[A-Z]{3}$/.test(currency)) continue;
+          const clean = {
+            transaction_date: row.transaction_date ? String(row.transaction_date).slice(0,10) : null,
+            order_id: String(row.order_id || "").slice(0,200) || null,
+            product_id: String(row.product_id || "").slice(0,200) || null,
+            description: String(row.description || "").slice(0,500) || null,
+            currency_code: currency,
+            gross_minor: Number.isSafeInteger(Number(row.gross_minor)) ? Number(row.gross_minor) : 0,
+            fee_minor: Number.isSafeInteger(Number(row.fee_minor)) ? Number(row.fee_minor) : 0,
+            tax_minor: Number.isSafeInteger(Number(row.tax_minor)) ? Number(row.tax_minor) : 0,
+            refund_minor: Number.isSafeInteger(Number(row.refund_minor)) ? Number(row.refund_minor) : 0,
+            net_minor: Number.isSafeInteger(Number(row.net_minor)) ? Number(row.net_minor) : 0,
+            original_data: row.original_data && typeof row.original_data === "object" ? row.original_data : {},
+          };
+          const rowHash = await sha256(JSON.stringify(clean));
+          normalized.push({ import_id: batch.id, row_hash: rowHash, ...clean });
+        }
+        if (!normalized.length) throw new Error("finance_import_empty_after_validation");
+        for (let i=0;i<normalized.length;i+=250) {
+          const { error } = await admin.from("admin_financial_entries").insert(normalized.slice(i,i+250));
+          if (error) throw new Error("finance_import_rows_failed");
+        }
+        data = { import_id: batch.id, rows_imported: normalized.length, status: "imported" };
+        break;
+      }
+      case "settings": {
+        const { data: settings, error } = await admin.from("admin_settings").select("setting_key,setting_value,description,updated_at").order("setting_key");
+        if (error) throw new Error("settings_query_failed");
+        data = { settings: settings || [] };
+        break;
+      }
+      case "save_setting": {
+        if (role !== "owner") return json({ error: "owner_required" }, 403);
+        const key = String(body.setting_key || "");
+        if (!/^[a-z][a-z0-9_.-]{1,79}$/.test(key)) return json({ error: "invalid_setting_key" }, 400);
+        const { data: setting, error } = await admin.from("admin_settings").upsert({
+          setting_key: key, setting_value: body.setting_value ?? null,
+          description: String(body.description || "").slice(0,500),
+          updated_by: authData.user.id, updated_at: new Date().toISOString(),
+        }).select("setting_key,setting_value,description,updated_at").single();
+        if (error) throw new Error("setting_save_failed");
+        data = { setting };
+        break;
+      }
+    }
+
+    await admin.rpc("record_platform_admin_access", { p_user_id: authData.user.id });
+    return json({ action, data });
+  } catch (error) {
+    console.error("Admin operations failed", error instanceof Error ? error.message : "unknown_error");
+    return json({ error: "admin_operations_unavailable" }, 500);
+  }
+});
