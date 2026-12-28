@@ -749,7 +749,10 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                                 }
                             }
                         }
-                    } else Text("Sem histórico suficiente para exibir a evolução.", style = MaterialTheme.typography.bodySmall)
+                    } else AdminAdvancedEmptyState(
+                        title = "Histórico ainda não disponível",
+                        description = "A evolução aparecerá aqui quando houver registros mensais suficientes de novas assinaturas, cancelamentos e pagamentos em atraso."
+                    )
                     val planRows = data.advArray("plan_distribution")
                     if (planRows.isNotEmpty()) {
                         Text("Assinaturas por plano", fontWeight = FontWeight.SemiBold)
@@ -825,7 +828,12 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                         }, modifier = Modifier.fillMaxWidth()) { Text("Salvar campanha") }
                     }
                     message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-                    data.advArray("campaigns").forEach { campaign ->
+                    val campaigns = data.advArray("campaigns")
+                    if (campaigns.isEmpty()) AdminAdvancedEmptyState(
+                        title = "Nenhuma campanha criada",
+                        description = "Quando um comunicado for criado, ele aparecerá aqui com público, agendamento e situação de entrega."
+                    )
+                    campaigns.forEach { campaign ->
                         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
                             border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
                             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -904,7 +912,10 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                     Text(data.advString("note"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Ocorrências recentes", fontWeight = FontWeight.SemiBold)
                     val systemEvents = data.advArray("recent_events")
-                    if (systemEvents.isEmpty()) Text("Nenhuma falha registrada.")
+                    if (systemEvents.isEmpty()) AdminAdvancedEmptyState(
+                        title = "Nenhuma ocorrência registrada",
+                        description = "Quando o sistema registrar um alerta ou falha, os detalhes aparecerão nesta área."
+                    )
                     systemEvents.forEach { event ->
                         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
@@ -1116,5 +1127,20 @@ internal fun AdminExportActions(title: String, headers: List<String>, rows: List
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = { pdf.launch("Nossa-Casa-" + title + ".pdf") }) { Text("Exportar PDF") }
         TextButton(onClick = { xlsx.launch("Nossa-Casa-" + title + ".xlsx") }) { Text("Exportar Excel") }
+    }
+}
+@Composable
+private fun AdminAdvancedEmptyState(title: String, description: String) {
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = AdminText)
+            Text(description, style = MaterialTheme.typography.bodySmall, color = AdminMuted)
+        }
     }
 }
