@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.jan.supabase.functions.functions
 import io.ktor.client.call.body
@@ -108,7 +109,13 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             colors = CardDefaults.cardColors(containerColor = Color.White)
         ) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(
+                    "CENTRAL ADMINISTRATIVA",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = AdminGreen
+                )
                 Text(
                     when (section) {
                         "users" -> "Usuários cadastrados"
@@ -748,9 +755,24 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
 
 @Composable
 private fun AdminInfoLine(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value.ifBlank { "Não informado" }, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            label,
+            modifier = Modifier.weight(0.42f),
+            style = MaterialTheme.typography.bodySmall,
+            color = AdminMuted
+        )
+        Text(
+            value.ifBlank { "Não informado" },
+            modifier = Modifier.weight(0.58f),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            color = AdminText,
+            textAlign = TextAlign.End
+        )
     }
 }
 private fun readableAdminStatus(value: String): String = when (value.lowercase()) {
