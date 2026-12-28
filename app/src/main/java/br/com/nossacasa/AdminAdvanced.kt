@@ -736,3 +736,25 @@ private fun UserSupportTicketCard(ticket: JsonObject, onReply: (String) -> Unit)
         }
     }
 }
+
+
+@Composable
+internal fun AdminExportActions(title: String, headers: List<String>, rows: List<List<String>>) {
+    val context = LocalContext.current
+    val pdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri: Uri? ->
+        if (uri != null) runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { writePdf(it, title, headers, rows) }
+            Toast.makeText(context, "PDF exportado.", Toast.LENGTH_SHORT).show()
+        }.onFailure { Toast.makeText(context, "Falha ao exportar PDF.", Toast.LENGTH_LONG).show() }
+    }
+    val xlsx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri: Uri? ->
+        if (uri != null) runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { writeXlsx(it, title, headers, rows) }
+            Toast.makeText(context, "Excel exportado.", Toast.LENGTH_SHORT).show()
+        }.onFailure { Toast.makeText(context, "Falha ao exportar Excel.", Toast.LENGTH_LONG).show() }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = { pdf.launch("Nossa-Casa-" + title + ".pdf") }) { Text("Exportar PDF") }
+        TextButton(onClick = { xlsx.launch("Nossa-Casa-" + title + ".xlsx") }) { Text("Exportar Excel") }
+    }
+}
