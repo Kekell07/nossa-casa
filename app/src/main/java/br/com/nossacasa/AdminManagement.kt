@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -99,35 +100,46 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
 
     LaunchedEffect(section, currentPage) { load() }
 
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            when (section) {
-                "users" -> "Usuários cadastrados"
-                "subscriptions" -> "Assinaturas e pagamentos"
-                "finance" -> "Atividade financeira"
-                "costs" -> "Custos operacionais"
-                "audit" -> "Atividades administrativas"
-                "access" -> "Equipe administrativa"
-                "plans" -> "Catálogo de planos e produtos"
-                else -> "Gestão administrativa"
-            },
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            when (section) {
-                "users" -> "Contas, e-mails, data de cadastro e residências vinculadas."
-                "subscriptions" -> "Situação informada pela loja e validade das assinaturas. Alterações de cobrança são feitas pela loja."
-                "finance" -> "Transações registradas e custos operacionais. Valores de catálogo não são receita conciliada."
-                "costs" -> "Registre os custos do produto para acompanhar as despesas operacionais."
-                "audit" -> "Resumo de acessos e mudanças importantes. Consulte os detalhes apenas quando precisar investigar uma ação."
-                "access" -> "Somente OWNER pode conceder, alterar ou desativar funções. O usuário precisa ter uma conta no Nossa Casa."
-                "plans" -> "Produtos cadastrados na loja, periodicidade e compras registradas. Alterações comerciais precisam ser sincronizadas com a Google Play."
-                else -> ""
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    when (section) {
+                        "users" -> "Usuários cadastrados"
+                        "subscriptions" -> "Assinaturas e pagamentos"
+                        "finance" -> "Atividade financeira"
+                        "costs" -> "Custos operacionais"
+                        "audit" -> "Atividades administrativas"
+                        "access" -> "Equipe administrativa"
+                        "plans" -> "Catálogo de planos e produtos"
+                        else -> "Gestão administrativa"
+                    },
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = AdminText
+                )
+                Text(
+                    when (section) {
+                        "users" -> "Contas, e-mails, data de cadastro e residências vinculadas."
+                        "subscriptions" -> "Situação informada pela loja e validade das assinaturas. Alterações de cobrança são feitas pela loja."
+                        "finance" -> "Transações registradas e custos operacionais. Valores de catálogo não são receita conciliada."
+                        "costs" -> "Registre os custos do produto para acompanhar as despesas operacionais."
+                        "audit" -> "Resumo de acessos e mudanças importantes. Consulte os detalhes apenas quando precisar investigar uma ação."
+                        "access" -> "Somente OWNER pode conceder, alterar ou desativar funções. O usuário precisa ter uma conta no Nossa Casa."
+                        "plans" -> "Produtos cadastrados na loja, periodicidade e compras registradas. Alterações comerciais precisam ser sincronizadas com a Google Play."
+                        else -> ""
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AdminMuted
+                )
+            }
+        }
 
         if (section == "users" || section == "subscriptions") {
             OutlinedTextField(
@@ -315,6 +327,8 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     summary.take(2).forEach { metric ->
                         Card(Modifier.weight(1f), shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             colors = CardDefaults.cardColors(containerColor = when (section) {
                                 "users", "subscriptions" -> AdminSoftGreen
                                 "finance" -> AdminSoftNeutral
@@ -329,6 +343,8 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                 }
                 if (summary.size > 2) {
                     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                         colors = CardDefaults.cardColors(containerColor = if (section == "subscriptions") AdminSoftRed else AdminSoftCream)) {
                         Row(Modifier.padding(13.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(summary[2].first, style = MaterialTheme.typography.labelMedium)
@@ -380,13 +396,29 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                 }
             }
             if (visibleRows.isEmpty()) {
-                Text(if (searchQuery.isBlank() && statusFilter.isBlank()) "Nenhum registro encontrado." else "Nenhum resultado corresponde aos filtros.")
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Nada por aqui ainda", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = AdminText)
+                        Text(
+                            if (searchQuery.isBlank() && statusFilter == "all") "Nenhum registro foi encontrado nesta área." else "Ajuste a busca ou os filtros para encontrar registros.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AdminMuted
+                        )
+                    }
+                }
             } else {
                 visibleRows.forEach { row ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                         colors = CardDefaults.cardColors(containerColor = Color.White)
                     ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
