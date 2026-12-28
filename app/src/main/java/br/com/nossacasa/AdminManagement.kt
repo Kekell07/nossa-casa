@@ -53,6 +53,40 @@ private fun JsonObject.string(key: String): String =
 private fun JsonObject.array(key: String): List<JsonObject> =
     (this[key] as? JsonArray)?.mapNotNull { runCatching { it.jsonObject }.getOrNull() }.orEmpty()
 
+
+private fun adminDisplayValue(value: String): String = when (value.lowercase()) {
+    "google_play" -> "Google Play"
+    "manual" -> "Manual"
+    "monthly" -> "Mensal"
+    "yearly", "annual" -> "Anual"
+    "one_time" -> "Único"
+    "platform" -> "Plataforma"
+    "email" -> "E-mail"
+    "tools" -> "Ferramentas"
+    "infrastructure" -> "Infraestrutura"
+    "marketing" -> "Marketing"
+    "other" -> "Outros"
+    "verified" -> "Verificada"
+    "pending" -> "Pendente"
+    "failed" -> "Falhou"
+    "refunded" -> "Reembolsada"
+    "true" -> "Sim"
+    "false" -> "Não"
+    "couple" -> "Casal"
+    "family" -> "Família"
+    "subscription" -> "Assinatura"
+    "in_app" -> "Compra no aplicativo"
+    "recurring" -> "Recorrente"
+    "prepaid" -> "Pré-pago"
+    else -> value.replace("_", " ").replaceFirstChar { it.uppercase() }
+}
+private fun adminPlanName(value: String): String = when {
+    value.contains("family", true) || value.contains("familia", true) -> "Plano Família"
+    value.contains("couple", true) || value.contains("casal", true) -> "Plano Casal"
+    value.isBlank() -> "Plano não identificado"
+    else -> "Plano contratado"
+}
+
 @Composable
 internal fun AdminManagementSection(section: String, role: String = "viewer") {
     var payload by remember(section) { mutableStateOf<JsonObject?>(null) }
@@ -195,7 +229,7 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                 onClick = { showPushDialog = true },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = AdminGreen, contentColor = Color.White)
-            ) { Text("Nova Notificação Push") }
+            ) { Text("Nova notificação") }
             message?.let { Text(it, color = AdminGreen, fontWeight = FontWeight.Medium) }
         }
 
@@ -571,13 +605,13 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                                                     message = "Não foi possível sincronizar. Verifique se a integração Google Play está configurada e se a compra pertence a esta conta."
                                                 } finally { saving = false }
                                             }
-                                        }) { Text("Sincronizar Google Play") }
+                                        }) { Text("Atualizar dados da Google Play") }
                                     }
                                 }
                                 "finance" -> {
                                     val product = row["product"] as? JsonObject
-                                    Text(product?.string("plan_code")?.ifBlank { row.string("product_id") } ?: row.string("product_id"), fontWeight = FontWeight.SemiBold)
-                                    Text("Loja: " + row.string("store") + " • Status: " + row.string("status"))
+                                    Text(product?.string("plan_code")?.let { adminPlanName(it) } ?: "Movimentação de assinatura", fontWeight = FontWeight.SemiBold)
+                                    Text("Origem: " + adminDisplayValue(row.string("store")) + " • Situação: " + readableAdminStatus(row.string("status")))
                                     Text("Data: " + row.string("created_at").take(19))
                                     val catalogAmount = product?.string("amount_minor")?.toLongOrNull()
                                     Text("Valor de catálogo: " + (catalogAmount?.let { "R$ " + String.format(java.util.Locale("pt","BR"), "%.2f", it / 100.0) } ?: "Não informado"))
@@ -586,7 +620,7 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                                     val product = row["product"] as? JsonObject
                                     Text(product?.string("plan_code")?.ifBlank { row.string("product_id") } ?: row.string("product_id"), fontWeight = FontWeight.SemiBold)
                                     Text("Titular: " + row.string("display_name"))
-                                    Text("Produto: " + row.string("product_id"))
+                                    
                                     AdminInfoLine("Situação", readableAdminStatus(row.string("subscription_status").ifBlank { row.string("status") }))
                                     AdminInfoLine("Renovação automática", if (row.string("auto_renewing") == "true") "Ativada" else "Desativada / não informada")
                                     AdminInfoLine("Validade", row.string("expires_at").ifBlank { "Não informada" }.take(19))
@@ -596,8 +630,8 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                                     Text(row.string("description"), fontWeight = FontWeight.SemiBold)
                                     val cents = row.string("amount_minor").toLongOrNull() ?: 0L
                                     Text("R$ " + String.format(java.util.Locale("pt", "BR"), "%.2f", cents / 100.0))
-                                    Text("Categoria: " + row.string("category") + " • " + row.string("recurrence"))
-                                    Text("Data: " + row.string("effective_on") + " • Ativo: " + row.string("active"))
+                                    Text("Categoria: " + adminDisplayValue(row.string("category")) + " • Frequência: " + adminDisplayValue(row.string("recurrence")))
+                                    Text("Data: " + row.string("effective_on") + " • Situação: " + if (row.string("active") == "true") "Ativo" else "Inativo")
                                     TextButton(onClick = {
                                         editingId = row.string("id")
                                         description = row.string("description")
@@ -611,14 +645,13 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                                     Text(readableAuditAction(row.string("action")), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
                                     AdminInfoLine("Área", row.string("resource_type").ifBlank { row.string("resource").ifBlank { "Sistema" } })
                                     if (row.string("actor_role").isNotBlank()) AdminInfoLine("Perfil", readableAdminRole(row.string("actor_role")))
-                                    if (row.string("actor_user_id").isNotBlank()) AdminInfoLine("Responsável", row.string("actor_user_id").take(12))
-                                    if (row.string("resource_id").isNotBlank()) AdminInfoLine("Registro", row.string("resource_id").take(36))
+                                    AdminInfoLine("Responsável", row.string("actor_email").ifBlank { "Equipe administrativa" })
+                                    
                                     AdminInfoLine("Quando", row.string("created_at").replace("T", " ").take(19))
-                                    val details = row["details"] as? JsonObject
-                                    if (details != null && details.isNotEmpty()) Text("Detalhes: " + details.toString(), style = MaterialTheme.typography.bodySmall)
+                                    
                                 }
                                 "access" -> {
-                                    Text(row.string("email").ifBlank { row.string("user_id") }, fontWeight = FontWeight.SemiBold)
+                                    Text(row.string("email").ifBlank { "Conta administrativa" }, fontWeight = FontWeight.SemiBold)
                                     AdminInfoLine("Permissão", readableAdminRole(row.string("role")))
                                     AdminInfoLine("Acesso", if (row.string("active") == "true") "Ativo" else "Desativado")
                                     AdminInfoLine("Último acesso", row.string("last_access_at").ifBlank { "Ainda não acessou" }.take(19))
