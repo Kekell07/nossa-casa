@@ -429,7 +429,7 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                                             pendingUserIsBanned = isBanned
                                         }
                                     ) { Text(if (isBanned) "Reativar conta" else "Suspender por 7 dias") }
-                                    if (role in setOf("owner", "admin") && currentSubscription?.string("store") == "google_play") {
+                                    if (role in setOf("owner", "admin") && currentSubscription?.string("store") == "google_play" && currentSubscription.string("billing_period") in setOf("monthly", "yearly")) {
                                         TextButton(enabled = !saving, onClick = {
                                             saving = true
                                             message = null
