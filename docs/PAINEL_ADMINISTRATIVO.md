@@ -29,6 +29,18 @@
 - Suspender um usuário comum bloqueia o acesso por 7 dias, mas não cancela nem altera sua assinatura.
 - Contas administrativas, inclusive inativas, não podem ser suspensas pelo fluxo de usuário comum.
 
+## Organização operacional em 7 áreas
+A navegação da Central foi reorganizada para apresentar sete áreas de trabalho, mantendo os módulos existentes por trás:
+1. Início: resumo operacional.
+2. Clientes: consulta e gestão de usuários.
+3. Assinaturas: assinaturas e catálogo de planos/preços.
+4. Financeiro: relatórios financeiros e despesas.
+5. Atendimento: chamados e respostas.
+6. Comunicação: campanhas e notificações.
+7. Gestão: desempenho, alertas técnicos, histórico, equipe/permissões e ajustes.
+
+A navegação respeita os perfis já existentes. FINANCE vê financeiro e assinaturas; SUPPORT vê clientes, assinaturas e atendimento; VIEWER não recebe acesso a ajustes nem gestão de equipe; somente OWNER administra permissões. Os nomes e agrupamentos simplificam o uso, mas não ampliam privilégios do backend.
+
 ## Módulos e situação funcional
 
 ### Visão geral
