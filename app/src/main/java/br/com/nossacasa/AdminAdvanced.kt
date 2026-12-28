@@ -217,7 +217,7 @@ private fun playRowsJson(rows: List<PlayFinanceRow>) = JsonArray(rows.map { row 
 
 private fun exportData(section: String, data: JsonObject): Pair<List<String>, List<List<String>>> {
     val key = when (section) {
-        "finance" -> "imports"
+        "finance" -> "entries"
         "statistics" -> "daily_active_users"
         "notifications" -> "campaigns"
         "support" -> "tickets"
@@ -540,6 +540,24 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                         }
                     }
                     AdminFinanceTrendChart(data.advArray("monthly_series"), 12)
+                    Text("Extrato de transações conciliadas", fontWeight = FontWeight.SemiBold)
+                    val ledgerRows = data.advArray("entries")
+                    if (ledgerRows.isEmpty()) Text("Nenhuma transação neste período.")
+                    ledgerRows.take(100).forEach { entry ->
+                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(entry.advString("transaction_date").ifBlank { "Data não informada" }, fontWeight = FontWeight.SemiBold)
+                                Text("Moeda: " + entry.advString("currency_code") + " • Bruto: " +
+                                    java.text.NumberFormat.getCurrencyInstance(Locale("pt","BR")).format((entry.advString("gross_minor").toLongOrNull() ?: 0L) / 100.0),
+                                    style = MaterialTheme.typography.bodySmall)
+                                Text("Taxas: " + (entry.advString("fee_minor").toLongOrNull() ?: 0L) / 100.0 +
+                                    " • Impostos: " + (entry.advString("tax_minor").toLongOrNull() ?: 0L) / 100.0 +
+                                    " • Líquido: " + (entry.advString("net_minor").toLongOrNull() ?: 0L) / 100.0,
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
                     Text("Comparação de ganhos e perdas", fontWeight = FontWeight.SemiBold)
                     Text("As barras mostram receita bruta e valor líquido do Google. O resultado após despesas identifica meses positivos e negativos.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (role in setOf("owner","admin","finance")) {
