@@ -64,7 +64,7 @@ private fun JsonElement?.advText(): String = when (this) {
     else -> toString()
 }
 
-private data class PlayFinanceRow(
+internal data class PlayFinanceRow(
     val date: String?, val orderId: String?, val productId: String?, val currency: String,
     val gross: Long, val fee: Long, val tax: Long, val refund: Long, val net: Long, val raw: JsonObject
 )
@@ -150,7 +150,7 @@ private fun playDate(value: String): String? {
     return null
 }
 
-private fun parsePlayEarnings(bytes: ByteArray): List<PlayFinanceRow> {
+internal fun parsePlayEarnings(bytes: ByteArray): List<PlayFinanceRow> {
     require(bytes.size <= 25 * 1024 * 1024) { "O arquivo excede 25 MB." }
     val rows = parseCsvRows(decodeCsv(extractCsv(bytes)))
     require(rows.size >= 2) { "O relatório não contém transações." }
@@ -242,7 +242,7 @@ private fun excelColumn(index: Int): String {
     return value
 }
 
-private fun writeXlsx(output: OutputStream, title: String, headers: List<String>, rows: List<List<String>>) {
+internal fun writeXlsx(output: OutputStream, title: String, headers: List<String>, rows: List<List<String>>) {
     ZipOutputStream(output).use { zip ->
         fun add(name: String, content: String) {
             zip.putNextEntry(java.util.zip.ZipEntry(name))
