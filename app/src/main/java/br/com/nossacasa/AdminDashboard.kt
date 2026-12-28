@@ -452,9 +452,15 @@ private fun AdminDashboardScreen(
                         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Resumo da operação", style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold, color = AdminText)
-                            AdminFinanceRow("Transações verificadas", overview.transactions.verified.toLong())
-                            AdminFinanceRow("Residências cadastradas", overview.households.total.toLong())
-                            Divider(color = AdminSoftNeutral)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Transações verificadas", color = AdminMuted)
+                                Text(overview.transactions.verified.toString(), fontWeight = FontWeight.SemiBold, color = AdminText)
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Residências cadastradas", color = AdminMuted)
+                                Text(overview.households.total.toString(), fontWeight = FontWeight.SemiBold, color = AdminText)
+                            }
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(AdminSoftNeutral))
                             Text("Os indicadores são apresentados conforme os dados disponíveis na conta.",
                                 style = MaterialTheme.typography.bodySmall, color = AdminMuted)
                         }
