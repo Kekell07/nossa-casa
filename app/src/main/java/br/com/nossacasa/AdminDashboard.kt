@@ -171,7 +171,7 @@ private val adminSections = listOf(
     AdminSection("support", "Suporte", "Suporte", "Solicitações, prioridades e histórico de atendimento."),
     AdminSection("system", "Saúde do sistema", "Saúde do sistema", "Disponibilidade, falhas e integrações."),
     AdminSection("costs", "Custos", "Custos operacionais", "Despesas fixas, variáveis e recorrentes."),
-    AdminSection("audit", "Auditoria", "Auditoria e segurança", "Acessos e alterações administrativas."),
+    AdminSection("audit", "Segurança", "Segurança e atividades", "Acessos, alterações importantes e alertas."),
     AdminSection("access", "Acessos", "Acessos administrativos", "Gerencie funções e permissões da equipe."),
     AdminSection("settings", "Configurações", "Configurações", "Parâmetros da plataforma e funções administrativas.")
 )
@@ -382,20 +382,20 @@ private fun AdminMetricCard(
 @Composable
 private fun AdminModuleStatus(section: AdminSection, role: String) {
     val ready = when (section.key) {
-        "plans" -> "O catálogo de produtos já existe no banco, mas a tela de edição e a sincronização de preços da loja precisam ser conectadas."
-        "statistics" -> "Os indicadores básicos estão disponíveis. Séries históricas, retenção e eventos de uso exigem coleta histórica antes de exibir gráficos confiáveis."
-        "notifications" -> "O módulo precisa conectar os envios, agendamentos e recibos de entrega ao serviço de notificações já configurado."
-        "support" -> "É necessário criar o fluxo de chamados, estados, prioridades e histórico para atendimento."
-        "system" -> "A saúde técnica precisa receber métricas de disponibilidade e logs das integrações. Nenhum indicador será inventado."
-        "settings" -> "As configurações e o gerenciamento de funções administrativas serão disponibilizados com trilha de auditoria."
-        else -> "Este módulo será conectado às fontes reais de dados."
+        "plans" -> "Consulte os produtos cadastrados, identifique quais estão ativos e confira periodicidade, tipo de compra e preço definido na loja. A edição sincronizada com a Google Play ainda precisa ser concluída."
+        "statistics" -> "Acompanhe crescimento, uso e retenção somente quando houver histórico suficiente: usuários ativos por dia e mês, novos cadastros, retorno e cancelamentos."
+        "notifications" -> "A área deve permitir criar comunicados, escolher o público, programar o envio e acompanhar entregas. O envio e os comprovantes ainda precisam ser conectados."
+        "support" -> "A central deve organizar solicitações por status, prioridade e responsável, com histórico por usuário. O fluxo de chamados ainda precisa ser implementado."
+        "system" -> "Aqui ficarão somente alertas que exigem atenção: falhas de login, sincronização, notificações, banco de dados e versões com erros. As métricas reais ainda precisam ser conectadas."
+        "settings" -> "Reúna parâmetros gerais, integrações, limites e opções de manutenção. Alterações importantes devem ficar registradas."
+        else -> "Este módulo será conectado às fontes reais de dados. Nenhum número será inventado."
     }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("Módulo preparado", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("O que você poderá acompanhar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(ready, style = MaterialTheme.typography.bodyMedium)
-            Text("Perfil atual: ${role.uppercase()}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            Text("Os dados só serão exibidos quando houver fonte confiável e permissão correspondente.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Perfil com acesso: ${role.uppercase()}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text("Situação: em preparação. Nenhum número fictício será exibido. Quando a fonte estiver conectada, os cards mostrarão indicadores reais e o que precisa de ação.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
