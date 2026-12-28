@@ -377,8 +377,10 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                     put("rows", playRowsJson(parsed))
                     put("notes", "Importado do Relatório de ganhos do Google Play.")
                 })
-                val imported = (result["data"] as? JsonObject)?.advString("rows_imported") ?: parsed.size.toString()
-                message = "Relatório importado: " + imported + " linhas."
+                val resultData = result["data"] as? JsonObject
+                val imported = resultData?.advString("rows_imported") ?: parsed.size.toString()
+                val skipped = resultData?.advString("duplicate_rows_skipped") ?: "0"
+                message = "Linhas importadas: " + imported + " • Duplicadas ignoradas: " + skipped
                 refresh++
             } catch (e: Throwable) {
                 message = e.message ?: "Não foi possível importar o relatório."
