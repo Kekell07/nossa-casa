@@ -50,7 +50,10 @@ O banco atual guarda transações verificadas e catálogo de produtos, mas não 
 PDF e Excel permanecem no escopo de entrega. Ainda não estão implementados nesta etapa do código. A geração de planilhas deve produzir arquivo XLSX verdadeiro, não apenas renomear CSV.
 
 ## Implantação e validação
-- Migrations e Edge Functions atualizadas no repositório, ainda dependentes de aplicação/deploy no projeto Supabase correto.
+- Migration `admin_roles_matrix` aplicada no projeto Supabase `fdzxdkhzcyeigqqunnji` pela conexão Supabase.
+- Edge Function `nossa-casa-admin-manage` publicada na versão 5 e `nossa-casa-admin-overview` na versão 3, ambas com JWT obrigatório.
+- Verificação SQL confirmou OWNER ativo, um administrador ativo, sem EXECUTE para `anon`/`authenticated` nas RPCs de gestão, e EXECUTE restrito a `service_role`.
 - Build Android e testes automatizados devem passar antes de disponibilizar APK.
+- Build Android do commit mais recente ainda está em execução; validar o resultado antes de distribuir APK.
 - Testes manuais de OWNER, ADMIN, FINANCE, SUPPORT, VIEWER e usuário comum são obrigatórios.
 - Não mesclar PR nem substituir a Mark 1 antes da validação funcional, segurança, integração financeira e exportações.
