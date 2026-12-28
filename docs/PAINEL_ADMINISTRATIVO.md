@@ -1,60 +1,125 @@
 # Central Administrativa Nossa Casa
 
-## Base preservada
-- Mark 1: `Mark-20261227-24.8MB` (Build #595, commit `13c77528b7f73ecef474b52a235fb8cf33da7c24`).
-- A implementação continua isolada na branch `feature/admin-from-mark1-20261227` e no PR #12.
-- O site público Floot não faz parte deste trabalho.
-- A conta OWNER permanece vinculada ao usuário Auth existente `venarkjr37@gmail.com`; o e-mail administrativo não foi alterado.
+## Preservação e limites do projeto
+- Mark 1 oficial preservada: `Mark-20261227-24.8MB`, Build #595.
+- Desenvolvimento isolado na branch `feature/admin-from-mark1-20261227`, PR #12 ainda não mesclado.
+- O site público Floot não faz parte desta implementação.
+- OWNER continua associado à conta Auth existente `venarkjr37@gmail.com`; o e-mail não foi alterado.
+- Nenhuma chave service_role ou segredo de provedor é incluído no APK.
+- Não mesclar PR, publicar ou substituir a Mark 1 sem autorização expressa.
 
 ## Arquitetura
-- Android nativo: Kotlin e Jetpack Compose.
-- Supabase: Auth, PostgreSQL e Edge Functions.
-- GitHub: código-fonte, revisão e build de APK.
-- Google Play: fonte oficial de estado das assinaturas e relatórios financeiros da loja.
-- Nenhuma chave secreta/service role deve ser incluída no APK.
+- Android nativo: Kotlin + Jetpack Compose.
+- Backend: Supabase Auth, PostgreSQL e Edge Functions.
+- Push: Firebase Cloud Messaging por meio do fluxo de notificações existente.
+- Fonte de assinaturas: Google Play / transações verificadas.
+- Financeiro: importação manual do Relatório de ganhos oficial do Google Play (ZIP/CSV).
 
-## Funções administrativas
-Papéis previstos:
-- `owner`: controle total, incluindo gestão da equipe administrativa.
-- `admin`: operação geral, sem poder alterar a equipe OWNER.
-- `finance`: assinaturas, financeiro e custos.
-- `support`: usuários e assinaturas para atendimento.
-- `viewer`: leitura dos módulos autorizados.
+## Perfis e segurança
+- `owner`: controle total e gestão de perfis administrativos.
+- `admin`: operação geral, sem alterar o OWNER.
+- `finance`: financeiro, custos e dados financeiros autorizados.
+- `support`: atendimento e gestão de chamados.
+- `viewer`: leitura dos módulos permitidos.
+- JWT é validado nas Edge Functions administrativas.
+- As tabelas administrativas novas têm RLS habilitado, sem grants de leitura/escrita para `anon` ou `authenticated`; o acesso operacional é exclusivo do `service_role`.
+- Atribuição de responsável em chamado valida se o destino é um administrador.
+- Suspender um usuário comum bloqueia o acesso por 7 dias, mas não cancela nem altera sua assinatura.
+- Contas administrativas, inclusive inativas, não podem ser suspensas pelo fluxo de usuário comum.
 
-A autorização é validada no servidor após validação do JWT. A função `get_platform_admin_role` consulta a tabela privada. A alteração de papéis passa por RPCs privadas para o cliente e executáveis somente por `service_role`. O OWNER não pode ser desativado nem substituído pela tela de gestão.
+## Módulos e situação funcional
 
-## Navegação implementada no Android
-A navegação contempla:
-1. Visão geral
-2. Usuários
-3. Assinaturas
-4. Financeiro
-5. Planos e preços
-6. Estatísticas
-7. Notificações
-8. Suporte
-9. Saúde do sistema
-10. Custos
-11. Auditoria e segurança
-12. Configurações
-13. Acessos administrativos (OWNER)
+### Visão geral
+- Cards enxutos para usuários, assinaturas ativas, novos usuários e assinaturas que exigem atenção.
+- Detalhes e históricos permanecem nos módulos próprios.
 
-A visão geral foi simplificada para quatro cards: usuários cadastrados, assinaturas ativas, novos usuários no mês e assinaturas que exigem atenção (carência + espera). Indicadores de canceladas, expiradas e residências permanecem nos módulos de detalhe, sem poluir a tela inicial. A receita líquida só aparece na visão geral quando houver valor efetivamente conciliado. A gestão de papéis possui tela e ações de backend para atribuir `admin`, `finance`, `support` e `viewer` a contas que já existam no Auth.
+### Usuários e assinaturas
+- Listagem paginada, 50 registros por página.
+- Busca local na página carregada por nome/e-mail ou dados de assinatura/pedido.
+- Filtro de situação nas assinaturas.
+- Histórico de transações e tentativas de pagamento.
+- Suspensão de 7 dias e reativação de usuários comuns com confirmação e auditoria.
+- Não há cancelamento administrativo direto de assinatura Google Play: isso depende da integração autorizada com Google Play Developer API e credenciais de serviço. Não é simulado no banco.
 
-Os módulos Planos, Estatísticas, Notificações, Suporte, Saúde do sistema e Configurações estão apresentados na navegação, mas ainda exigem implementação de seus fluxos de dados e ações. A interface identifica esses módulos como preparados, sem simular dados ou operações inexistentes.
+### Financeiro
+- Importa ZIP/CSV do Relatório de ganhos do Google Play.
+- Lê linhas de cobranças, taxas Google, impostos, reembolsos e ajustes; filtra o pacote `br.com.nossacasa`.
+- Preserva moeda e linha original para auditoria.
+- Deduplicação global por hash evita somar novamente as mesmas linhas ao reimportar um relatório.
+- Cards exibem bruto, taxas, impostos, reembolsos, líquido do relatório, custos do período e resultado após custos.
+- Custos mensais/anuais são rateados pelo período importado; custos pontuais entram quando a data está dentro do período.
+- Os cards de resumo somam BRL. Outras moedas permanecem armazenadas, mas não são convertidas para BRL.
+- O líquido do relatório não é prova de depósito bancário. A conciliação final exige comparar com o extrato/relatório de repasse.
+- Preço de catálogo nunca é tratado como receita realizada.
+- A importação é manual pelo arquivo exportado do Play Console; integração automática com Google Cloud Storage/Play Developer API ainda depende de credenciais e configuração do proprietário.
 
-## Financeiro e conciliação
-O banco atual guarda transações verificadas e catálogo de produtos, mas não é suficiente para afirmar receita recebida, taxa real da loja, reembolsos, impostos ou repasses. O painel mantém esses valores como não conciliados até importar/conectar os relatórios oficiais da Google Play. O preço de catálogo nunca é tratado como receita realizada. Custos operacionais manuais podem ser cadastrados e editados.
+### Exportações
+- PDF gerado com Android PdfDocument.
+- XLSX verdadeiro gerado em OOXML, não CSV renomeado.
+- Exportação disponível nos módulos administrativos com dados carregados.
 
-## Exportações
-PDF e Excel permanecem no escopo de entrega. Ainda não estão implementados nesta etapa do código. A geração de planilhas deve produzir arquivo XLSX verdadeiro, não apenas renomear CSV.
+### Estatísticas
+- Eventos registrados: abertura do app, cadastro de perfil, criação de residência e compra verificada.
+- DAU, WAU, MAU, novos usuários, compradores, conversão e retenção D7 são calculados a partir dos eventos disponíveis.
+- O histórico começa a ser coletado a partir da implantação. Não há retroalimentação artificial de atividade anterior.
+- Retenção D7 só aparece quando houver coorte suficiente.
 
-## Implantação e validação
-- Migration `admin_roles_matrix` aplicada no projeto Supabase `fdzxdkhzcyeigqqunnji` pela conexão Supabase.
-- Edge Function `nossa-casa-admin-manage` publicada na versão 9 e `nossa-casa-admin-overview` na versão 3, ambas com JWT obrigatório.
-- Migrations `admin_user_access_actions` e `admin_harden_user_access_actions` aplicadas. RPCs de validação e auditoria de suspensão/reativação executáveis apenas por `service_role`.
-- Verificação SQL confirmou OWNER ativo, um administrador ativo, sem EXECUTE para `anon`/`authenticated` nas RPCs de gestão, e EXECUTE restrito a `service_role`.
-- Build Android e testes automatizados devem passar antes de disponibilizar APK.
-- Build #662 concluiu com sucesso. Builds #665, #669 e #671 cobrem a implementação incremental de gestão de usuários; validar o build mais recente antes de distribuir APK.
-- Testes manuais de OWNER, ADMIN, FINANCE, SUPPORT, VIEWER e usuário comum são obrigatórios.
-- Não mesclar PR nem substituir a Mark 1 antes da validação funcional, segurança, integração financeira e exportações.
+### Notificações
+- Campanhas para todos, assinantes ativos, usuários recentes ou usuários inativos.
+- Rascunho, agendamento, envio imediato e cancelamento antes do processamento.
+- Agendador PostgreSQL executa a fila a cada minuto.
+- Cada destinatário recebe notificação interna e o gatilho existente encaminha push ao FCM.
+- Entrega confirmada só é marcada quando o FCM confirma o envio; ausência de dispositivo permanece pendente.
+- Falhas de entrega são registradas para o módulo Saúde do sistema.
+
+### Suporte
+- Usuário abre e acompanha chamados na área de Configurações do aplicativo.
+- Limites antiabuso: até 5 chamados por dia e 20 respostas por hora por usuário.
+- Administração visualiza e responde, altera status e prioridade.
+- Respostas administrativas geram notificação ao usuário.
+
+### Saúde do sistema
+- Verifica acesso ao banco, quantidade de usuários, dispositivos push ativos, notificações sem confirmação recente e lotes financeiros.
+- Exibe ocorrências recentes registradas de falhas do push e da API administrativa.
+- Ainda não integra Crashlytics, logs completos do Supabase, métricas de latência nem relatório de falhas por versão do APK.
+
+### Configurações
+- Armazena parâmetros JSON administrativos no servidor.
+- Somente OWNER altera; demais perfis autorizados podem consultar.
+- Chaves com nomes de segredo/token/senha/API key são bloqueadas e esses campos não devem ser guardados nessa tabela.
+- Os parâmetros ainda não são consumidos como feature flags pelo aplicativo. A ligação de cada configuração ao comportamento do app é uma etapa separada.
+
+### Auditoria, custos e acesso administrativo
+- Auditoria de gestão de papéis e suspensão/reativação permanece ativa.
+- Custos operacionais continuam no módulo próprio.
+- OWNER pode gerir os papéis `admin`, `finance`, `support` e `viewer`.
+
+## Supabase: migrations e funções publicadas
+Migrations administrativas aplicadas:
+- `admin_roles_matrix`
+- `admin_user_access_actions`
+- `admin_harden_user_access_actions`
+- `admin_operations_suite`
+- `admin_event_capture`
+- `admin_finance_deduplication`
+- `admin_system_events`
+
+Edge Functions ativas verificadas:
+- `nossa-casa-admin-manage` v10 (JWT obrigatório)
+- `nossa-casa-admin-overview` v3 (JWT obrigatório)
+- `nossa-casa-admin-operations` v7 (JWT obrigatório)
+- `nossa-casa-track-event` v1 (JWT obrigatório)
+- `nossa-casa-support` v2 (JWT obrigatório)
+- `nossa-casa-send-push` v5 (webhook interno; JWT desativado conforme fluxo existente)
+
+## Validação e pendências de entrega
+- O build #674 foi concluído com sucesso para a primeira versão administrativa, mas antecede os novos módulos.
+- Builds intermediários mais recentes encontraram erros de compilação em argumentos Compose; correções foram aplicadas.
+- Build #711 está sendo usado para validar a versão atualizada. Só distribuir APK após testes e upload do artefato mais recente.
+- Testar em aparelho real: OWNER, ADMIN, FINANCE, SUPPORT, VIEWER e usuário comum.
+- Testar importação com um relatório de ganhos real do Play Console e comparar os totais com o relatório de origem.
+- Testar envio para um público pequeno antes de campanha geral; confirmar entrega FCM e estado dos destinatários.
+- Testar criação/resposta de chamados em contas distintas.
+- Testar abertura, gravação e reabertura dos PDFs e XLSX em leitores reais.
+- Testar a política de suspensão e confirmar que assinatura e compras permanecem intactas.
+- Fazer revisão de segurança e acessibilidade antes de mesclar o PR #12.
