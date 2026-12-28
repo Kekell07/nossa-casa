@@ -270,6 +270,35 @@ internal fun AdminManagementSection(section: String) {
                 Text("Custos ativos: " + activeCosts.size + " • Soma dos lançamentos: " + String.format(java.util.Locale("pt","BR"), "R$ %.2f", registeredCostTotal / 100.0))
                 Text(data?.string("note").orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (section == "subscriptions") {
+                val attempts = data?.array("payment_attempts").orEmpty()
+                Text("Tentativas de pagamento", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                if (attempts.isEmpty()) {
+                    Text("Nenhuma tentativa de pagamento registrada.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    attempts.forEach { attempt ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                        ) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(attempt.string("display_name").ifBlank { "Usuário" }, fontWeight = FontWeight.SemiBold)
+                                AdminInfoLine("Situação", readableAdminStatus(attempt.string("status")))
+                                AdminInfoLine("Produto", attempt.string("product_id"))
+                                AdminInfoLine("Loja", attempt.string("store"))
+                                AdminInfoLine("Criada em", attempt.string("created_at").replace("T", " ").take(16))
+                                if (attempt.string("expires_at").isNotBlank()) {
+                                    AdminInfoLine("Expira em", attempt.string("expires_at").replace("T", " ").take(16))
+                                }
+                                if (attempt.string("provider_order_id").isNotBlank()) {
+                                    AdminInfoLine("Pedido da loja", attempt.string("provider_order_id"))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             if (rows.isEmpty()) {
                 Text("Nenhum registro encontrado.")
             } else {
@@ -462,6 +491,9 @@ private fun readableAdminStatus(value: String): String = when (value.lowercase()
     "canceled", "cancelled" -> "Cancelado"
     "expired" -> "Expirado"
     "pending" -> "Pendente"
+    "approved" -> "Aprovado"
+    "rejected" -> "Recusado"
+    "review_required" -> "Em análise"
     "refunded" -> "Reembolsado"
     "revoked" -> "Revogado"
     else -> value.ifBlank { "Não informado" }.replace("_", " ").replaceFirstChar { it.uppercase() }
