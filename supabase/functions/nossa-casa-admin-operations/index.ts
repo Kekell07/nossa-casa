@@ -10,10 +10,10 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
 const roleActions: Record<string, Set<string>> = {
-  owner: new Set(["statistics","notifications","save_campaign","send_campaign","cancel_campaign","support","update_ticket","reply_ticket","system","finance_imports","save_finance_import","settings","save_setting"]),
-  admin: new Set(["statistics","notifications","save_campaign","send_campaign","cancel_campaign","support","update_ticket","reply_ticket","system","finance_imports","save_finance_import","settings"]),
+  owner: new Set(["statistics","notifications","save_campaign","send_campaign","send_individual_payment_reminder","cancel_campaign","support","update_ticket","reply_ticket","system","finance_imports","save_finance_import","settings","save_setting"]),
+  admin: new Set(["statistics","notifications","save_campaign","send_campaign","send_individual_payment_reminder","cancel_campaign","support","update_ticket","reply_ticket","system","finance_imports","save_finance_import","settings"]),
   finance: new Set(["statistics","system","finance_imports","save_finance_import"]),
-  support: new Set(["support","update_ticket","reply_ticket"]),
+  support: new Set(["support","update_ticket","reply_ticket","send_individual_payment_reminder"]),
   viewer: new Set(["statistics","notifications","support","system","finance_imports","settings"]),
 };
 
@@ -132,6 +132,20 @@ Deno.serve(async (req: Request) => {
         }
         const churnedLast30d = churnedBySubscription.size;
         const churnDenominator = activeRecurring.length + churnedLast30d;
+        const subscriptionMonths = new Map<string, { new_subscriptions: number; cancellations: number; delinquent: number }>();
+        for (let offset = 2; offset >= 0; offset--) {
+          const monthDate = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - offset, 1));
+          const monthKey = monthDate.toISOString().slice(0, 7);
+          subscriptionMonths.set(monthKey, { new_subscriptions: 0, cancellations: 0, delinquent: 0 });
+        }
+        for (const row of tx) {
+          const createdMonth = String(row.created_at || "").slice(0, 7);
+          const changedMonth = String(row.updated_at || "").slice(0, 7);
+          if (subscriptionMonths.has(createdMonth) && row.status === "verified") subscriptionMonths.get(createdMonth)!.new_subscriptions++;
+          if (subscriptionMonths.has(changedMonth) && ["cancelled","canceled","expired"].includes(String(row.subscription_status || "").toLowerCase())) subscriptionMonths.get(changedMonth)!.cancellations++;
+          if (subscriptionMonths.has(changedMonth) && ["on_hold","grace_period"].includes(String(row.subscription_status || "").toLowerCase())) subscriptionMonths.get(changedMonth)!.delinquent++;
+        }
+        const subscription_monthly_series = [...subscriptionMonths.entries()].map(([month, values]) => ({ month, ...values }));
         const planDistribution = [...planCounts.entries()].map(([plan, subscriptions]) => ({
           plan, subscriptions, share_percent: activeRecurring.length ? Math.round(subscriptions / activeRecurring.length * 10000) / 100 : 0,
         })).sort((a,b) => b.subscriptions-a.subscriptions);
@@ -164,6 +178,7 @@ Deno.serve(async (req: Request) => {
           churned_subscriptions_30d: churnedLast30d,
           churn_rate_30d_percent: churnDenominator ? Math.round(churnedLast30d / churnDenominator * 10000) / 100 : null,
           plan_distribution: planDistribution,
+          subscription_monthly_series,
           subscription_metrics_note: "MRR estimado apenas com assinaturas verificadas, ativas, recorrentes e em BRL. Planos anuais são divididos por 12. Cancelamentos usam updated_at nos últimos 30 dias; a taxa é uma estimativa operacional, não um relatório oficial da Google Play.",
           analytics_status: events.length ? "available" : "collecting",
           note: events.length ? "Indicadores calculados a partir de eventos de uso e eventos automáticos de cadastro, residência e compra." : "Ainda não há eventos de uso suficientes. A atividade diária e retenção serão preenchidas conforme os usuários abrirem o aplicativo.",
@@ -215,6 +230,24 @@ Deno.serve(async (req: Request) => {
         if (error) throw new Error("campaign_schedule_failed");
         if (!campaign) return json({ error: "campaign_not_sendable" }, 409);
         data = { campaign, message: "Campanha colocada na fila de envio. O processador verifica a fila a cada minuto." };
+        break;
+      }
+      case "send_individual_payment_reminder": {
+        const userId = String(body.user_id || "");
+        const title = String(body.title || "Regularize sua assinatura").trim();
+        const message = String(body.body || "Há uma pendência na sua assinatura. Consulte a Google Play para verificar as opções de pagamento.").trim();
+        const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+        if (!uuidPattern.test(userId) || title.length < 2 || title.length > 80 || message.length < 2 || message.length > 500) return json({ error: "invalid_payment_reminder" }, 400);
+        const { data: target, error: targetError } = await admin.from("profiles").select("user_id").eq("user_id", userId).maybeSingle();
+        if (targetError) throw new Error("payment_reminder_user_lookup_failed");
+        if (!target) return json({ error: "payment_reminder_user_not_found" }, 404);
+        const playUrl = "https://play.google.com/store/account/subscriptions";
+        const { data: notification, error } = await admin.from("notifications").insert({
+          user_id: userId, category: "subscription", event_type: "admin_payment_reminder", title, body: message,
+          data: { url: playUrl, source: "admin_individual_payment_reminder" },
+        }).select("id,user_id,title,created_at").single();
+        if (error) throw new Error("payment_reminder_queue_failed");
+        data = { notification, queued: true, destination: playUrl, message: "Lembrete individual adicionado à fila de notificações. A entrega depende de dispositivo com token push ativo." };
         break;
       }
       case "cancel_campaign": {
