@@ -179,7 +179,7 @@ private fun AdminDashboardScreen(
     val visibleSections = when (role) {
         "finance" -> adminSections.filter { it.key in setOf("overview", "subscriptions", "finance", "costs") }
         "support" -> adminSections.filter { it.key in setOf("overview", "users", "subscriptions", "support") }
-        "viewer" -> adminSections.filter { it.key != "settings" }
+        "viewer" -> adminSections.filter { it.key !in setOf("settings", "access") }
         else -> adminSections.filter { it.key != "access" || role == "owner" }
     }
     val section = adminSections.first { it.key == selectedSection }
