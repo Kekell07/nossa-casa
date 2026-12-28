@@ -279,10 +279,25 @@ Deno.serve(async (req: Request) => {
           return total;
         }, 0) : 0;
         const net = sum("net_minor");
+        const monthly = new Map<string, { gross_minor:number; fees_minor:number; taxes_minor:number; refunds_minor:number; net_minor:number }>();
+        for (const entry of entries) {
+          if (entry.currency_code !== "BRL" || !entry.transaction_date) continue;
+          const month = String(entry.transaction_date).slice(0,7);
+          if (!/^\\d{4}-\\d{2}$/.test(month)) continue;
+          const bucket = monthly.get(month) || { gross_minor:0, fees_minor:0, taxes_minor:0, refunds_minor:0, net_minor:0 };
+          bucket.gross_minor += Number(entry.gross_minor || 0);
+          bucket.fees_minor += Number(entry.fee_minor || 0);
+          bucket.taxes_minor += Number(entry.tax_minor || 0);
+          bucket.refunds_minor += Number(entry.refund_minor || 0);
+          bucket.net_minor += Number(entry.net_minor || 0);
+          monthly.set(month,bucket);
+        }
+        const monthly_series = [...monthly.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([month,values])=>({ month, ...values }));
         data = {
           imports,
           period_start: periodStart,
           period_end: periodEnd,
+          monthly_series,
           totals: {
             gross_minor: sum("gross_minor"), fees_minor: sum("fee_minor"),
             taxes_minor: sum("tax_minor"), refunds_minor: sum("refund_minor"),
