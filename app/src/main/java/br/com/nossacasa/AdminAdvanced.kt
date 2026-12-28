@@ -396,7 +396,7 @@ private fun AdminFinanceTrendChart(series: List<JsonObject>, range: Int) {
                 }
             }
             if (visible.isEmpty()) {
-                Text("Importe um relatório de ganhos com datas para começar a visualizar os períodos.")
+                Text("Adicione o relatório de ganhos da loja para visualizar a evolução por mês.")
             } else {
                 visible.forEach { item ->
                     val month = item.advString("month")
@@ -409,7 +409,7 @@ private fun AdminFinanceTrendChart(series: List<JsonObject>, range: Int) {
                         Text(label, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
                         Text("Receita bruta • " + money(gross), style = MaterialTheme.typography.labelSmall)
                         LinearProgressIndicator(progress = { (gross.toFloat()/maxValue).coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().height(7.dp))
-                        Text("Líquido da Google Play • " + money(net), style = MaterialTheme.typography.labelSmall)
+                        Text("Valor líquido recebido • " + money(net), style = MaterialTheme.typography.labelSmall)
                         LinearProgressIndicator(progress = { (net.toFloat()/maxValue).coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().height(7.dp), color = MaterialTheme.colorScheme.tertiary)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Despesas: " + money(costs), style = MaterialTheme.typography.labelSmall)
@@ -628,7 +628,7 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                     }
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Líquido do relatório", fontWeight = FontWeight.SemiBold)
+                            Text("Valor líquido do relatório", fontWeight = FontWeight.SemiBold)
                             Text(money("net_minor"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                             Text(data.advString("note"), style = MaterialTheme.typography.bodySmall)
                         }
@@ -1092,7 +1092,7 @@ private fun AdminSupportTicketCard(ticket: JsonObject, canManage: Boolean, onRep
                 Button(enabled = reply.isNotBlank(), onClick = { onReply(reply); reply = "" }) { Text("Enviar resposta") }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = { onStatus("in_progress") }) { Text("Em atendimento") }
-                    TextButton(onClick = { onStatus("waiting_user") }) { Text("Aguardar usuário") }
+                    TextButton(onClick = { onStatus("waiting_user") }) { Text("Aguardar resposta") }
                     TextButton(onClick = { onStatus("resolved") }) { Text("Resolver") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1197,7 +1197,7 @@ private fun UserSupportTicketCard(ticket: JsonObject, onReply: (String) -> Unit)
             Text(ticket.advString("subject"), fontWeight = FontWeight.SemiBold)
             Text("Situação: " + adminLabel(ticket.advString("status")) + " • Prioridade: " + adminLabel(ticket.advString("priority")), style = MaterialTheme.typography.labelSmall)
             ticket.advArray("messages").takeLast(5).forEach { item ->
-                Text((if (item.advString("author_kind") == "admin") "Suporte: " else "Você: ") + item.advString("message"), style = MaterialTheme.typography.bodySmall)
+                Text((if (item.advString("author_kind") == "admin") "Equipe de atendimento: " else "Você: ") + item.advString("message"), style = MaterialTheme.typography.bodySmall)
             }
             if (ticket.advString("status") != "closed") {
                 OutlinedTextField(reply, { reply = it }, Modifier.fillMaxWidth(), label = { Text("Enviar complemento") }, minLines = 2)
