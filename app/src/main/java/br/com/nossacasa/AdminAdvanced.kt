@@ -583,6 +583,19 @@ internal fun AdminAdvancedSection(section: String) {
                         }
                     }
                     Text(data.advString("note"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Ocorrências recentes", fontWeight = FontWeight.SemiBold)
+                    val systemEvents = data.advArray("recent_events")
+                    if (systemEvents.isEmpty()) Text("Nenhuma falha registrada.")
+                    systemEvents.forEach { event ->
+                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(event.advString("event_name") + " • " + event.advString("severity"), fontWeight = FontWeight.SemiBold)
+                                Text(event.advString("message"), style = MaterialTheme.typography.bodySmall)
+                                Text(event.advString("created_at").replace("T", " ").take(16), style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
                 }
                 "settings" -> {
                     OutlinedTextField(settingKey, { settingKey = it }, Modifier.fillMaxWidth(), label = { Text("Chave da configuração") }, singleLine = true)
