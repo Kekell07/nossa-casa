@@ -470,7 +470,13 @@ internal fun AdminAdvancedSection(section: String, role: String) {
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             colors = CardDefaults.cardColors(containerColor = Color.White)
         ) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(
+                    "CENTRAL ADMINISTRATIVA",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = AdminGreen
+                )
                 Text(
                     when (section) {
                         "finance" -> "Financeiro e conciliação"
