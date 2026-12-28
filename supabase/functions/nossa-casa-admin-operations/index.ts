@@ -36,7 +36,7 @@ Deno.serve(async (req: Request) => {
     if (!url || !anonKey || !serviceKey) return json({ error: "server_not_configured" }, 503);
 
     const authorization = req.headers.get("Authorization") || "";
-    const jwt = authorization.replace(/^Bearer\\s+/i, "");
+    const jwt = authorization.replace(/^Bearer\s+/i, "");
     if (!jwt || jwt === authorization) return json({ error: "authentication_required" }, 401);
 
     const authClient = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -283,7 +283,7 @@ Deno.serve(async (req: Request) => {
         for (const entry of entries) {
           if (entry.currency_code !== "BRL" || !entry.transaction_date) continue;
           const month = String(entry.transaction_date).slice(0,7);
-          if (!/^\\d{4}-\\d{2}$/.test(month)) continue;
+          if (!/^\d{4}-\d{2}$/.test(month)) continue;
           const bucket = monthly.get(month) || { gross_minor:0, fees_minor:0, taxes_minor:0, refunds_minor:0, net_minor:0 };
           bucket.gross_minor += Number(entry.gross_minor || 0);
           bucket.fees_minor += Number(entry.fee_minor || 0);
