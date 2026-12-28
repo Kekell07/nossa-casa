@@ -369,32 +369,65 @@ private fun AdminDashboardScreen(
                 }
             }
             if (selectedSection == "overview") {
-                item { AdminMetricGrid(overview) }
+                item {
+                    Text("DADOS DA CONTA", style = MaterialTheme.typography.labelSmall, color = AdminMuted, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    AdminMetricGrid(overview)
+                }
                 if (overview.financials.revenue_net_minor != null) {
                     item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-                        ) {
-                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("Receita líquida conciliada", style = MaterialTheme.typography.labelLarge)
-                                Text(
-                                    java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR"))
-                                        .format(overview.financials.revenue_net_minor / 100.0),
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
+                        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            colors = CardDefaults.cardColors(containerColor = AdminSoftGreen)) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("LÍQUIDO CONCILIADO", style = MaterialTheme.typography.labelSmall, color = AdminMuted, fontWeight = FontWeight.Bold)
+                                Text(java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(overview.financials.revenue_net_minor / 100.0),
+                                    style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = AdminText)
                             }
                         }
                     }
                 }
                 item {
-                    androidx.compose.material3.Button(onClick = onOpenApp, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.Home, contentDescription = null)
-                        Text("  Acessar meu Nossa Casa")
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, Color(0xFFDCE2D8)), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Crescimento e conversão", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = AdminText)
+                            Text("O histórico mensal será exibido quando a série histórica estiver disponível.", style = MaterialTheme.typography.bodySmall, color = AdminMuted)
+                            Box(Modifier.fillMaxWidth().height(92.dp).background(AdminBg, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                                Text("Histórico ainda não disponível", style = MaterialTheme.typography.labelMedium, color = AdminMuted)
+                            }
+                        }
                     }
                 }
+                item {
+                    val attention = overview.subscriptions.grace_period + overview.subscriptions.on_hold
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, Color(0xFFDCE2D8)), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        colors = CardDefaults.cardColors(containerColor = if (attention > 0) AdminSoftCream else Color.White)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Alertas importantes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = AdminText)
+                            if (attention > 0) {
+                                Text("$" + "{attention} assinatura(s) precisam de atenção.", style = MaterialTheme.typography.bodyMedium, color = AdminText)
+                                Text("Em carência: $" + "{overview.subscriptions.grace_period} • Em espera: $" + "{overview.subscriptions.on_hold}", style = MaterialTheme.typography.bodySmall, color = AdminMuted)
+                            } else Text("Nenhuma assinatura em carência ou espera foi sinalizada pela conta.", style = MaterialTheme.typography.bodyMedium, color = AdminMuted)
+                        }
+                    }
+                }
+                item {
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, Color(0xFFDCE2D8)), elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("Resumo de atividades", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = AdminText)
+                            Text("O histórico de atividades recentes ainda não está conectado a este painel.", style = MaterialTheme.typography.bodySmall, color = AdminMuted)
+                        }
+                    }
+                }
+                item { androidx.compose.material3.Button(onClick = onOpenApp, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Home, contentDescription = null); Text("  Acessar meu Nossa Casa")
+                } }
             } else if (selectedSection in setOf("users", "subscriptions", "costs", "audit", "access", "plans")) {
                 item { AdminManagementSection(section = selectedSection, role = role) }
             } else {
