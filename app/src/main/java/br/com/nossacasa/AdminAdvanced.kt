@@ -306,7 +306,7 @@ private fun AdminFinanceMetric(label: String, value: String) {
 }
 
 @Composable
-internal fun AdminAdvancedSection(section: String) {
+internal fun AdminAdvancedSection(section: String, role: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var payload by remember(section) { mutableStateOf<JsonObject?>(null) }
@@ -444,8 +444,10 @@ internal fun AdminAdvancedSection(section: String) {
                             Text(data.advString("note"), style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    Button(enabled = !saving, onClick = { importLauncher.launch(arrayOf("application/zip","text/csv","application/octet-stream")) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (saving) "Importando..." else "Importar relatório de ganhos (.ZIP / .CSV)")
+                    if (role in setOf("owner","admin","finance")) {
+                        Button(enabled = !saving, onClick = { importLauncher.launch(arrayOf("application/zip","text/csv","application/octet-stream")) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (saving) "Importando..." else "Importar relatório de ganhos (.ZIP / .CSV)")
+                        }
                     }
                     message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                     Text("Relatórios importados", fontWeight = FontWeight.SemiBold)
@@ -491,11 +493,12 @@ internal fun AdminAdvancedSection(section: String) {
                     }
                 }
                 "notifications" -> {
-                    OutlinedTextField(campaignTitle, { campaignTitle = it }, Modifier.fillMaxWidth(), label = { Text("Título da notificação") }, singleLine = true)
-                    OutlinedTextField(campaignBody, { campaignBody = it }, Modifier.fillMaxWidth(), label = { Text("Mensagem") }, minLines = 2)
-                    OutlinedTextField(audience, { audience = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Público: all, active_subscribers, new_users, inactive_users") }, singleLine = true)
-                    OutlinedTextField(scheduledAt, { scheduledAt = it }, Modifier.fillMaxWidth(), label = { Text("Agendar em ISO 8601 (opcional)") }, singleLine = true)
-                    Button(enabled = !saving && campaignTitle.length >= 2 && campaignBody.length >= 2, onClick = {
+                    if (role in setOf("owner","admin")) {
+                        OutlinedTextField(campaignTitle, { campaignTitle = it }, Modifier.fillMaxWidth(), label = { Text("Título da notificação") }, singleLine = true)
+                        OutlinedTextField(campaignBody, { campaignBody = it }, Modifier.fillMaxWidth(), label = { Text("Mensagem") }, minLines = 2)
+                        OutlinedTextField(audience, { audience = it.trim() }, Modifier.fillMaxWidth(), label = { Text("Público: all, active_subscribers, new_users, inactive_users") }, singleLine = true)
+                        OutlinedTextField(scheduledAt, { scheduledAt = it }, Modifier.fillMaxWidth(), label = { Text("Agendar em ISO 8601 (opcional)") }, singleLine = true)
+                        Button(enabled = !saving && campaignTitle.length >= 2 && campaignBody.length >= 2, onClick = {
                         saving = true
                         scope.launch {
                             try {
@@ -508,7 +511,8 @@ internal fun AdminAdvancedSection(section: String) {
                             } catch (_: Throwable) { message = "Não foi possível salvar a campanha." }
                             finally { saving = false }
                         }
-                    }, Modifier.fillMaxWidth()) { Text("Salvar campanha") }
+                        }, Modifier.fillMaxWidth()) { Text("Salvar campanha") }
+                    }
                     message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                     data.advArray("campaigns").forEach { campaign ->
                         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
@@ -542,7 +546,7 @@ internal fun AdminAdvancedSection(section: String) {
                     val tickets = data.advArray("tickets")
                     if (tickets.isEmpty()) Text("Nenhum chamado recebido. O formulário de suporte do usuário será conectado na próxima etapa.")
                     tickets.forEach { ticket ->
-                        AdminSupportTicketCard(ticket, onReply = { reply ->
+                        AdminSupportTicketCard(ticket, canManage = role in setOf("owner","admin","support"), onReply = { reply ->
                             scope.launch {
                                 runCatching {
                                     call("reply_ticket", buildJsonObject { put("id", ticket.advString("id")); put("message", reply) })
@@ -598,10 +602,11 @@ internal fun AdminAdvancedSection(section: String) {
                     }
                 }
                 "settings" -> {
-                    OutlinedTextField(settingKey, { settingKey = it }, Modifier.fillMaxWidth(), label = { Text("Chave da configuração") }, singleLine = true)
-                    OutlinedTextField(settingValue, { settingValue = it }, Modifier.fillMaxWidth(), label = { Text("Valor (texto ou JSON)") }, minLines = 2)
-                    OutlinedTextField(settingDescription, { settingDescription = it }, Modifier.fillMaxWidth(), label = { Text("Descrição") }, singleLine = true)
-                    Button(enabled = !saving && settingKey.length >= 2, onClick = {
+                    if (role == "owner") {
+                        OutlinedTextField(settingKey, { settingKey = it }, Modifier.fillMaxWidth(), label = { Text("Chave da configuração") }, singleLine = true)
+                        OutlinedTextField(settingValue, { settingValue = it }, Modifier.fillMaxWidth(), label = { Text("Valor (texto ou JSON)") }, minLines = 2)
+                        OutlinedTextField(settingDescription, { settingDescription = it }, Modifier.fillMaxWidth(), label = { Text("Descrição") }, singleLine = true)
+                        Button(enabled = !saving && settingKey.length >= 2, onClick = {
                         saving = true
                         scope.launch {
                             try {
@@ -614,7 +619,8 @@ internal fun AdminAdvancedSection(section: String) {
                             } catch (_: Throwable) { message = "Não foi possível salvar. Somente OWNER pode alterar." }
                             finally { saving = false }
                         }
-                    }, Modifier.fillMaxWidth()) { Text("Salvar configuração") }
+                        }, Modifier.fillMaxWidth()) { Text("Salvar configuração") }
+                    }
                     message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                     data.advArray("settings").forEach { item ->
                         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
@@ -633,7 +639,7 @@ internal fun AdminAdvancedSection(section: String) {
 }
 
 @Composable
-private fun AdminSupportTicketCard(ticket: JsonObject, onReply: (String) -> Unit, onStatus: (String) -> Unit, onPriority: (String) -> Unit) {
+private fun AdminSupportTicketCard(ticket: JsonObject, canManage: Boolean, onReply: (String) -> Unit, onStatus: (String) -> Unit, onPriority: (String) -> Unit) {
     var reply by remember(ticket.advString("id")) { mutableStateOf("") }
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
@@ -644,17 +650,19 @@ private fun AdminSupportTicketCard(ticket: JsonObject, onReply: (String) -> Unit
             ticket.advArray("messages").takeLast(4).forEach { item ->
                 Text(item.advString("author_kind") + ": " + item.advString("message"), style = MaterialTheme.typography.bodySmall)
             }
-            OutlinedTextField(reply, { reply = it }, Modifier.fillMaxWidth(), label = { Text("Responder ao usuário") }, minLines = 2)
-            Button(enabled = reply.isNotBlank(), onClick = { onReply(reply); reply = "" }) { Text("Enviar resposta") }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { onStatus("in_progress") }) { Text("Em atendimento") }
-                TextButton(onClick = { onStatus("waiting_user") }) { Text("Aguardar usuário") }
-                TextButton(onClick = { onStatus("resolved") }) { Text("Resolver") }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { onPriority("normal") }) { Text("Normal") }
-                TextButton(onClick = { onPriority("high") }) { Text("Alta") }
-                TextButton(onClick = { onPriority("urgent") }) { Text("Urgente") }
+            if (canManage) {
+                OutlinedTextField(reply, { reply = it }, Modifier.fillMaxWidth(), label = { Text("Responder ao usuário") }, minLines = 2)
+                Button(enabled = reply.isNotBlank(), onClick = { onReply(reply); reply = "" }) { Text("Enviar resposta") }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { onStatus("in_progress") }) { Text("Em atendimento") }
+                    TextButton(onClick = { onStatus("waiting_user") }) { Text("Aguardar usuário") }
+                    TextButton(onClick = { onStatus("resolved") }) { Text("Resolver") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { onPriority("normal") }) { Text("Normal") }
+                    TextButton(onClick = { onPriority("high") }) { Text("Alta") }
+                    TextButton(onClick = { onPriority("urgent") }) { Text("Urgente") }
+                }
             }
         }
     }
