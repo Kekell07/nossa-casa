@@ -387,7 +387,7 @@ internal fun AdminAdvancedSection(section: String, role: String) {
     var settingDescription by remember(section) { mutableStateOf("") }
     var showRatesDialog by remember(section) { mutableStateOf(false) }
     var googleFeeRate by remember(section) { mutableStateOf("15") }
-    var taxReferenceRate by remember(section) { mutableStateOf("0") }
+    var taxReferenceRate by remember(section) { mutableStateOf("6") }
     var loadingRates by remember { mutableStateOf(false) }
 
     suspend fun call(action: String, extra: JsonObject = JsonObject(emptyMap())): JsonObject {
@@ -507,7 +507,7 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                                     val settingsData = call("settings")["data"] as? JsonObject
                                     val settings = settingsData?.advArray("settings").orEmpty()
                                     googleFeeRate = settings.firstOrNull { it.advString("setting_key") == "finance_google_fee_reference_percent" }?.get("setting_value").advText().ifBlank { "15" }
-                                    taxReferenceRate = settings.firstOrNull { it.advString("setting_key") == "finance_tax_reference_percent" }?.get("setting_value").advText().ifBlank { "0" }
+                                    taxReferenceRate = settings.firstOrNull { it.advString("setting_key") == "finance_tax_reference_percent" }?.get("setting_value").advText().ifBlank { "6" }
                                 } catch (_: Throwable) { message = "Não foi possível carregar as taxas salvas." }
                                 finally { loadingRates = false }
                             }
