@@ -54,39 +54,60 @@ Deno.serve(async (req: Request) => {
     switch (action) {
       case "statistics": {
         const since = new Date(Date.now() - 90 * 86400000).toISOString();
-        const [eventsResult, usersResult, purchasesResult] = await Promise.all([
+        const [eventsResult, usersResult, newUsersResult, purchasesResult] = await Promise.all([
           admin.from("admin_app_events").select("user_id,event_name,occurred_at").gte("occurred_at", since).order("occurred_at", { ascending: true }).limit(20000),
-          admin.from("profiles").select("user_id,created_at", { count: "exact" }),
-          admin.from("store_transactions").select("id,status,subscription_status,created_at").order("created_at", { ascending: false }).limit(5000),
+          admin.from("profiles").select("user_id", { count: "exact", head: true }),
+          admin.from("profiles").select("user_id", { count: "exact", head: true }).gte("created_at", new Date(Date.now() - 30 * 86400000).toISOString()),
+          admin.from("store_transactions").select("id,user_id,status,subscription_status,created_at").order("created_at", { ascending: false }).limit(20000),
         ]);
-        if (eventsResult.error || usersResult.error || purchasesResult.error) throw new Error("statistics_query_failed");
+        if (eventsResult.error || usersResult.error || newUsersResult.error || purchasesResult.error) throw new Error("statistics_query_failed");
         const events = eventsResult.data || [];
         const dayMap = new Map<string, Set<string>>();
         const eventMap = new Map<string, number>();
+        const active7 = new Set<string>();
         const active30 = new Set<string>();
+        const firstSeen = new Map<string, string>();
+        const nowMs = Date.now();
         for (const event of events) {
           const day = String(event.occurred_at).slice(0, 10);
           if (event.user_id) {
             if (!dayMap.has(day)) dayMap.set(day, new Set());
             dayMap.get(day)!.add(event.user_id);
-            if (Date.parse(event.occurred_at) >= Date.now() - 30 * 86400000) active30.add(event.user_id);
+            if (!firstSeen.has(event.user_id)) firstSeen.set(event.user_id, day);
+            if (Date.parse(event.occurred_at) >= nowMs - 7 * 86400000) active7.add(event.user_id);
+            if (Date.parse(event.occurred_at) >= nowMs - 30 * 86400000) active30.add(event.user_id);
           }
           eventMap.set(event.event_name, (eventMap.get(event.event_name) || 0) + 1);
         }
+        const today = new Date().toISOString().slice(0, 10);
         const dailyActive = Array.from(dayMap.entries()).map(([date, users]) => ({ date, active_users: users.size }));
         const eventCounts = Array.from(eventMap.entries()).map(([event, count]) => ({ event, count })).sort((a,b) => b.count-a.count);
         const tx = purchasesResult.data || [];
+        const totalUsers = usersResult.count ?? 0;
+        const buyers = new Set(tx.filter(x => x.status === "verified" && x.user_id).map(x => x.user_id));
+        const cohort = Array.from(firstSeen.entries()).filter(([, first]) => Date.parse(first + "T00:00:00Z") <= nowMs - 7 * 86400000);
+        const retainedD7 = cohort.filter(([userId, first]) => {
+          const d7 = new Date(Date.parse(first + "T00:00:00Z") + 7 * 86400000).toISOString().slice(0,10);
+          return dayMap.get(d7)?.has(userId) === true;
+        }).length;
         data = {
           period_days: 90,
-          total_users: usersResult.count ?? (usersResult.data || []).length,
+          total_users: totalUsers,
+          new_users_30d: newUsersResult.count ?? 0,
+          active_users_1d: dayMap.get(today)?.size ?? 0,
+          active_users_7d: active7.size,
           active_users_30d: active30.size,
+          buyers: buyers.size,
+          conversion_rate_percent: totalUsers ? Math.round((buyers.size / totalUsers) * 10000) / 100 : null,
+          d7_retention_percent: cohort.length ? Math.round((retainedD7 / cohort.length) * 10000) / 100 : null,
+          d7_retention_cohort_size: cohort.length,
           events_recorded_90d: events.length,
           daily_active_users: dailyActive,
           event_counts: eventCounts,
           verified_transactions: tx.filter(x => x.status === "verified").length,
           active_subscriptions: tx.filter(x => x.subscription_status === "active").length,
           analytics_status: events.length ? "available" : "collecting",
-          note: events.length ? "Indicadores calculados a partir dos eventos registrados." : "Ainda não há eventos de uso suficientes. Os indicadores de atividade e retenção aparecerão após a instrumentação do aplicativo.",
+          note: events.length ? "Indicadores calculados a partir de eventos de uso e eventos automáticos de cadastro, residência e compra." : "Ainda não há eventos de uso suficientes. A atividade diária e retenção serão preenchidas conforme os usuários abrirem o aplicativo.",
         };
         break;
       }
@@ -243,7 +264,7 @@ Deno.serve(async (req: Request) => {
         const { data: batch, error: batchError } = await admin.from("admin_financial_imports").insert({
           source_file: sourceFile, report_type: reportType,
           period_start: body.period_start || null, period_end: body.period_end || null,
-          row_count: rows.length, imported_by: authData.user.id,
+          row_count: 0, imported_by: authData.user.id,
           notes: String(body.notes || "").slice(0,2000),
         }).select("id").single();
         if (batchError) throw new Error("finance_import_batch_failed");
@@ -268,24 +289,24 @@ Deno.serve(async (req: Request) => {
           const rowHash = await sha256(JSON.stringify(clean));
           normalized.push({ import_id: batch.id, row_hash: rowHash, ...clean });
         }
-        if (!normalized.length) throw new Error("finance_import_empty_after_validation");
+        if (!normalized.length) { await admin.from("admin_financial_imports").delete().eq("id", batch.id); throw new Error("finance_import_empty_after_validation"); }
         for (let i=0;i<normalized.length;i+=250) {
           const { error } = await admin.from("admin_financial_entries").insert(normalized.slice(i,i+250));
-          if (error) throw new Error("finance_import_rows_failed");
+          if (error) { await admin.from("admin_financial_imports").delete().eq("id", batch.id); throw new Error("finance_import_rows_failed"); }
         }
-        data = { import_id: batch.id, rows_imported: normalized.length, status: "imported" };
+        const { error: countError } = await admin.from("admin_financial_imports").update({ row_count: normalized.length }).eq("id", batch.id);\n        if (countError) throw new Error("finance_import_count_update_failed");\n        data = { import_id: batch.id, rows_imported: normalized.length, status: "imported" };
         break;
       }
       case "settings": {
         const { data: settings, error } = await admin.from("admin_settings").select("setting_key,setting_value,description,updated_at").order("setting_key");
         if (error) throw new Error("settings_query_failed");
-        data = { settings: settings || [] };
+        data = { settings: (settings || []).filter(x => !/(secret|token|password|credential|api.?key)/i.test(x.setting_key)) };
         break;
       }
       case "save_setting": {
         if (role !== "owner") return json({ error: "owner_required" }, 403);
         const key = String(body.setting_key || "");
-        if (!/^[a-z][a-z0-9_.-]{1,79}$/.test(key)) return json({ error: "invalid_setting_key" }, 400);
+        if (!/^[a-z][a-z0-9_.-]{1,79}$/.test(key) || /(secret|token|password|credential|api.?key)/i.test(key)) return json({ error: "invalid_setting_key" }, 400);
         const { data: setting, error } = await admin.from("admin_settings").upsert({
           setting_key: key, setting_value: body.setting_value ?? null,
           description: String(body.description || "").slice(0,500),
