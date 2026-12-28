@@ -149,30 +149,42 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
         }
 
         if (section == "users" || section == "subscriptions") {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
+            Card(
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(if (section == "users") "Buscar por nome ou e-mail nesta página" else "Buscar por usuário, produto ou pedido nesta página") },
-                singleLine = true
-            )
-            if (section == "subscriptions") {
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf(
-                        "all" to "Todos",
-                        "active" to "Ativos",
-                        "attention" to "Atenção",
-                        "trial" to "Trial",
-                        "cancelled" to "Cancelados"
-                    ).forEach { (key, label) ->
-                        FilterChip(
-                            selected = statusFilter == key,
-                            onClick = { statusFilter = key },
-                            label = { Text(label) }
-                        )
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("BUSCA E FILTROS", style = MaterialTheme.typography.labelSmall, color = AdminGreen, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(if (section == "users") "Nome ou e-mail" else "Usuário, produto ou pedido") },
+                        singleLine = true
+                    )
+                    if (section == "subscriptions") {
+                        Text("SITUAÇÃO DA ASSINATURA", style = MaterialTheme.typography.labelSmall, color = AdminMuted, fontWeight = FontWeight.Bold)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                "all" to "Todos",
+                                "active" to "Ativos",
+                                "attention" to "Atenção",
+                                "trial" to "Trial",
+                                "cancelled" to "Cancelados"
+                            ).forEach { (key, label) ->
+                                FilterChip(
+                                    selected = statusFilter == key,
+                                    onClick = { statusFilter = key },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -656,10 +668,22 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
             }
             if (section == "users" || section == "subscriptions") {
                 val hasMore = data?.string("has_more") == "true"
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(enabled = currentPage > 1 && !loading, onClick = { currentPage-- }) { Text("Anterior") }
-                    Text("Página " + currentPage, style = MaterialTheme.typography.labelMedium)
-                    TextButton(enabled = hasMore && !loading, onClick = { currentPage++ }) { Text("Próxima") }
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    colors = CardDefaults.cardColors(containerColor = AdminSoftNeutral)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        TextButton(enabled = currentPage > 1 && !loading, onClick = { currentPage-- }) { Text("Anterior") }
+                        Text("Página $currentPage", style = MaterialTheme.typography.labelMedium, color = AdminText, fontWeight = FontWeight.SemiBold)
+                        TextButton(enabled = hasMore && !loading, onClick = { currentPage++ }) { Text("Próxima") }
+                    }
                 }
             }
         }
