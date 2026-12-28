@@ -104,6 +104,7 @@ Migrations administrativas aplicadas:
 - `admin_finance_deduplication`
 - `admin_system_events`
 - `admin_operations_audit`
+- `admin_notification_cron_fix`
 
 Edge Functions ativas verificadas:
 - `nossa-casa-admin-manage` v11 (JWT obrigatório)
