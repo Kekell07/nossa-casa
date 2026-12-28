@@ -118,7 +118,7 @@ Edge Functions ativas verificadas:
 ## Validação e pendências de entrega
 - O build #674 foi concluído com sucesso para a primeira versão administrativa, mas antecede os novos módulos.
 - Builds intermediários mais recentes encontraram erros de compilação em argumentos Compose; correções foram aplicadas.
-- Build #711 passou nos testes e na geração do APK. Build #724 está validando as últimas alterações, incluindo auditoria operacional e público de teste apenas para administradores. Só distribuir APK após testes e upload do artefato mais recente.
+- Build #711 e Build #724 passaram nos testes e na geração do APK. Build #732 está validando os testes automatizados do importador (CSV, ZIP, UTF-16 e XLSX) e inclui as últimas correções de validação do Package ID. Só distribuir APK após testes e upload do artefato mais recente.
 - Testar em aparelho real: OWNER, ADMIN, FINANCE, SUPPORT, VIEWER e usuário comum.
 - Testar importação com um relatório de ganhos real do Play Console e comparar os totais com o relatório de origem.
 - Testar envio para um público pequeno antes de campanha geral; confirmar entrega FCM e estado dos destinatários.
