@@ -3,6 +3,8 @@ package br.com.nossacasa
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import java.util.zip.ZipEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,6 +33,21 @@ class AdminFinanceImportTest {
         assertEquals(-1_500L, rows[4].fee)
         assertEquals(-500L, rows[5].tax)
         assertEquals(0L, rows.sumOf { it.net })
+    }
+
+    @Test
+    fun importsCsvInsideGooglePlayZip() {
+        val csv = "Transaction Type,Amount (Merchant Currency),Merchant Currency\nCharge,10.00,BRL\n"
+        val zipped = ByteArrayOutputStream()
+        ZipOutputStream(zipped).use { zip ->
+            zip.putNextEntry(ZipEntry("earnings.csv"))
+            zip.write(csv.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+
+        val rows = parsePlayEarnings(zipped.toByteArray())
+        assertEquals(1, rows.size)
+        assertEquals(1_000L, rows.single().gross)
     }
 
     @Test
