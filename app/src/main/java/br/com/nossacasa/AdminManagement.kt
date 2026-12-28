@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.jan.supabase.functions.functions
@@ -277,8 +278,12 @@ internal fun AdminManagementSection(section: String) {
             if (summary.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     summary.take(2).forEach { metric ->
-                        Card(Modifier.weight(1f), shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                        Card(Modifier.weight(1f), shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = when (section) {
+                                "users", "subscriptions" -> AdminSoftGreen
+                                "finance" -> AdminSoftNeutral
+                                else -> AdminSoftCream
+                            })) {
                             Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(metric.first, style = MaterialTheme.typography.labelMedium)
                                 Text(metric.second, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -287,8 +292,8 @@ internal fun AdminManagementSection(section: String) {
                     }
                 }
                 if (summary.size > 2) {
-                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = if (section == "subscriptions") AdminSoftRed else AdminSoftCream)) {
                         Row(Modifier.padding(13.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(summary[2].first, style = MaterialTheme.typography.labelMedium)
                             Text(summary[2].second, fontWeight = FontWeight.Bold)
@@ -346,13 +351,24 @@ internal fun AdminManagementSection(section: String) {
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
                         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                        colors = CardDefaults.cardColors(containerColor = Color.White)
                     ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             when (section) {
                                 "users" -> {
-                                    Text(row.string("display_name").ifBlank { "Usuário" }, fontWeight = FontWeight.SemiBold)
-                                    Text(row.string("email"))
+                                    Text(row.string("display_name").ifBlank { "Usuário" }, fontWeight = FontWeight.SemiBold, color = AdminText)
+                                    Text(row.string("email"), color = AdminMuted)
+                                    val currentSubscription = row["current_subscription"] as? JsonObject
+                                    val customerStatus = when {
+                                        row.string("is_banned") == "true" -> "Bloqueado"
+                                        currentSubscription?.string("status") == "active" -> "Assinante"
+                                        else -> "Gratuito"
+                                    }
+                                    Text(customerStatus, color = when (customerStatus) {
+                                        "Bloqueado" -> AdminRed
+                                        "Assinante" -> AdminGreen
+                                        else -> AdminMuted
+                                    }, fontWeight = FontWeight.SemiBold)
                                     AdminInfoLine("Cadastro", row.string("created_at").take(10))
                                     AdminInfoLine("Residências", row.string("households").ifBlank { "0" })
                                     AdminInfoLine("Último acesso", row.string("last_sign_in_at").ifBlank { "Ainda não registrado" }.take(19))
@@ -360,7 +376,6 @@ internal fun AdminManagementSection(section: String) {
                                     AdminInfoLine("Situação", if (isBanned) "Suspensa até " + row.string("banned_until").take(10) else "Conta liberada")
                                     val owned = row.array("owned_households")
                                     if (owned.isNotEmpty()) Text("Residência própria: " + owned.joinToString { it.string("name") })
-                                    val currentSubscription = row["current_subscription"] as? JsonObject
                                     if (currentSubscription != null) {
                                         AdminInfoLine("Plano atual", currentSubscription.string("plan_code"))
                                         AdminInfoLine("Assinatura", readableAdminStatus(currentSubscription.string("status")))
