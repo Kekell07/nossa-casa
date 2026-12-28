@@ -458,7 +458,7 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                 val financeCosts = data?.array("costs").orEmpty()
                 val activeCosts = financeCosts.filter { it.string("active") == "true" }
                 val registeredCostTotal = activeCosts.sumOf { it.string("amount_minor").toLongOrNull() ?: 0L }
-                Text("Transações: " + rows.size + " • Verificadas: " + rows.count { it.string("status") == "verified" })
+                Text("Movimentações: " + rows.size + " • Verificadas: " + rows.count { it.string("status") == "verified" })
                 Text("Custos ativos: " + activeCosts.size + " • Soma dos lançamentos: " + String.format(java.util.Locale("pt","BR"), "R$ %.2f", registeredCostTotal / 100.0))
                 Text(data?.string("note").orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -689,7 +689,7 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                                     Text("Produto: " + row.string("id"))
                                     Text("Loja: " + row.string("store") + " • Tipo: " + row.string("purchase_type"))
                                     Text("Periodicidade: " + row.string("billing_period").ifBlank { "Não informada" })
-                                    Text("Recorrente: " + row.string("recurring") + " • Ativo: " + row.string("active"))
+                                    Text("Cobrança recorrente: " + (if (row.string("recurring") == "true") "Sim" else "Não") + " • Situação: " + (if (row.string("active") == "true") "Ativo" else "Inativo"))
                                     Text("Assentos: " + row.string("seats_included") + " • Compras registradas: " + row.string("recorded_purchases"))
                                     val amountMinor = row.string("amount_minor").toLongOrNull()
                                     Text("Preço de catálogo: " + (amountMinor?.let { "R$ " + String.format(java.util.Locale("pt", "BR"), "%.2f", it / 100.0) } ?: "Definido na loja"))
@@ -723,7 +723,7 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
         if (showPushDialog) {
             AlertDialog(
                 onDismissRequest = { if (!saving) showPushDialog = false },
-                title = { Text("Nova Notificação Push") },
+                title = { Text("Nova notificação") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(
