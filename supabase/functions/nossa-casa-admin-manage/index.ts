@@ -15,6 +15,46 @@ const allowedCategories = new Set([
 ]);
 const allowedRecurrences = new Set(["one_time", "monthly", "annual"]);
 
+function b64url(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+function encodeJwtPart(value: unknown): string {
+  return b64url(new TextEncoder().encode(JSON.stringify(value)));
+}
+async function googleAccessToken(account: Record<string, string>): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = encodeJwtPart({ alg: "RS256", typ: "JWT" }) + "." + encodeJwtPart({
+    iss: account.client_email, scope: "https://www.googleapis.com/auth/androidpublisher",
+    aud: account.token_uri || "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600,
+  });
+  const pem = account.private_key.replace(/\\n/g, "\n");
+  const der = Uint8Array.from(atob(pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "")), c => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned)));
+  const response = await fetch(account.token_uri || "https://oauth2.googleapis.com/token", {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: unsigned + "." + b64url(signature) }),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok || !body.access_token) throw new Error("google_authorization_failed");
+  return String(body.access_token);
+}
+async function obfuscatedAccountId(userId: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(userId));
+  return Array.from(new Uint8Array(digest)).map(v => v.toString(16).padStart(2, "0")).join("");
+}
+function mapSubscriptionState(state: string): string {
+  const states: Record<string, string> = {
+    SUBSCRIPTION_STATE_PENDING: "pending", SUBSCRIPTION_STATE_ACTIVE: "active",
+    SUBSCRIPTION_STATE_IN_GRACE_PERIOD: "grace_period", SUBSCRIPTION_STATE_ON_HOLD: "on_hold",
+    SUBSCRIPTION_STATE_PAUSED: "paused", SUBSCRIPTION_STATE_CANCELED: "canceled",
+    SUBSCRIPTION_STATE_EXPIRED: "expired", SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED: "revoked",
+  };
+  return states[state] || "unknown";
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
@@ -46,8 +86,8 @@ Deno.serve(async (req: Request) => {
     const action = typeof body.action === "string" ? body.action : "";
     const readActions = new Set(["users", "subscriptions", "finance", "costs", "audit", "plans"]);
     const roleActions: Record<string, Set<string>> = {
-      owner: new Set(["users", "set_user_access", "subscriptions", "finance", "costs", "save_cost", "audit", "admin_roles", "set_admin_role", "plans"]),
-      admin: new Set(["users", "set_user_access", "subscriptions", "finance", "costs", "save_cost", "audit", "plans"]),
+      owner: new Set(["users", "set_user_access", "resync_google_play_user", "subscriptions", "finance", "costs", "save_cost", "audit", "admin_roles", "set_admin_role", "plans"]),
+      admin: new Set(["users", "set_user_access", "resync_google_play_user", "subscriptions", "finance", "costs", "save_cost", "audit", "plans"]),
       finance: new Set(["subscriptions", "finance", "costs", "save_cost"]),
       support: new Set(["users", "set_user_access", "subscriptions"]),
       viewer: readActions,
@@ -191,6 +231,100 @@ Deno.serve(async (req: Request) => {
         });
         if (auditChangeError) throw new Error("user_access_audit_failed");
         result = { user_id: targetId, active, banned_until: updatedUser.user.banned_until || null };
+        break;
+      }
+      case "resync_google_play_user": {
+        if (adminRole !== "owner" && adminRole !== "admin") return json({ error: "admin_required" }, 403);
+        const targetId = String(body.user_id || "");
+        const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+        if (!uuidPattern.test(targetId)) return json({ error: "invalid_user_id" }, 400);
+        const accountRaw = Deno.env.get("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON") || "";
+        if (!accountRaw) return json({ error: "google_play_not_configured" }, 503);
+        const packageName = Deno.env.get("GOOGLE_PLAY_PACKAGE_NAME") || "br.com.nossacasa";
+        const account = JSON.parse(accountRaw);
+        if (!account.client_email || !account.private_key) return json({ error: "google_service_account_invalid" }, 503);
+        const { data: transactions, error: txError } = await admin.from("store_transactions")
+          .select("id,user_id,household_id,product_id,purchase_token,store,updated_at")
+          .eq("user_id", targetId).eq("store", "google_play")
+          .not("purchase_token", "is", null)
+          .order("updated_at", { ascending: false }).limit(100);
+        if (txError) throw new Error("google_play_transactions_query_failed");
+        const productIds = [...new Set((transactions || []).map(x => x.product_id).filter(Boolean))];
+        const { data: products, error: productError } = productIds.length
+          ? await admin.from("store_products")
+              .select("id,google_product_id,base_plan_id,recurring,active")
+              .in("id", productIds)
+          : { data: [], error: null };
+        if (productError) throw new Error("google_play_products_query_failed");
+        const productById = new Map((products || []).map(x => [x.id, x]));
+        const seenTokens = new Set<string>();
+        const candidates = (transactions || []).filter(x => {
+          const token = String(x.purchase_token || "");
+          const product = productById.get(x.product_id);
+          if (!token || seenTokens.has(token) || !product?.recurring || !product.active) return false;
+          seenTokens.add(token);
+          return true;
+        });
+        const googleToken = candidates.length ? await googleAccessToken(account) : "";
+        const expectedAccountId = await obfuscatedAccountId(targetId);
+        let updated = 0;
+        let failed = 0;
+        let skipped = (transactions || []).length - candidates.length;
+        for (const tx of candidates) {
+          try {
+            if (!tx.household_id) { failed++; continue; }
+            const product = productById.get(tx.product_id);
+            const token = String(tx.purchase_token);
+            const lookupUrl = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/" +
+              encodeURIComponent(packageName) + "/purchases/subscriptionsv2/tokens/" + encodeURIComponent(token);
+            const lookup = await fetch(lookupUrl, {
+              headers: { Authorization: "Bearer " + googleToken, Accept: "application/json" },
+            });
+            const purchase = await lookup.json().catch(() => ({}));
+            if (!lookup.ok) { failed++; continue; }
+            const lineItems = Array.isArray(purchase.lineItems) ? purchase.lineItems : [];
+            if (lineItems.length !== 1) { failed++; continue; }
+            const item = lineItems[0];
+            const googleProductId = String(item.productId || "");
+            const basePlanId = String(item.offerDetails?.basePlanId || "");
+            const expiresAt = String(item.expiryTime || "");
+            const externalId = purchase.externalAccountIdentifiers?.obfuscatedExternalAccountId;
+            if (googleProductId !== product.google_product_id || basePlanId !== product.base_plan_id ||
+                !expiresAt || Number.isNaN(Date.parse(expiresAt)) || externalId !== expectedAccountId) {
+              failed++;
+              continue;
+            }
+            const status = mapSubscriptionState(String(purchase.subscriptionState || ""));
+            const acknowledgementState = String(purchase.acknowledgementState || "ACKNOWLEDGEMENT_STATE_UNSPECIFIED");
+            const { error: grantError } = await admin.rpc("apply_google_play_subscription", {
+              p_user_id: targetId,
+              p_household_id: tx.household_id,
+              p_product_id: product.id,
+              p_purchase_token: token,
+              p_order_id: String(item.latestSuccessfulOrderId || purchase.latestOrderId || ""),
+              p_subscription_status: status,
+              p_expires_at: expiresAt,
+              p_auto_renewing: Boolean(item.autoRenewingPlan?.autoRenewEnabled),
+              p_linked_purchase_token: String(purchase.linkedPurchaseToken || ""),
+              p_acknowledgement_state: acknowledgementState,
+            });
+            if (grantError) { failed++; continue; }
+            if (acknowledgementState === "ACKNOWLEDGEMENT_STATE_PENDING" && status === "active") {
+              const ackUrl = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/" +
+                encodeURIComponent(packageName) + "/purchases/subscriptions/" + encodeURIComponent(googleProductId) +
+                "/tokens/" + encodeURIComponent(token) + ":acknowledge";
+              await fetch(ackUrl, {
+                method: "POST",
+                headers: { Authorization: "Bearer " + googleToken, "Content-Type": "application/json" },
+                body: JSON.stringify({}),
+              });
+            }
+            updated++;
+          } catch (_) {
+            failed++;
+          }
+        }
+        result = { user_id: targetId, checked: candidates.length, updated, failed, skipped };
         break;
       }
       case "subscriptions": {
