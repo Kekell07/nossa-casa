@@ -41,6 +41,11 @@ Deno.serve(async (req: Request) => {
       return json({ tickets: (tickets || []).map(t => ({ ...t, messages: (messages || []).filter(m => m.ticket_id === t.id) })) });
     }
     if (action === "create") {
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const { count, error: limitError } = await admin.from("admin_support_tickets")
+        .select("id", { count: "exact", head: true }).eq("user_id", authData.user.id).gte("created_at", since);
+      if (limitError) throw limitError;
+      if ((count || 0) >= 5) return json({ error: "ticket_daily_limit" }, 429);
       const subject = String(body.subject || "").trim();
       const message = String(body.message || "").trim();
       const category = String(body.category || "general");
@@ -69,6 +74,11 @@ Deno.serve(async (req: Request) => {
         .select("id,status").eq("id", ticketId).eq("user_id", authData.user.id).maybeSingle();
       if (ticketError || !ticket) return json({ error: "ticket_not_found" }, 404);
       if (ticket.status === "closed") return json({ error: "ticket_closed" }, 409);
+      const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      const { count, error: limitError } = await admin.from("admin_support_messages")
+        .select("id", { count: "exact", head: true }).eq("author_user_id", authData.user.id).gte("created_at", since);
+      if (limitError) throw limitError;
+      if ((count || 0) >= 20) return json({ error: "ticket_reply_rate_limited" }, 429);
       const { error } = await admin.from("admin_support_messages").insert({
         ticket_id: ticketId, author_user_id: authData.user.id, author_kind: "user", message,
       });
