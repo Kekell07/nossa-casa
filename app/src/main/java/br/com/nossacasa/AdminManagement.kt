@@ -61,6 +61,9 @@ internal fun AdminManagementSection(section: String) {
     var pendingUserId by remember { mutableStateOf<String?>(null) }
     var pendingUserName by remember { mutableStateOf("") }
     var pendingUserIsBanned by remember { mutableStateOf(false) }
+    var currentPage by remember(section) { mutableStateOf(1) }
+    var searchQuery by remember(section) { mutableStateOf("") }
+    var statusFilter by remember(section) { mutableStateOf("") }
     var adminEmail by remember(section) { mutableStateOf("") }
     var adminRole by remember(section) { mutableStateOf("viewer") }
     val scope = rememberCoroutineScope()
@@ -73,7 +76,7 @@ internal fun AdminManagementSection(section: String) {
                 function = "nossa-casa-admin-manage",
                 body = buildJsonObject {
                     put("action", if (section == "access") "admin_roles" else section)
-                    put("page", 1)
+                    put("page", currentPage)
                     put("per_page", 50)
                 }
             )
@@ -85,7 +88,7 @@ internal fun AdminManagementSection(section: String) {
         }
     }
 
-    LaunchedEffect(section) { load() }
+    LaunchedEffect(section, currentPage) { load() }
 
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
@@ -116,6 +119,25 @@ internal fun AdminManagementSection(section: String) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+
+        if (section == "users" || section == "subscriptions") {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(if (section == "users") "Buscar por nome ou e-mail nesta página" else "Buscar por usuário, produto ou pedido nesta página") },
+                singleLine = true
+            )
+            if (section == "subscriptions") {
+                OutlinedTextField(
+                    value = statusFilter,
+                    onValueChange = { statusFilter = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Filtrar situação (active, expired, pending...)") },
+                    singleLine = true
+                )
+            }
+        }
 
         if (section == "access") {
             OutlinedTextField(
@@ -227,6 +249,18 @@ internal fun AdminManagementSection(section: String) {
                 "plans" -> data?.array("plans").orEmpty()
                 else -> emptyList()
             }
+            val visibleRows = rows.filter { row ->
+                val query = searchQuery.trim().lowercase()
+                val matchesQuery = query.isBlank() || when (section) {
+                    "users" -> row.string("email").lowercase().contains(query) || row.string("display_name").lowercase().contains(query)
+                    "subscriptions" -> row.string("display_name").lowercase().contains(query) ||
+                        row.string("user_id").lowercase().contains(query) || row.string("product_id").lowercase().contains(query) ||
+                        row.string("order_id").lowercase().contains(query) || row.string("latest_order_id").lowercase().contains(query)
+                    else -> true
+                }
+                val status = row.string("subscription_status").ifBlank { row.string("status") }.lowercase()
+                matchesQuery && (section != "subscriptions" || statusFilter.isBlank() || status.contains(statusFilter.trim().lowercase()))
+            }
             val financeCostsForSummary = data?.array("costs").orEmpty()
             val activeCostsForSummary = financeCostsForSummary.filter { it.string("active") == "true" }
             val activeCostTotal = activeCostsForSummary.sumOf { it.string("amount_minor").toLongOrNull() ?: 0L }
@@ -299,10 +333,10 @@ internal fun AdminManagementSection(section: String) {
                     }
                 }
             }
-            if (rows.isEmpty()) {
-                Text("Nenhum registro encontrado.")
+            if (visibleRows.isEmpty()) {
+                Text(if (searchQuery.isBlank() && statusFilter.isBlank()) "Nenhum registro encontrado." else "Nenhum resultado corresponde aos filtros.")
             } else {
-                rows.forEach { row ->
+                visibleRows.forEach { row ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
@@ -426,6 +460,14 @@ internal fun AdminManagementSection(section: String) {
                             }
                         }
                     }
+                }
+            }
+            if (section == "users" || section == "subscriptions") {
+                val hasMore = data?.string("has_more") == "true"
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(enabled = currentPage > 1 && !loading, onClick = { currentPage-- }) { Text("Anterior") }
+                    Text("Página " + currentPage, style = MaterialTheme.typography.labelMedium)
+                    TextButton(enabled = hasMore && !loading, onClick = { currentPage++ }) { Text("Próxima") }
                 }
             }
         }
