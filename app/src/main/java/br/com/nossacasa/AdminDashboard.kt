@@ -174,19 +174,30 @@ private fun AdminUnavailableScreen(message: String, onRetry: () -> Unit, onSignO
 
 private data class AdminSection(val key: String, val label: String, val title: String, val description: String)
 private val adminSections = listOf(
-    AdminSection("overview", "Visão geral", "Visão geral", "Panorama operacional da plataforma."),
-    AdminSection("users", "Usuários", "Usuários", "Contas, atividade e residências."),
-    AdminSection("subscriptions", "Assinaturas", "Assinaturas", "Planos, renovações e situação informada pela loja."),
-    AdminSection("finance", "Financeiro", "Financeiro completo", "Receitas, taxas, reembolsos, repasses e resultado."),
-    AdminSection("plans", "Planos", "Planos e preços", "Catálogo comercial, preços e desempenho."),
-    AdminSection("statistics", "Estatísticas", "Estatísticas", "Crescimento, retenção e utilização do aplicativo."),
-    AdminSection("notifications", "Notificações", "Notificações", "Comunicados, públicos, agendamentos e entregas."),
-    AdminSection("support", "Suporte", "Suporte", "Solicitações, prioridades e histórico de atendimento."),
-    AdminSection("system", "Saúde do sistema", "Saúde do sistema", "Disponibilidade, falhas e integrações."),
-    AdminSection("costs", "Custos", "Custos operacionais", "Despesas fixas, variáveis e recorrentes."),
-    AdminSection("audit", "Segurança", "Segurança e atividades", "Acessos, alterações importantes e alertas."),
-    AdminSection("access", "Acessos", "Acessos administrativos", "Gerencie funções e permissões da equipe."),
-    AdminSection("settings", "Configurações", "Configurações", "Parâmetros da plataforma e funções administrativas.")
+    AdminSection("overview", "Resumo", "Visão geral", "O essencial para entender como está o Nossa Casa."),
+    AdminSection("users", "Clientes", "Clientes", "Consulte contas, residências e situação de cada cliente."),
+    AdminSection("subscriptions", "Assinaturas", "Assinaturas", "Veja planos contratados, pagamentos e renovações."),
+    AdminSection("finance", "Financeiro", "Financeiro", "Acompanhe entradas, taxas, reembolsos e resultado."),
+    AdminSection("plans", "Planos e preços", "Planos e preços", "Consulte o catálogo comercial e os preços cadastrados."),
+    AdminSection("statistics", "Desempenho", "Desempenho", "Acompanhe crescimento e utilização do aplicativo."),
+    AdminSection("notifications", "Comunicados", "Comunicação com clientes", "Envie avisos e acompanhe o resultado dos envios."),
+    AdminSection("support", "Atendimento", "Atendimento", "Organize dúvidas, reclamações e solicitações."),
+    AdminSection("system", "Alertas", "Alertas do sistema", "Veja falhas e situações técnicas que exigem atenção."),
+    AdminSection("costs", "Despesas", "Despesas", "Registre e acompanhe os custos da operação."),
+    AdminSection("audit", "Histórico", "Histórico e segurança", "Consulte ações administrativas e alterações importantes."),
+    AdminSection("access", "Equipe", "Equipe e permissões", "Controle quem pode acessar cada área."),
+    AdminSection("settings", "Ajustes", "Configurações", "Ajustes gerais da operação.")
+)
+
+private data class AdminArea(val key: String, val label: String, val sections: List<String>)
+private val adminAreas = listOf(
+    AdminArea("home", "Início", listOf("overview")),
+    AdminArea("clients", "Clientes", listOf("users")),
+    AdminArea("sales", "Assinaturas", listOf("subscriptions", "plans")),
+    AdminArea("money", "Financeiro", listOf("finance", "costs")),
+    AdminArea("service", "Atendimento", listOf("support")),
+    AdminArea("communication", "Comunicação", listOf("notifications")),
+    AdminArea("management", "Gestão", listOf("statistics", "system", "audit", "access", "settings"))
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -198,6 +209,7 @@ private fun AdminDashboardScreen(
     onOpenApp: () -> Unit
 ) {
     var selectedSection by remember { mutableStateOf("overview") }
+    var selectedArea by remember { mutableStateOf("home") }
     val role = overview.admin_role.lowercase()
     val visibleSections = when (role) {
         "finance" -> adminSections.filter { it.key in setOf("overview", "subscriptions", "finance", "costs") }
@@ -205,7 +217,14 @@ private fun AdminDashboardScreen(
         "viewer" -> adminSections.filter { it.key !in setOf("settings", "access") }
         else -> adminSections.filter { it.key != "access" || role == "owner" }
     }
-    val section = adminSections.first { it.key == selectedSection }
+    val visibleAreas = adminAreas.mapNotNull { area ->
+        val available = area.sections.filter { key -> visibleSections.any { it.key == key } }
+        if (available.isEmpty()) null else area.copy(sections = available)
+    }
+    val area = visibleAreas.firstOrNull { it.key == selectedArea } ?: visibleAreas.first()
+    val areaSections = area.sections.mapNotNull { key -> visibleSections.firstOrNull { it.key == key } }
+    val safeSelectedSection = areaSections.firstOrNull { it.key == selectedSection } ?: areaSections.first()
+    val section = safeSelectedSection
 
     Scaffold(
         topBar = {
@@ -239,11 +258,31 @@ private fun AdminDashboardScreen(
             item {
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    visibleSections.forEach { item ->
-                        TextButton(onClick = { selectedSection = item.key }) {
-                            Text(if (selectedSection == item.key) "● ${item.label}" else item.label)
+                    visibleAreas.forEach { item ->
+                        val selected = item.key == area.key
+                        androidx.compose.material3.FilterChip(
+                            selected = selected,
+                            onClick = {
+                                selectedArea = item.key
+                                selectedSection = item.sections.first()
+                            },
+                            label = { Text(item.label) }
+                        )
+                    }
+                }
+            }
+            if (areaSections.size > 1) {
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        areaSections.forEach { item ->
+                            TextButton(onClick = { selectedSection = item.key }) {
+                                Text(if (section.key == item.key) "• ${item.label}" else item.label)
+                            }
                         }
                     }
                 }
