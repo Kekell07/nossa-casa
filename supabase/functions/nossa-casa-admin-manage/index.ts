@@ -289,7 +289,11 @@ Deno.serve(async (req: Request) => {
       case "audit": {
         const { data, error } = await admin.rpc("admin_list_audit_entries", { p_limit: perPage });
         if (error) throw new Error("audit_query_failed");
-        result = { events: Array.isArray(data) ? data : [], page: 1, per_page: perPage };
+        const { data: operations, error: operationsError } = await admin.from("admin_operations_audit")
+          .select("id,actor_user_id,actor_role,action,resource_type,resource_id,details,created_at")
+          .order("created_at", { ascending: false }).limit(perPage);
+        if (operationsError) throw new Error("operations_audit_query_failed");
+        result = { events: Array.isArray(data) ? data : [], operations: operations || [], page: 1, per_page: perPage };
         break;
       }
       default:
