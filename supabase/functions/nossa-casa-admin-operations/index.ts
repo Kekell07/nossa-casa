@@ -292,7 +292,16 @@ Deno.serve(async (req: Request) => {
           bucket.net_minor += Number(entry.net_minor || 0);
           monthly.set(month,bucket);
         }
-        const monthly_series = [...monthly.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([month,values])=>({ month, ...values }));
+        const monthly_series = [...monthly.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([month,values])=>{
+          const monthCosts = costs.filter(cost => cost.active === true).reduce((total,cost)=>{
+            const amount = Number(cost.amount_minor || 0);
+            if (cost.recurrence === "monthly") return total + amount;
+            if (cost.recurrence === "annual") return total + Math.round(amount / 12);
+            if (cost.recurrence === "one_time" && cost.effective_on && String(cost.effective_on).slice(0,7) === month) return total + amount;
+            return total;
+          },0);
+          return { month, ...values, operational_costs_minor:monthCosts, result_after_costs_minor:values.net_minor-monthCosts };
+        });
         data = {
           imports,
           period_start: periodStart,
