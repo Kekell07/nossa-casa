@@ -167,6 +167,7 @@ internal fun parsePlayEarnings(bytes: ByteArray): List<PlayFinanceRow> {
     val skuCol = col("SKU ID", "ID do SKU")
     val titleCol = col("Product Title", "Titulo do produto")
     val packageCol = col("Package ID", "ID do pacote")
+    require(packageCol >= 0) { "O relatório não contém a coluna Package ID. Não vou importar dados sem confirmar que pertencem a este aplicativo." }
     val result = mutableListOf<PlayFinanceRow>()
     for (line in rows.drop(1)) {
         fun field(index: Int) = if (index >= 0 && index < line.size) line[index].trim() else ""
