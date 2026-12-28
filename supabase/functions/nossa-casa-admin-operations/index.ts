@@ -62,7 +62,7 @@ Deno.serve(async (req: Request) => {
           admin.from("admin_app_events").select("user_id,event_name,occurred_at").gte("occurred_at", since).order("occurred_at", { ascending: true }).limit(20000),
           admin.from("profiles").select("user_id", { count: "exact", head: true }),
           admin.from("profiles").select("user_id", { count: "exact", head: true }).gte("created_at", new Date(Date.now() - 30 * 86400000).toISOString()),
-          admin.from("store_transactions").select("id,user_id,status,subscription_status,created_at").order("created_at", { ascending: false }).limit(20000),
+          admin.from("store_transactions").select("id,user_id,product_id,status,subscription_status,created_at,updated_at,expires_at,refunded_at").order("created_at", { ascending: false }).limit(20000),
         ]);
         if (eventsResult.error || usersResult.error || newUsersResult.error || purchasesResult.error) throw new Error("statistics_query_failed");
         const events = eventsResult.data || [];
@@ -87,6 +87,40 @@ Deno.serve(async (req: Request) => {
         const dailyActive = Array.from(dayMap.entries()).map(([date, users]) => ({ date, active_users: users.size }));
         const eventCounts = Array.from(eventMap.entries()).map(([event, count]) => ({ event, count })).sort((a,b) => b.count-a.count);
         const tx = purchasesResult.data || [];
+        const productIds = [...new Set(tx.map(x => x.product_id).filter(Boolean))];
+        const { data: products, error: productsError } = productIds.length
+          ? await admin.from("store_products").select("id,plan_code,product_kind,amount_minor,currency,billing_period,recurring").in("id", productIds)
+          : { data: [], error: null };
+        if (productsError) throw new Error("statistics_products_query_failed");
+        const productById = new Map((products || []).map(x => [x.id, x]));
+        const now = Date.now();
+        const activeRecurring = tx.filter(x => {
+          const product = productById.get(x.product_id);
+          return x.status === "verified" && x.subscription_status === "active" &&
+            (!x.expires_at || Date.parse(x.expires_at) > now) &&
+            product?.recurring === true && product?.currency === "BRL";
+        });
+        const monthlyRevenueMinor = activeRecurring.reduce((sum, x) => {
+          const product = productById.get(x.product_id);
+          const amount = Number(product?.amount_minor || 0);
+          const period = String(product?.billing_period || "").toLowerCase();
+          return sum + (period === "yearly" || period === "annual" ? Math.round(amount / 12) : period === "monthly" ? amount : 0);
+        }, 0);
+        const payingUsers = new Set(activeRecurring.map(x => x.user_id).filter(Boolean));
+        const planCounts = new Map<string, number>();
+        for (const row of activeRecurring) {
+          const product = productById.get(row.product_id);
+          const label = String(product?.plan_code || "outro");
+          planCounts.set(label, (planCounts.get(label) || 0) + 1);
+        }
+        const churnedLast30d = tx.filter(x =>
+          ["cancelled","canceled","expired"].includes(String(x.subscription_status || "").toLowerCase()) &&
+          x.updated_at && Date.parse(x.updated_at) >= now - 30 * 86400000
+        ).length;
+        const churnDenominator = activeRecurring.length + churnedLast30d;
+        const planDistribution = [...planCounts.entries()].map(([plan, subscriptions]) => ({
+          plan, subscriptions, share_percent: activeRecurring.length ? Math.round(subscriptions / activeRecurring.length * 10000) / 100 : 0,
+        })).sort((a,b) => b.subscriptions-a.subscriptions);
         const totalUsers = usersResult.count ?? 0;
         const buyers = new Set(tx.filter(x => x.status === "verified" && x.user_id).map(x => x.user_id));
         const cohort = Array.from(firstSeen.entries()).filter(([, first]) => Date.parse(first + "T00:00:00Z") <= nowMs - 7 * 86400000);
@@ -109,7 +143,14 @@ Deno.serve(async (req: Request) => {
           daily_active_users: dailyActive,
           event_counts: eventCounts,
           verified_transactions: tx.filter(x => x.status === "verified").length,
-          active_subscriptions: tx.filter(x => x.subscription_status === "active").length,
+          active_subscriptions: activeRecurring.length,
+          mrr_minor: monthlyRevenueMinor,
+          arpu_minor: payingUsers.size ? Math.round(monthlyRevenueMinor / payingUsers.size) : 0,
+          paying_subscribers: payingUsers.size,
+          churned_subscriptions_30d: churnedLast30d,
+          churn_rate_30d_percent: churnDenominator ? Math.round(churnedLast30d / churnDenominator * 10000) / 100 : null,
+          plan_distribution: planDistribution,
+          subscription_metrics_note: "MRR estimado apenas com assinaturas verificadas, ativas, recorrentes e em BRL. Planos anuais são divididos por 12. Cancelamentos usam updated_at nos últimos 30 dias; a taxa é uma estimativa operacional, não um relatório oficial da Google Play.",
           analytics_status: events.length ? "available" : "collecting",
           note: events.length ? "Indicadores calculados a partir de eventos de uso e eventos automáticos de cadastro, residência e compra." : "Ainda não há eventos de uso suficientes. A atividade diária e retenção serão preenchidas conforme os usuários abrirem o aplicativo.",
         };
