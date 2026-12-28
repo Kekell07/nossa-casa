@@ -7,7 +7,7 @@ as $function$
 declare
   campaign_row record;
   recipient_row record;
-  notification_id uuid;
+  new_notification_id uuid;
   total_recipients integer;
 begin
   for campaign_row in
@@ -51,10 +51,10 @@ begin
         recipient_row.user_id,'system','admin_announcement',campaign_row.title,campaign_row.body,
         jsonb_build_object('campaign_id',campaign_row.id::text)
       )
-      returning id into notification_id;
+      returning id into new_notification_id;
 
       update public.admin_notification_recipients
-      set notification_id=notification_id,status='queued'
+      set notification_id=new_notification_id,status='queued'
       where id=recipient_row.id;
     end loop;
 
