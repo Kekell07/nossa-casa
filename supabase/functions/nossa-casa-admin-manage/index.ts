@@ -173,9 +173,8 @@ Deno.serve(async (req: Request) => {
         const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
         if (!uuidPattern.test(targetId)) return json({ error: "invalid_user_id" }, 400);
         if (targetId === authData.user.id) return json({ error: "cannot_change_own_access" }, 403);
-        const { data: targetRole, error: targetRoleError } = await admin.rpc("get_platform_admin_role", { p_user_id: targetId });
-        if (targetRoleError) throw new Error("target_role_check_failed");
-        if (targetRole) return json({ error: "administrator_account_protected" }, 403);
+        const { data: targetAllowed, error: targetCheckError } = await admin.rpc("admin_assert_user_access_target", { p_target: targetId });
+        if (targetCheckError || targetAllowed !== true) return json({ error: "administrator_account_protected" }, 403);
 
         const banUntil = active ? null : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
         const { data: updatedUser, error: updateError } = await admin.auth.admin.updateUserById(
