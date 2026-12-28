@@ -215,21 +215,23 @@ Deno.serve(async (req: Request) => {
         break;
       }
       case "system": {
-        const [users, tokens, pending, imports] = await Promise.all([
+        const [users, tokens, pending, imports, systemEvents] = await Promise.all([
           admin.from("profiles").select("user_id", { count: "exact", head: true }),
           admin.from("device_push_tokens").select("id", { count: "exact", head: true }).eq("active", true),
           admin.from("notifications").select("id", { count: "exact", head: true }).is("push_sent_at", null).gte("created_at", new Date(Date.now()-48*3600000).toISOString()),
           admin.from("admin_financial_imports").select("id", { count: "exact", head: true }),
+          admin.from("admin_system_events").select("id,severity,component,event_name,message,context,created_at").order("created_at", { ascending: false }).limit(20),
         ]);
-        if (users.error || tokens.error || pending.error || imports.error) throw new Error("system_health_query_failed");
+        if (users.error || tokens.error || pending.error || imports.error || systemEvents.error) throw new Error("system_health_query_failed");
         data = {
           database: "healthy",
           registered_users: users.count ?? 0,
           active_push_devices: tokens.count ?? 0,
           notifications_waiting_or_without_device: pending.count ?? 0,
           financial_import_batches: imports.count ?? 0,
+          recent_events: systemEvents.data || [],
           checked_at: new Date().toISOString(),
-          note: "O painel verifica o banco e as filas acessíveis. Diagnóstico detalhado de logs e falhas de versões será conectado na etapa de observabilidade.",
+          note: "O painel verifica banco, dispositivos, fila de push e falhas de entrega registradas. Erros de execução do provedor e falhas do dispositivo são registrados quando a integração informa a ocorrência.",
         };
         break;
       }
