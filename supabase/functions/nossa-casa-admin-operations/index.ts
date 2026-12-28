@@ -243,7 +243,7 @@ Deno.serve(async (req: Request) => {
         if (!target) return json({ error: "payment_reminder_user_not_found" }, 404);
         const playUrl = "https://play.google.com/store/account/subscriptions";
         const { data: notification, error } = await admin.from("notifications").insert({
-          user_id: userId, category: "subscription", event_type: "admin_payment_reminder", title, body: message,
+          user_id: userId, category: "system", event_type: "admin_payment_reminder", title, body: message,
           data: { url: playUrl, source: "admin_individual_payment_reminder" },
         }).select("id,user_id,title,created_at").single();
         if (error) throw new Error("payment_reminder_queue_failed");
