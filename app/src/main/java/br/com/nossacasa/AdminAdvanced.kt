@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -300,11 +301,17 @@ private fun writePdf(output: OutputStream, title: String, headers: List<String>,
 
 @Composable
 private fun AdminFinanceMetric(label: String, value: String) {
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall)
-            Text(value, fontWeight = FontWeight.Bold)
+    val background = when {
+        label.contains("Bruto", true) || label.contains("Líquido", true) -> AdminSoftGreen
+        label.contains("Taxa", true) || label.contains("Custos", true) -> AdminSoftNeutral
+        label.contains("Imposto", true) || label.contains("Reembolso", true) -> AdminSoftRed
+        else -> AdminSoftCream
+    }
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = background)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = AdminMuted)
+            Text(value, fontWeight = FontWeight.Bold, color = AdminText, style = MaterialTheme.typography.titleMedium)
         }
     }
 }
@@ -322,7 +329,7 @@ private fun AdminFinanceTrendChart(series: List<JsonObject>, range: Int) {
     }?.coerceAtLeast(1L) ?: 1L
     fun money(value: Long) = java.text.NumberFormat.getCurrencyInstance(Locale("pt","BR")).format(value / 100.0)
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Evolução financeira", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text("Valores mensais importados do relatório oficial. Resultado considera as despesas cadastradas.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
