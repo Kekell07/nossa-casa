@@ -292,6 +292,16 @@ internal fun AdminManagementSection(section: String) {
                                     AdminInfoLine("Situação", if (isBanned) "Suspensa até " + row.string("banned_until").take(10) else "Conta liberada")
                                     val owned = row.array("owned_households")
                                     if (owned.isNotEmpty()) Text("Residência própria: " + owned.joinToString { it.string("name") })
+                                    val currentSubscription = row["current_subscription"] as? JsonObject
+                                    if (currentSubscription != null) {
+                                        AdminInfoLine("Plano atual", currentSubscription.string("plan_code"))
+                                        AdminInfoLine("Assinatura", readableAdminStatus(currentSubscription.string("status")))
+                                        AdminInfoLine("Início", currentSubscription.string("started_at").take(10))
+                                        AdminInfoLine("Validade", currentSubscription.string("expires_at").ifBlank { "Não informada" }.take(10))
+                                        AdminInfoLine("Loja", currentSubscription.string("store"))
+                                    } else {
+                                        Text("Plano atual: nenhuma compra registrada", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                     TextButton(
                                         enabled = !saving,
                                         onClick = {
