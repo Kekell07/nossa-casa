@@ -979,23 +979,46 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                 }
                 "settings" -> {
                     if (role == "owner") {
-                        OutlinedTextField(settingKey, { settingKey = it }, Modifier.fillMaxWidth(), label = { Text("Chave da configuração") }, singleLine = true)
-                        OutlinedTextField(settingValue, { settingValue = it }, Modifier.fillMaxWidth(), label = { Text("Valor (texto ou JSON)") }, minLines = 2)
-                        OutlinedTextField(settingDescription, { settingDescription = it }, Modifier.fillMaxWidth(), label = { Text("Descrição") }, singleLine = true)
-                        Button(enabled = !saving && settingKey.length >= 2, onClick = {
-                        saving = true
-                        scope.launch {
-                            try {
-                                val value: JsonElement = runCatching { Json.parseToJsonElement(settingValue) }.getOrElse { JsonPrimitive(settingValue) }
-                                call("save_setting", buildJsonObject {
-                                    put("setting_key", settingKey.trim()); put("setting_value", value); put("description", settingDescription.trim())
-                                })
-                                settingKey = ""; settingValue = ""; settingDescription = ""
-                                message = "Configuração salva."; refresh++
-                            } catch (_: Throwable) { message = "Não foi possível salvar. Somente OWNER pode alterar." }
-                            finally { saving = false }
+                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("PARÂMETRO DE OPERAÇÃO", style = MaterialTheme.typography.labelSmall,
+                                    color = AdminGreen, fontWeight = FontWeight.Bold)
+                                Text("Escolha o ajuste que deseja atualizar.", style = MaterialTheme.typography.bodySmall, color = AdminMuted)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    FilterChip(selected = settingKey == "finance_google_fee_reference_percent",
+                                        onClick = { settingKey = "finance_google_fee_reference_percent" },
+                                        label = { Text("Taxa da loja") })
+                                    FilterChip(selected = settingKey == "finance_tax_reference_percent",
+                                        onClick = { settingKey = "finance_tax_reference_percent" },
+                                        label = { Text("Impostos") })
+                                }
+                                OutlinedTextField(settingValue, { settingValue = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
+                                    Modifier.fillMaxWidth(), label = { Text("Percentual") }, singleLine = true)
+                                OutlinedTextField(settingDescription, { settingDescription = it },
+                                    Modifier.fillMaxWidth(), label = { Text("Observação (opcional)") }, singleLine = true)
+                                Button(enabled = !saving && settingKey.isNotBlank() && settingValue.replace(',', '.').toDoubleOrNull() != null,
+                                    onClick = {
+                                        saving = true
+                                        scope.launch {
+                                            try {
+                                                call("save_setting", buildJsonObject {
+                                                    put("setting_key", settingKey)
+                                                    put("setting_value", JsonPrimitive(settingValue.replace(',', '.').toDouble()))
+                                                    put("description", settingDescription.trim())
+                                                })
+                                                settingKey = ""; settingValue = ""; settingDescription = ""
+                                                message = "Parâmetro atualizado."; refresh++
+                                            } catch (_: Throwable) { message = "Não foi possível atualizar o parâmetro." }
+                                            finally { saving = false }
+                                        }
+                                    }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(if (saving) "Salvando..." else "Salvar ajuste")
+                                }
+                            }
                         }
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Salvar configuração") }
                     }
                     message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                     data.advArray("settings").forEach { item ->
@@ -1003,7 +1026,8 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(adminSettingName(item.advString("setting_key")), fontWeight = FontWeight.SemiBold)
-                                Text("Parâmetro configurado", style = MaterialTheme.typography.bodySmall, color = AdminMuted)
+                                Text(if (item.advString("setting_key").contains("percent", true)) item["setting_value"].advText() + "%" else "Configurado",
+                                    style = MaterialTheme.typography.bodySmall, color = AdminMuted)
                                 Text(item.advString("description"), style = MaterialTheme.typography.bodySmall)
                             }
                         }
