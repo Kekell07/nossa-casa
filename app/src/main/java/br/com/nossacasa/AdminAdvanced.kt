@@ -99,6 +99,19 @@ private fun adminLabel(value: String): String = when (value.lowercase()) {
     "user" -> "Cliente"
     else -> value.replace("_", " ").replaceFirstChar { it.uppercase() }
 }
+private fun adminEventName(value: String): String = when (value.lowercase()) {
+    "user_created", "signup_completed" -> "Novo cadastro"
+    "subscription_created" -> "Nova assinatura"
+    "subscription_renewed" -> "Assinatura renovada"
+    "subscription_canceled", "subscription_cancelled" -> "Assinatura cancelada"
+    "payment_failed" -> "Falha no pagamento"
+    "notification_failed" -> "Falha no envio de notificação"
+    "login_failed" -> "Falha de acesso"
+    "database_error" -> "Falha no banco de dados"
+    "sync_failed" -> "Falha de sincronização"
+    "app_crash" -> "Falha no aplicativo"
+    else -> "Ocorrência do sistema"
+}
 private fun adminSettingName(key: String): String = when {
     key.contains("google_fee", true) -> "Taxa de referência da loja"
     key.contains("tax_reference", true) -> "Impostos de referência"
@@ -396,7 +409,7 @@ private fun AdminFinanceTrendChart(series: List<JsonObject>, range: Int) {
                         Text(label, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
                         Text("Receita bruta • " + money(gross), style = MaterialTheme.typography.labelSmall)
                         LinearProgressIndicator(progress = { (gross.toFloat()/maxValue).coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().height(7.dp))
-                        Text("Líquido Google • " + money(net), style = MaterialTheme.typography.labelSmall)
+                        Text("Líquido da Google Play • " + money(net), style = MaterialTheme.typography.labelSmall)
                         LinearProgressIndicator(progress = { (net.toFloat()/maxValue).coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth().height(7.dp), color = MaterialTheme.colorScheme.tertiary)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Despesas: " + money(costs), style = MaterialTheme.typography.labelSmall)
@@ -970,7 +983,7 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(adminLabel(event.advString("event_name")) + " • " + adminLabel(event.advString("severity")), fontWeight = FontWeight.SemiBold)
+                                Text(adminEventName(event.advString("event_name")) + " • " + adminLabel(event.advString("severity")), fontWeight = FontWeight.SemiBold)
                                 Text(event.advString("message"), style = MaterialTheme.typography.bodySmall)
                                 Text(event.advString("created_at").replace("T", " ").take(16), style = MaterialTheme.typography.labelSmall)
                             }
