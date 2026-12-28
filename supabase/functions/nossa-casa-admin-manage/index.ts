@@ -107,9 +107,10 @@ Deno.serve(async (req: Request) => {
         break;
       }
       case "users": {
-        const { data, error } = await admin.auth.admin.listUsers({ page, perPage });
+        const { data, error } = await admin.auth.admin.listUsers({ page, perPage: perPage + 1 });
         if (error) throw new Error("users_query_failed");
-        const ids = data.users.map((u) => u.id);
+        const pageUsers = data.users.slice(0, perPage);
+        const ids = pageUsers.map((u) => u.id);
         const [profilesResult, membershipsResult, householdsResult, transactionsResult] = ids.length
           ? await Promise.all([
               admin.from("profiles").select("user_id,display_name,created_at").in("user_id", ids),
@@ -132,8 +133,8 @@ Deno.serve(async (req: Request) => {
         const latestByUser = new Map<string, Record<string, unknown>>();
         for (const tx of transactionRows) if (!latestByUser.has(tx.user_id)) latestByUser.set(tx.user_id, tx);
         result = {
-          page, per_page: perPage,
-          users: data.users.map((u) => {
+          page, per_page: perPage, has_more: data.users.length > perPage,
+          users: pageUsers.map((u) => {
             const latest = latestByUser.get(u.id);
             const product = latest ? products.get(String(latest.product_id)) : null;
             return {
@@ -195,14 +196,18 @@ Deno.serve(async (req: Request) => {
       case "subscriptions": {
         const { data, error } = await admin.from("store_transactions")
           .select("id,store,product_id,user_id,household_id,status,subscription_status,expires_at,auto_renewing,created_at,verified_at,last_verified_at,order_id,latest_order_id")
-          .order("created_at", { ascending: false }).range((page - 1) * perPage, page * perPage - 1);
+          .order("created_at", { ascending: false }).range((page - 1) * perPage, page * perPage + perPage - 1);
         if (error) throw new Error("subscriptions_query_failed");
         const { data: attempts, error: attemptsError } = await admin.from("payment_attempts")
           .select("id,user_id,household_id,store,product_id,status,created_at,expires_at,provider_order_id,provider_reference_id")
-          .order("created_at", { ascending: false }).range((page - 1) * perPage, page * perPage - 1);
+          .order("created_at", { ascending: false }).range((page - 1) * perPage, page * perPage + perPage - 1);
         if (attemptsError) throw new Error("payment_attempts_query_failed");
-        const allUserIds = [...new Set([...(data || []).map((x) => x.user_id), ...(attempts || []).map((x) => x.user_id)])];
-        const allProductIds = [...new Set([...(data || []).map((x) => x.product_id), ...(attempts || []).map((x) => x.product_id)])];
+        const hasMore = (data || []).length > perPage;
+        const hasMoreAttempts = (attempts || []).length > perPage;
+        const pageRows = (data || []).slice(0, perPage);
+        const pageAttempts = (attempts || []).slice(0, perPage);
+        const allUserIds = [...new Set([...pageRows.map((x) => x.user_id), ...pageAttempts.map((x) => x.user_id)])];
+        const allProductIds = [...new Set([...pageRows.map((x) => x.product_id), ...pageAttempts.map((x) => x.product_id)])];
         const [productsResult, profilesResult] = await Promise.all([
           allProductIds.length
             ? admin.from("store_products").select("id,plan_code,product_kind,billing_period,amount_minor,currency,recurring").in("id", allProductIds)
@@ -215,13 +220,13 @@ Deno.serve(async (req: Request) => {
         const products = new Map((productsResult.data || []).map((x) => [x.id, x]));
         const profiles = new Map((profilesResult.data || []).map((x) => [x.user_id, x]));
         result = {
-          page, per_page: perPage,
-          subscriptions: (data || []).map((x) => ({
+          page, per_page: perPage, has_more: hasMore, has_more_attempts: hasMoreAttempts,
+          subscriptions: pageRows.map((x) => ({
             ...x,
             product: products.get(x.product_id) || null,
             display_name: profiles.get(x.user_id)?.display_name || "",
           })),
-          payment_attempts: (attempts || []).map((x) => ({
+          payment_attempts: pageAttempts.map((x) => ({
             ...x,
             product: products.get(x.product_id) || null,
             display_name: profiles.get(x.user_id)?.display_name || "",
