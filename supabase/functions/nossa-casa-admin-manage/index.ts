@@ -325,6 +325,15 @@ Deno.serve(async (req: Request) => {
             failed++;
           }
         }
+        const { error: resyncAuditError } = await admin.from("admin_operations_audit").insert({
+          actor_user_id: authData.user.id,
+          actor_role: String(adminRole),
+          action: "google_play.resync",
+          resource_type: "user",
+          resource_id: targetId,
+          details: { checked: candidates.length, updated, failed, skipped },
+        });
+        if (resyncAuditError) throw new Error("google_play_resync_audit_failed");
         result = { user_id: targetId, checked: candidates.length, updated, failed, skipped };
         break;
       }
