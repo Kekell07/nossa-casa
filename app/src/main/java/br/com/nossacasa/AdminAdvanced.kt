@@ -841,10 +841,10 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                                             minLines = 2
                                         )
                                         Text(
-                                            value.ifBlank { "0" },
-                                            style = MaterialTheme.typography.titleMedium,
+                                            if (value.isBlank()) "Aguardando dados" else value,
+                                            style = if (value.isBlank()) MaterialTheme.typography.bodySmall else MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = AdminText
+                                            color = if (value.isBlank()) AdminMuted else AdminText
                                         )
                                     }
                                 }
@@ -852,8 +852,16 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                             if (pair.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
-                    Text(data.advString("subscription_metrics_note"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Evolução de assinaturas • últimos 3 meses", fontWeight = FontWeight.SemiBold)
+                    if (data.advString("subscription_metrics_note").isNotBlank()) {
+                        Text(data.advString("subscription_metrics_note"),
+                            style = MaterialTheme.typography.bodySmall, color = AdminMuted)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Evolução de assinaturas", style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold, color = AdminText)
+                        Text("Novas adesões, cancelamentos e situações de atraso nos últimos meses.",
+                            style = MaterialTheme.typography.bodySmall, color = AdminMuted)
+                    }
                     val subscriptionSeries = data.advArray("subscription_monthly_series")
                     if (subscriptionSeries.isNotEmpty()) {
                         val maxSubscription = subscriptionSeries.maxOf { maxOf(
