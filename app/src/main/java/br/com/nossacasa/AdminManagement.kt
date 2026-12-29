@@ -234,56 +234,80 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
         }
 
         if (section == "access") {
-            OutlinedTextField(
-                value = adminEmail, onValueChange = { adminEmail = it },
-                modifier = Modifier.fillMaxWidth(), label = { Text("E-mail da conta Nossa Casa") }, singleLine = true
-            )
-            Text("NÍVEL DE ACESSO", style = MaterialTheme.typography.labelSmall, color = AdminMuted, fontWeight = FontWeight.Bold)
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White)
             ) {
-                listOf(
-                    "admin" to "Administrador",
-                    "finance" to "Financeiro",
-                    "support" to "Suporte",
-                    "viewer" to "Leitura"
-                ).forEach { (key, label) ->
-                    FilterChip(
-                        selected = adminRole == key,
-                        onClick = { adminRole = key },
-                        label = { Text(label) }
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Conceder acesso", style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold, color = AdminText)
+                    Text("Informe o e-mail já cadastrado no Nossa Casa e escolha somente as permissões necessárias.",
+                        style = MaterialTheme.typography.bodySmall, color = AdminMuted)
+                    OutlinedTextField(
+                        value = adminEmail, onValueChange = { adminEmail = it },
+                        modifier = Modifier.fillMaxWidth(), label = { Text("E-mail da conta") }, singleLine = true
                     )
+                    Text("PERFIL DE ACESSO", style = MaterialTheme.typography.labelSmall,
+                        color = AdminMuted, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            "admin" to "Administrador",
+                            "finance" to "Financeiro",
+                            "support" to "Suporte",
+                            "viewer" to "Somente leitura"
+                        ).forEach { (key, label) ->
+                            FilterChip(
+                                selected = adminRole == key,
+                                onClick = { adminRole = key },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                    Text(
+                        when (adminRole) {
+                            "admin" -> "Acesso amplo às áreas administrativas, exceto controles exclusivos do responsável principal."
+                            "finance" -> "Acesso às informações financeiras, custos e assinaturas."
+                            "support" -> "Acesso aos usuários, assinaturas e atendimento."
+                            else -> "Consulta às áreas permitidas, sem conceder funções de gerenciamento."
+                        },
+                        style = MaterialTheme.typography.bodySmall, color = AdminMuted
+                    )
+                    Button(
+                        enabled = !saving && adminEmail.contains("@") && adminRole in setOf("admin", "finance", "support", "viewer"),
+                        onClick = {
+                            saving = true
+                            message = null
+                            scope.launch {
+                                try {
+                                    val response = SupabaseProvider.client.functions.invoke(
+                                        function = "nossa-casa-admin-manage",
+                                        body = buildJsonObject {
+                                            put("action", "set_admin_role")
+                                            put("email", adminEmail.trim())
+                                            put("role", adminRole)
+                                            put("active", true)
+                                        }
+                                    )
+                                    response.body<JsonObject>()
+                                    message = "Permissão atualizada."
+                                    adminEmail = ""
+                                    load()
+                                } catch (_: Throwable) {
+                                    message = "Não foi possível atualizar. Confirme se a conta já existe e se você é OWNER."
+                                } finally { saving = false }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (saving) "Salvando..." else "Conceder / atualizar acesso") }
+                    message?.let { Text(it, color = AdminGreen, fontWeight = FontWeight.Medium) }
                 }
             }
-            Button(
-                enabled = !saving && adminEmail.contains("@") && adminRole in setOf("admin", "finance", "support", "viewer"),
-                onClick = {
-                    saving = true
-                    message = null
-                    scope.launch {
-                        try {
-                            val response = SupabaseProvider.client.functions.invoke(
-                                function = "nossa-casa-admin-manage",
-                                body = buildJsonObject {
-                                    put("action", "set_admin_role")
-                                    put("email", adminEmail.trim())
-                                    put("role", adminRole)
-                                    put("active", true)
-                                }
-                            )
-                            response.body<JsonObject>()
-                            message = "Permissão atualizada."
-                            adminEmail = ""
-                            load()
-                        } catch (_: Throwable) {
-                            message = "Não foi possível atualizar. Confirme se a conta já existe e se você é OWNER."
-                        } finally { saving = false }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text(if (saving) "Salvando..." else "Conceder / atualizar função") }
-            message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         }
 
         if (section == "costs") {
