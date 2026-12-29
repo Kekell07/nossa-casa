@@ -361,6 +361,12 @@ private fun writePdf(output: OutputStream, title: String, headers: List<String>,
     pdf.close()
 }
 
+private fun formatAdminMoney(minor: Long): String =
+    java.text.NumberFormat.getCurrencyInstance(Locale("pt", "BR")).format(minor / 100.0)
+
+private fun ledgerRowsCountLabel(count: Int): String =
+    if (count == 1) "1 lançamento" else "$count lançamentos"
+
 @Composable
 private fun AdminFinanceMetric(label: String, value: String) {
     val background = when {
@@ -655,23 +661,76 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                         }
                     }
                     AdminFinanceTrendChart(data.advArray("monthly_series"), 12)
-                    Text("Extrato de transações conciliadas", fontWeight = FontWeight.SemiBold)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Movimentações", style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold, color = AdminText)
+                            Text("Transações conciliadas no período", style = MaterialTheme.typography.bodySmall, color = AdminMuted)
+                        }
+                        Text(ledgerRowsCountLabel(data.advArray("entries").size),
+                            style = MaterialTheme.typography.labelMedium, color = AdminMuted)
+                    }
                     val ledgerRows = data.advArray("entries")
-                    if (ledgerRows.isEmpty()) Text("Nenhuma transação neste período.")
+                    if (ledgerRows.isEmpty()) {
+                        AdminAdvancedEmptyState(
+                            title = "Nenhuma movimentação neste período",
+                            description = "As transações aparecerão aqui depois da importação e conciliação do relatório oficial."
+                        )
+                    }
                     ledgerRows.take(100).forEach { entry ->
-                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+                        val grossValue = entry.advString("gross_minor").toLongOrNull() ?: 0L
+                        val feeValue = entry.advString("fee_minor").toLongOrNull() ?: 0L
+                        val taxValue = entry.advString("tax_minor").toLongOrNull() ?: 0L
+                        val refundValue = entry.advString("refund_minor").toLongOrNull() ?: 0L
+                        val netValue = entry.advString("net_minor").toLongOrNull() ?: 0L
+                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
                             border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
                             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(entry.advString("transaction_date").ifBlank { "Data não informada" }, fontWeight = FontWeight.SemiBold)
-                                Text("Moeda: " + entry.advString("currency_code") + " • Bruto: " +
-                                    java.text.NumberFormat.getCurrencyInstance(Locale("pt","BR")).format((entry.advString("gross_minor").toLongOrNull() ?: 0L) / 100.0),
-                                    style = MaterialTheme.typography.bodySmall)
-                                Text("Taxas: " + (entry.advString("fee_minor").toLongOrNull() ?: 0L) / 100.0 +
-                                    " • Impostos: " + (entry.advString("tax_minor").toLongOrNull() ?: 0L) / 100.0 +
-                                    " • Líquido: " + (entry.advString("net_minor").toLongOrNull() ?: 0L) / 100.0,
-                                    style = MaterialTheme.typography.bodySmall)
+                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(entry.advString("transaction_date").ifBlank { "Data não informada" },
+                                            fontWeight = FontWeight.SemiBold, color = AdminText)
+                                        Text("Moeda: " + entry.advString("currency_code").ifBlank { "Não informada" },
+                                            style = MaterialTheme.typography.labelSmall, color = AdminMuted)
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = AdminSoftGreen
+                                    ) {
+                                        Text(formatAdminMoney(netValue), modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = AdminGreen)
+                                    }
+                                }
+                                androidx.compose.material3.HorizontalDivider(color = AdminSoftNeutral)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Valor bruto", style = MaterialTheme.typography.bodySmall, color = AdminMuted)
+                                    Text(formatAdminMoney(grossValue), style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold, color = AdminText)
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Taxas da loja", style = MaterialTheme.typography.bodySmall, color = AdminMuted)
+                                    Text(formatAdminMoney(feeValue), style = MaterialTheme.typography.bodySmall, color = AdminText)
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Impostos", style = MaterialTheme.typography.bodySmall, color = AdminMuted)
+                                    Text(formatAdminMoney(taxValue), style = MaterialTheme.typography.bodySmall, color = AdminText)
+                                }
+                                if (refundValue != 0L) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("Reembolsos", style = MaterialTheme.typography.bodySmall, color = AdminMuted)
+                                        Text(formatAdminMoney(refundValue), style = MaterialTheme.typography.bodySmall, color = AdminRed)
+                                    }
+                                }
                             }
                         }
                     }
