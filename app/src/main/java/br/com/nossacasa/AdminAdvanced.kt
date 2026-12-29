@@ -1192,14 +1192,33 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                         }
                     }
                     message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-                    data.advArray("settings").forEach { item ->
-                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(adminSettingName(item.advString("setting_key")), fontWeight = FontWeight.SemiBold)
-                                Text(if (item.advString("setting_key").contains("percent", true)) item["setting_value"].advText() + "%" else "Configurado",
-                                    style = MaterialTheme.typography.bodySmall, color = AdminMuted)
-                                Text(item.advString("description"), style = MaterialTheme.typography.bodySmall)
+                    val configuredSettings = data.advArray("settings")
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Ajustes cadastrados", style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold, color = AdminText)
+                        Text("Parâmetros atualmente registrados no sistema.",
+                            style = MaterialTheme.typography.bodySmall, color = AdminMuted)
+                    }
+                    if (configuredSettings.isEmpty()) {
+                        AdminAdvancedEmptyState(
+                            title = "Nenhum parâmetro cadastrado",
+                            description = "Os ajustes disponíveis aparecerão aqui depois de serem configurados."
+                        )
+                    } else {
+                        configuredSettings.forEach { item ->
+                            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text(adminSettingName(item.advString("setting_key")), fontWeight = FontWeight.SemiBold,
+                                        color = AdminText)
+                                    Text(if (item.advString("setting_key").contains("percent", true)) item["setting_value"].advText() + "%" else "Configurado",
+                                        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = AdminGreen)
+                                    if (item.advString("description").isNotBlank()) {
+                                        Text(item.advString("description"), style = MaterialTheme.typography.bodySmall, color = AdminMuted)
+                                    }
+                                }
                             }
                         }
                     }
