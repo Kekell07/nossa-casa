@@ -255,7 +255,8 @@ class MainActivity : FragmentActivity() {
                     } else {
                         biometricUnlocked = true
                         if (recentPasswordAuth) prefs.edit().remove("recent_password_auth").apply()
-                        NossaCasaApp(
+                        AdminModeGate(onSignOut = { biometricUnlocked = false; signOut() }) { onReturnToAdmin ->
+                            NossaCasaApp(
                             biometricEnabled = biometricEnabled,
                             onEnableBiometric = {
                                 val available = BiometricManager.from(this@MainActivity)
@@ -288,8 +289,10 @@ class MainActivity : FragmentActivity() {
                             onPaletteChange = { selected ->
                                 paletteMode = selected
                                 prefs.edit().putString("palette_mode", selected).apply()
-                            }
+                            },
+                            onReturnToAdmin = onReturnToAdmin
                         )
+                        }
                     }
                 }
             }
@@ -381,7 +384,7 @@ internal fun nextTaskId(tasks: List<HouseTask>): Int = (tasks.maxOfOrNull { it.i
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Unit, onDisableBiometric: () -> Unit, onSignOut: () -> Unit, pendingInviteToken: String?, onInviteAccepted: () -> Unit, themeMode: String, onThemeChange: (String) -> Unit, paletteMode: String, onPaletteChange: (String) -> Unit) {
+internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Unit, onDisableBiometric: () -> Unit, onSignOut: () -> Unit, pendingInviteToken: String?, onInviteAccepted: () -> Unit, themeMode: String, onThemeChange: (String) -> Unit, paletteMode: String, onPaletteChange: (String) -> Unit, onReturnToAdmin: (() -> Unit)? = null) {
     var tab by remember { mutableStateOf(Tab.HOME) }
     var accountPurchaseTarget by remember { mutableStateOf<String?>(null) }
     val tabHistory = remember { mutableStateListOf<Tab>() }
@@ -712,7 +715,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
                     Tab.HABITS -> HabitsScreen(habits, completedHabits, repository)
                     Tab.CHAT -> ChatScreen(repository) { unreadMessageCount = it }
                     Tab.SETTINGS -> SettingsScreen(themeMode, onThemeChange, paletteMode, onPaletteChange, biometricUiEnabled, { enabled -> biometricUiEnabled = enabled; if (enabled) onEnableBiometric() else onDisableBiometric() }, shortcuts, { key, checked -> shortcuts = if (checked) shortcuts + key else shortcuts - key; shortcutPrefs.edit().putStringSet("shortcuts", shortcuts).apply() }, homeDisplayName, if (householdPlan == "individual") "Como você quer ser chamado?" else "Como a família deseja ser chamada?", { value -> homeDisplayName = value; homePrefs.edit().putString("name_$pendingOwnerId", value).apply() }, onSignOut)
-                    Tab.USER -> UserScreen(repository, onSignOut, accountPurchaseTarget) { accountPurchaseTarget = null }
+                    Tab.USER -> UserScreen(repository, onSignOut, accountPurchaseTarget, onReturnToAdmin) { accountPurchaseTarget = null }
                 }
             }
         }
@@ -720,7 +723,7 @@ internal fun NossaCasaApp(biometricEnabled: Boolean, onEnableBiometric: () -> Un
 }
 
 @Composable
-private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, initialPurchaseTarget: String?, onPurchaseTargetConsumed: () -> Unit) {
+private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, initialPurchaseTarget: String?, onReturnToAdmin: (() -> Unit)?, onPurchaseTargetConsumed: () -> Unit) {
     val context = LocalContext.current
     val currentUserId = SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty()
     val notificationRepository = remember { NotificationRepository() }
@@ -1363,6 +1366,34 @@ private fun UserScreen(repository: HouseholdRepository, onSignOut: () -> Unit, i
                 }
             )
         }
+        if (onReturnToAdmin != null) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(Icons.Default.AdminPanelSettings, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Central administrativa", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                        Text("Acesse novamente o painel de gerenciamento.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                    }
+                    Button(
+                        onClick = onReturnToAdmin,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary, contentColor = MaterialTheme.colorScheme.onTertiary)
+                    ) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Voltar")
+                    }
+                }
+            }
+        }
         OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Logout, contentDescription = null)
             Spacer(Modifier.width(8.dp))
@@ -1568,6 +1599,7 @@ private fun SettingsScreen(
                 }
             }
         }
+        SupportCenterCard()
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
