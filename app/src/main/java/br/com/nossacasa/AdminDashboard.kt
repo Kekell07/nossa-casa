@@ -332,36 +332,20 @@ private fun AdminDashboardScreen(
             item {
                 if (selectedSection == "overview") {
                     Column(
-                        Modifier.fillMaxWidth().padding(top = 10.dp)
-                            .background(AdminGreen, RoundedCornerShape(26.dp)).padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(13.dp)
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("NOSSA CASA  /  GESTÃO", style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.76f), fontWeight = FontWeight.Bold)
-                                Text("Visão geral", style = MaterialTheme.typography.headlineMedium,
-                                    fontWeight = FontWeight.Bold, color = Color.White)
-                            }
-                            Box(Modifier.size(44.dp).background(Color.White.copy(alpha = 0.14f), CircleShape),
-                                contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Shield, contentDescription = null,
-                                    tint = Color.White, modifier = Modifier.size(23.dp))
-                            }
-                        }
-                        Text("Acompanhe a operação, identifique pendências e acesse as áreas principais.",
-                            style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Row(verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                Box(Modifier.size(7.dp).background(Color(0xFFB8E3C0), CircleShape))
-                                Text("Sessão autorizada", style = MaterialTheme.typography.labelMedium,
-                                    color = Color.White.copy(alpha = 0.94f))
-                            }
-                            Text(adminRoleName(role), style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.94f))
+                        Text("DASHBOARD ADMINISTRATIVO", style = MaterialTheme.typography.labelSmall,
+                            color = AdminGreen, fontWeight = FontWeight.Bold)
+                        Text("Visão geral", style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold, color = AdminText)
+                        Text("Acompanhe o desempenho e a operação do Nossa Casa.",
+                            style = MaterialTheme.typography.bodyMedium, color = AdminMuted)
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Box(Modifier.size(7.dp).background(AdminGreen, CircleShape))
+                            Text("Acesso autorizado • ${adminRoleName(role)}",
+                                style = MaterialTheme.typography.labelSmall, color = AdminMuted)
                         }
                     }
                 } else {
@@ -377,39 +361,38 @@ private fun AdminDashboardScreen(
             }
             if (selectedSection == "overview") {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Acessos rápidos", style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold, color = AdminText)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                            listOf(
-                                Triple("users", "Usuários", "Base de clientes"),
-                                Triple("subscriptions", "Assinaturas", "Planos e status"),
-                                Triple("finance", "Financeiro", "Receitas e taxas")
-                            ).filter { entry -> visibleSections.any { it.key == entry.first } }.forEach { entry ->
-                                Card(
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(17.dp),
-                                    border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
-                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        listOf(
+                            "overview" to "Painel",
+                            "users" to "Usuários",
+                            "subscriptions" to "Assinaturas",
+                            "finance" to "Financeiro"
+                        ).filter { pair -> pair.first == "overview" || visibleSections.any { it.key == pair.first } }
+                            .forEach { (key, label) ->
+                                androidx.compose.material3.FilterChip(
+                                    selected = key == "overview",
                                     onClick = {
-                                        val targetArea = visibleAreas.firstOrNull { entry.first in it.sections }
-                                        if (targetArea != null) {
-                                            selectedArea = targetArea.key
-                                            selectedSection = entry.first
+                                        if (key == "overview") {
+                                            selectedArea = "home"
+                                            selectedSection = "overview"
+                                        } else {
+                                            val targetArea = visibleAreas.firstOrNull { key in it.sections }
+                                            if (targetArea != null) {
+                                                selectedArea = targetArea.key
+                                                selectedSection = key
+                                            }
                                         }
-                                    }
-                                ) {
-                                    Column(Modifier.fillMaxWidth().padding(11.dp),
-                                        verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Text(entry.second, style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold, color = AdminGreen)
-                                        Text(entry.third, style = MaterialTheme.typography.labelSmall,
-                                            color = AdminMuted)
-                                    }
-                                }
+                                    },
+                                    label = { Text(label) }
+                                )
                             }
-                        }
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { drawerScope.launch { drawerState.open() } },
+                            shape = RoundedCornerShape(50)
+                        ) { Text("Mais") }
                     }
                 }
             } else {
@@ -682,7 +665,7 @@ private fun AdminMetricCard(
     accent: Color
 ) {
     Card(
-        modifier = modifier.height(148.dp),
+        modifier = modifier.height(116.dp),
         shape = RoundedCornerShape(22.dp),
         border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
