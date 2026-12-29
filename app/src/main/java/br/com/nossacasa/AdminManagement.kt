@@ -102,6 +102,7 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
     var pendingUserId by remember { mutableStateOf<String?>(null) }
     var pendingUserName by remember { mutableStateOf("") }
     var pendingUserIsBanned by remember { mutableStateOf(false) }
+    var selectedUser by remember { mutableStateOf<JsonObject?>(null) }
     var currentPage by remember(section) { mutableStateOf(1) }
     var searchQuery by remember(section) { mutableStateOf("") }
     var statusFilter by remember(section) { mutableStateOf("all") }
@@ -401,7 +402,57 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (saving) "Salvando..." else if (editingId != null) "Atualizar custo" else "Adicionar custo") }
-            message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+            selectedUser?.let { user ->
+            val subscription = user["current_subscription"] as? JsonObject
+            val suspended = user.string("is_banned") == "true"
+            AlertDialog(
+                onDismissRequest = { selectedUser = null },
+                title = { Text("Perfil do usuário") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(user.string("display_name").ifBlank { "Usuário" },
+                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(user.string("email"), color = AdminMuted)
+                        AdminInfoLine("Cadastro", user.string("created_at").take(10))
+                        AdminInfoLine("Último acesso", user.string("last_sign_in_at").ifBlank { "Ainda não registrado" }.take(19))
+                        AdminInfoLine("Residências", user.string("households").ifBlank { "0" })
+                        val owned = user.array("owned_households")
+                        if (owned.isNotEmpty()) AdminInfoLine("Residência", owned.joinToString { it.string("name") })
+                        Text("ASSINATURA ATUAL", color = AdminGreen,
+                            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        if (subscription != null) {
+                            AdminInfoLine("Plano", adminPlanName(subscription.string("plan_code")))
+                            AdminInfoLine("Situação", readableAdminStatus(subscription.string("status")))
+                            AdminInfoLine("Início", subscription.string("started_at").take(10))
+                            AdminInfoLine("Validade", subscription.string("expires_at").ifBlank { "Não informada" }.take(10))
+                            AdminInfoLine("Origem", adminDisplayValue(subscription.string("store")))
+                        } else {
+                            Text("Nenhuma assinatura registrada.", color = AdminMuted,
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text("Ações da conta", color = AdminGreen,
+                            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text("A situação da assinatura não é alterada ao suspender ou reativar o acesso.",
+                            color = AdminMuted, style = MaterialTheme.typography.bodySmall)
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !saving,
+                        onClick = {
+                            pendingUserId = user.string("id")
+                            pendingUserName = user.string("display_name").ifBlank { user.string("email") }
+                            pendingUserIsBanned = suspended
+                            selectedUser = null
+                        }
+                    ) { Text(if (suspended) "Reativar usuário" else "Suspender usuário") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { selectedUser = null }) { Text("Fechar") }
+                }
+            )
+        }
+        message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                 }
             }
         }
@@ -567,85 +618,50 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             when (section) {
                                 "users" -> {
-                                    Text(row.string("display_name").ifBlank { "Usuário" }, fontWeight = FontWeight.SemiBold, color = AdminText)
-                                    Text(row.string("email"), color = AdminMuted)
                                     val currentSubscription = row["current_subscription"] as? JsonObject
+                                    val isBanned = row.string("is_banned") == "true"
                                     val customerStatus = when {
-                                        row.string("is_banned") == "true" -> "Bloqueado"
+                                        isBanned -> "Suspenso"
                                         currentSubscription?.string("status") == "active" -> "Assinante"
                                         else -> "Gratuito"
                                     }
-                                    Text(customerStatus, color = when (customerStatus) {
-                                        "Bloqueado" -> AdminRed
-                                        "Assinante" -> AdminGreen
-                                        else -> AdminMuted
-                                    }, fontWeight = FontWeight.SemiBold)
-                                    AdminInfoLine("Cadastro", row.string("created_at").take(10))
-                                    AdminInfoLine("Residências", row.string("households").ifBlank { "0" })
-                                    AdminInfoLine("Último acesso", row.string("last_sign_in_at").ifBlank { "Ainda não registrado" }.take(19))
-                                    val isBanned = row.string("is_banned") == "true"
-                                    AdminInfoLine("Situação", if (isBanned) "Suspensa até " + row.string("banned_until").take(10) else "Conta liberada")
-                                    val owned = row.array("owned_households")
-                                    if (owned.isNotEmpty()) Text("Residência própria: " + owned.joinToString { it.string("name") })
-                                    if (currentSubscription != null) {
-                                        AdminInfoLine("Plano atual", currentSubscription.string("plan_code"))
-                                        AdminInfoLine("Assinatura", readableAdminStatus(currentSubscription.string("status")))
-                                        AdminInfoLine("Início", currentSubscription.string("started_at").take(10))
-                                        AdminInfoLine("Validade", currentSubscription.string("expires_at").ifBlank { "Não informada" }.take(10))
-                                        AdminInfoLine("Origem da assinatura", adminDisplayValue(currentSubscription.string("store")))
-                                    } else {
-                                        Text("Plano atual: nenhuma compra registrada", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                    TextButton(
-                                        enabled = !saving,
-                                        onClick = {
-                                            pendingUserId = row.string("id")
-                                            pendingUserName = row.string("display_name").ifBlank { row.string("email") }
-                                            pendingUserIsBanned = isBanned
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(11.dp),
+                                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                                    ) {
+                                        val initials = row.string("display_name").trim().split(" ")
+                                            .filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }
+                                        androidx.compose.foundation.layout.Box(
+                                            Modifier.size(42.dp).background(AdminSoftGreen, RoundedCornerShape(50)),
+                                            contentAlignment = androidx.compose.ui.Alignment.Center
+                                        ) {
+                                            Text(initials.ifBlank { "NC" }, color = AdminGreen, fontWeight = FontWeight.Bold)
                                         }
-                                    ) { Text(if (isBanned) "Reativar conta" else "Suspender por 7 dias") }
-                                    if (currentSubscription?.string("status") in setOf("on_hold", "grace_period")) {
-                                        TextButton(enabled = !saving, onClick = {
-                                            saving = true
-                                            message = null
-                                            scope.launch {
-                                                try {
-                                                    SupabaseProvider.client.functions.invoke(
-                                                        function = "nossa-casa-admin-operations",
-                                                        body = buildJsonObject {
-                                                            put("action", "send_individual_payment_reminder")
-                                                            put("user_id", row.string("id"))
-                                                        }
-                                                    ).body<JsonObject>()
-                                                    message = "Lembrete individual adicionado à fila de notificações."
-                                                } catch (_: Throwable) {
-                                                    message = "Não foi possível enviar o lembrete. Verifique a conexão e as permissões."
-                                                } finally { saving = false }
-                                            }
-                                        }) { Text("Enviar lembrete de pagamento") }
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(row.string("display_name").ifBlank { "Usuário" },
+                                                fontWeight = FontWeight.SemiBold, color = AdminText)
+                                            Text(row.string("email"), color = AdminMuted,
+                                                style = MaterialTheme.typography.bodySmall)
+                                            Text(customerStatus, color = when (customerStatus) {
+                                                "Suspenso" -> AdminRed
+                                                "Assinante" -> AdminGreen
+                                                else -> AdminMuted
+                                            }, fontWeight = FontWeight.SemiBold,
+                                                style = MaterialTheme.typography.labelSmall)
+                                        }
                                     }
-                                    if (role in setOf("owner", "admin") && currentSubscription?.string("store") == "google_play" && currentSubscription?.string("billing_period") in setOf("monthly", "yearly")) {
-                                        TextButton(enabled = !saving, onClick = {
-                                            saving = true
-                                            message = null
-                                            scope.launch {
-                                                try {
-                                                    val response = SupabaseProvider.client.functions.invoke(
-                                                        function = "nossa-casa-admin-manage",
-                                                        body = buildJsonObject {
-                                                            put("action", "resync_google_play_user")
-                                                            put("user_id", row.string("id"))
-                                                        }
-                                                    ).body<JsonObject>()
-                                                    val sync = response["data"] as? JsonObject
-                                                    message = "Google Play: ${sync?.string("updated") ?: "0"} atualizada(s), ${sync?.string("failed") ?: "0"} falha(s), ${sync?.string("skipped") ?: "0"} ignorada(s)."
-                                                    load()
-                                                } catch (_: Throwable) {
-                                                    message = "Não foi possível sincronizar. Verifique se a integração Google Play está configurada e se a compra pertence a esta conta."
-                                                } finally { saving = false }
-                                            }
-                                        }) { Text("Atualizar dados da Google Play") }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("Cadastro: " + row.string("created_at").take(10),
+                                            style = MaterialTheme.typography.labelSmall, color = AdminMuted)
+                                        Text("Residências: " + row.string("households").ifBlank { "0" },
+                                            style = MaterialTheme.typography.labelSmall, color = AdminMuted)
                                     }
+                                    androidx.compose.material3.OutlinedButton(
+                                        onClick = { selectedUser = row },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) { Text("Ver perfil e ações") }
                                 }
                                 "finance" -> {
                                     val product = row["product"] as? JsonObject
