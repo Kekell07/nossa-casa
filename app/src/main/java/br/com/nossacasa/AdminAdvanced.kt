@@ -555,10 +555,22 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                 )
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { scope.launch { load() } }) { Text("Atualizar") }
-            TextButton(onClick = { pdfLauncher.launch("Nossa-Casa-" + section + ".pdf") }) { Text("Exportar PDF") }
-            TextButton(onClick = { xlsxLauncher.launch("Nossa-Casa-" + section + ".xlsx") }) { Text("Exportar planilha") }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White)
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = { scope.launch { load() } }) { Text("Atualizar") }
+                TextButton(onClick = { pdfLauncher.launch("Nossa-Casa-" + section + ".pdf") }) { Text("PDF") }
+                TextButton(onClick = { xlsxLauncher.launch("Nossa-Casa-" + section + ".xlsx") }) { Text("Planilha") }
+            }
         }
         if (section == "statistics" || section == "finance") {
             FilterChip(selected = showDemoData, onClick = { showDemoData = !showDemoData }, label = { Text(if (showDemoData) "Ocultar demonstração" else "Ver dados demonstrativos") })
@@ -823,9 +835,39 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                         Text("Ainda não há assinaturas recorrentes verificadas para distribuir por plano.", style = MaterialTheme.typography.bodySmall, color = AdminMuted)
                     }
                     Text(data.advString("note"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Atividade diária", fontWeight = FontWeight.SemiBold)
-                    data.advArray("daily_active_users").takeLast(30).forEach { day ->
-                        Text(day.advString("date") + ": " + day.advString("active_users") + " usuários ativos")
+                    Text("Atividade diária", fontWeight = FontWeight.SemiBold, color = AdminText)
+                    val dailyActivity = data.advArray("daily_active_users").takeLast(14)
+                    val maxDaily = dailyActivity.maxOfOrNull { it.advString("active_users").toIntOrNull() ?: 0 }?.coerceAtLeast(1) ?: 1
+                    if (dailyActivity.isEmpty()) {
+                        AdminAdvancedEmptyState(
+                            title = "Atividade ainda não registrada",
+                            description = "Os dados diários serão apresentados aqui quando houver eventos de uso disponíveis."
+                        )
+                    } else {
+                        Card(
+                            Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White)
+                        ) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Usuários ativos por dia", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                dailyActivity.forEach { day ->
+                                    val active = day.advString("active_users").toIntOrNull() ?: 0
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(day.advString("date").takeLast(5), modifier = Modifier.width(52.dp), style = MaterialTheme.typography.labelSmall, color = AdminMuted)
+                                        LinearProgressIndicator(
+                                            progress = { (active.toFloat() / maxDaily).coerceIn(0f, 1f) },
+                                            modifier = Modifier.weight(1f).height(7.dp),
+                                            color = AdminGreen,
+                                            trackColor = AdminSoftGreen
+                                        )
+                                        Text(active.toString(), modifier = Modifier.width(36.dp), textAlign = TextAlign.End, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = AdminText)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 "notifications" -> {
@@ -965,15 +1007,31 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                         "Notificações pendentes ou sem dispositivo" to data.advString("notifications_waiting_or_without_device"),
                         "Lotes financeiros" to data.advString("financial_import_batches")
                     ).forEach { (label, value) ->
-                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                            Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(label); Text(value.ifBlank { "0" }, fontWeight = FontWeight.Bold)
+                        Card(
+                            Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White)
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    Modifier.size(34.dp).clip(CircleShape).background(AdminSoftGreen),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("•", color = AdminGreen, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                                }
+                                Text(label, modifier = Modifier.weight(1f), color = AdminMuted, style = MaterialTheme.typography.bodySmall)
+                                Text(value.ifBlank { "0" }, fontWeight = FontWeight.Bold, color = AdminText, style = MaterialTheme.typography.titleMedium)
                             }
                         }
                     }
                     Text(data.advString("note"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Ocorrências recentes", fontWeight = FontWeight.SemiBold)
+                    Text("Ocorrências recentes", fontWeight = FontWeight.SemiBold, color = AdminText)
                     val systemEvents = data.advArray("recent_events")
                     if (systemEvents.isEmpty()) AdminAdvancedEmptyState(
                         title = "Nenhuma ocorrência registrada",
@@ -1070,19 +1128,31 @@ private fun AdminSupportTicketCard(ticket: JsonObject, canManage: Boolean, onRep
                 color = AdminMuted
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "SITUAÇÃO • " + adminLabel(ticket.advString("status")).uppercase(),
+                Surface(
                     modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = AdminGreen
-                )
-                Text(
-                    "PRIORIDADE • " + adminLabel(ticket.advString("priority")).uppercase(),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = if (ticket.advString("priority") in setOf("high", "urgent")) Color(0xFFB93838) else AdminMuted
-                )
+                    shape = RoundedCornerShape(9.dp),
+                    color = AdminSoftGreen
+                ) {
+                    Text(
+                        adminLabel(ticket.advString("status")),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AdminGreen
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(9.dp),
+                    color = if (ticket.advString("priority") in setOf("high", "urgent")) AdminSoftRed else AdminSoftNeutral
+                ) {
+                    Text(
+                        "Prioridade: " + adminLabel(ticket.advString("priority")),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (ticket.advString("priority") in setOf("high", "urgent")) Color(0xFFB93838) else AdminMuted
+                    )
+                }
             }
             ticket.advArray("messages").takeLast(4).forEach { item ->
                 Text((if (item.advString("author_kind") == "admin") "Equipe: " else "Cliente: ") + item.advString("message"), style = MaterialTheme.typography.bodySmall)
