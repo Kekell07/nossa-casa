@@ -443,32 +443,16 @@ private fun AdminDashboardScreen(
                     AdminSubscriptionDistribution(overview)
                 }
                 item {
-                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
-                        border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("Evolução mensal", style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold, color = AdminText)
-                                Text("Novos cadastros, cancelamentos e receita ao longo do tempo.",
-                                    style = MaterialTheme.typography.bodySmall, color = AdminMuted)
-                            }
-                            Box(Modifier.fillMaxWidth().height(112.dp)
-                                .background(AdminBg, RoundedCornerShape(16.dp)).padding(14.dp),
-                                contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Icon(Icons.Default.Refresh, contentDescription = null, tint = AdminMuted)
-                                    Text("Histórico mensal não conectado", style = MaterialTheme.typography.labelLarge,
-                                        color = AdminText, fontWeight = FontWeight.SemiBold)
-                                    Text("O painel exibirá o gráfico quando houver dados históricos disponíveis.",
-                                        style = MaterialTheme.typography.bodySmall, color = AdminMuted,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                }
-                            }
+                    AdminDashboardInsights(
+                        onOpenStatistics = {
+                            val target = visibleAreas.firstOrNull { "statistics" in it.sections }
+                            if (target != null) { selectedArea = target.key; selectedSection = "statistics" }
+                        },
+                        onOpenSystem = {
+                            val target = visibleAreas.firstOrNull { "system" in it.sections }
+                            if (target != null) { selectedArea = target.key; selectedSection = "system" }
                         }
-                    }
+                    )
                 }
                 item {
                     val attention = overview.subscriptions.grace_period + overview.subscriptions.on_hold
@@ -487,6 +471,10 @@ private fun AdminDashboardScreen(
                                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = AdminText)
                             Text("Em período de carência: ${overview.subscriptions.grace_period}  •  Em espera: ${overview.subscriptions.on_hold}",
                                 style = MaterialTheme.typography.bodySmall, color = AdminMuted)
+                            TextButton(onClick = {
+                                val target = visibleAreas.firstOrNull { "subscriptions" in it.sections }
+                                if (target != null) { selectedArea = target.key; selectedSection = "subscriptions" }
+                            }) { Text("Ver assinaturas pendentes") }
                         }
                     }
                 }
@@ -609,46 +597,32 @@ private fun AdminSubscriptionDistribution(overview: AdminOverview) {
 
 @Composable
 private fun AdminMetricGrid(overview: AdminOverview) {
-    val attention = overview.subscriptions.grace_period + overview.subscriptions.on_hold
+    val revenue = overview.financials.revenue_net_minor
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             AdminMetricCard(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Default.People,
-                label = "Usuários",
-                value = overview.users.total.toString(),
-                detail = "Cadastrados",
-                container = AdminSoftGreen,
-                accent = AdminGreen
+                modifier = Modifier.weight(1f), icon = Icons.Default.People,
+                label = "Usuários", value = overview.users.total.toString(),
+                detail = "Cadastrados", container = AdminSoftGreen, accent = AdminGreen
             )
             AdminMetricCard(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Default.CreditCard,
-                label = "Assinaturas",
-                value = overview.subscriptions.active.toString(),
-                detail = "Ativas",
-                container = AdminSoftNeutral,
-                accent = Color(0xFF4A5D50)
+                modifier = Modifier.weight(1f), icon = Icons.Default.CreditCard,
+                label = "Assinantes ativos", value = overview.subscriptions.active.toString(),
+                detail = "Pagamentos ativos", container = AdminSoftNeutral, accent = Color(0xFF4A5D50)
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             AdminMetricCard(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Default.PersonAdd,
-                label = "Novos usuários",
-                value = overview.users.new_this_month.toString(),
-                detail = "Neste mês",
-                container = AdminSoftCream,
-                accent = Color(0xFF9C7A3C)
+                modifier = Modifier.weight(1f), icon = Icons.Default.PersonAdd,
+                label = "Novos usuários", value = overview.users.new_this_month.toString(),
+                detail = "Neste mês", container = AdminSoftCream, accent = Color(0xFF9C7A3C)
             )
             AdminMetricCard(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Default.WarningAmber,
-                label = "Atenção",
-                value = attention.toString(),
-                detail = "Precisam de atenção",
-                container = AdminSoftRed,
-                accent = AdminRed
+                modifier = Modifier.weight(1f), icon = Icons.Default.CreditCard,
+                label = "Receita líquida",
+                value = revenue?.let { java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt","BR")).format(it / 100.0) } ?: "—",
+                detail = if (revenue == null) "Aguardando conciliação" else "Valor conciliado",
+                container = AdminSoftGreen, accent = AdminGreen
             )
         }
     }
