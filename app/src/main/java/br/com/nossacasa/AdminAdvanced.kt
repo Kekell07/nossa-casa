@@ -1040,30 +1040,62 @@ internal fun AdminAdvancedSection(section: String, role: String) {
                 }
                 "support" -> {
                     val tickets = data.advArray("tickets")
-                    if (tickets.isEmpty()) Text("Nenhum chamado recebido.")
-                    tickets.forEach { ticket ->
-                        AdminSupportTicketCard(ticket, canManage = role in setOf("owner","admin","support"), onReply = { reply ->
-                            scope.launch {
-                                runCatching {
-                                    call("reply_ticket", buildJsonObject { put("id", ticket.advString("id")); put("message", reply) })
-                                    message = "Resposta enviada."; refresh++
-                                }.onFailure { message = "Não foi possível enviar a resposta." }
+                    val unresolvedCount = tickets.count { it.advString("status") !in setOf("resolved", "closed") }
+                    Card(
+                        Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White)
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("Central de atendimento", style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold, color = AdminText)
+                                Text("Acompanhe solicitações e responda aos usuários.",
+                                    style = MaterialTheme.typography.bodySmall, color = AdminMuted)
                             }
-                        }, onStatus = { status ->
-                            scope.launch {
-                                runCatching {
-                                    call("update_ticket", buildJsonObject { put("id", ticket.advString("id")); put("status", status) })
-                                    message = "Chamado atualizado."; refresh++
-                                }.onFailure { message = "Não foi possível atualizar o chamado." }
+                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(unresolvedCount.toString(), style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold, color = if (unresolvedCount > 0) AdminGreen else AdminText)
+                                Text("em aberto", style = MaterialTheme.typography.labelSmall, color = AdminMuted)
                             }
-                        }, onPriority = { priority ->
-                            scope.launch {
-                                runCatching {
-                                    call("update_ticket", buildJsonObject { put("id", ticket.advString("id")); put("priority", priority) })
-                                    message = "Prioridade atualizada."; refresh++
-                                }.onFailure { message = "Não foi possível atualizar a prioridade." }
-                            }
-                        })
+                        }
+                    }
+                    if (tickets.isEmpty()) {
+                        AdminAdvancedEmptyState(
+                            title = "Nenhum chamado recebido",
+                            description = "Quando um usuário entrar em contato, a solicitação aparecerá aqui para acompanhamento."
+                        )
+                    } else {
+                        tickets.forEach { ticket ->
+                            AdminSupportTicketCard(ticket, canManage = role in setOf("owner","admin","support"), onReply = { reply ->
+                                scope.launch {
+                                    runCatching {
+                                        call("reply_ticket", buildJsonObject { put("id", ticket.advString("id")); put("message", reply) })
+                                        message = "Resposta enviada."; refresh++
+                                    }.onFailure { message = "Não foi possível enviar a resposta." }
+                                }
+                            }, onStatus = { status ->
+                                scope.launch {
+                                    runCatching {
+                                        call("update_ticket", buildJsonObject { put("id", ticket.advString("id")); put("status", status) })
+                                        message = "Chamado atualizado."; refresh++
+                                    }.onFailure { message = "Não foi possível atualizar o chamado." }
+                                }
+                            }, onPriority = { priority ->
+                                scope.launch {
+                                    runCatching {
+                                        call("update_ticket", buildJsonObject { put("id", ticket.advString("id")); put("priority", priority) })
+                                        message = "Prioridade atualizada."; refresh++
+                                    }.onFailure { message = "Não foi possível atualizar a prioridade." }
+                                }
+                            })
+                        }
                     }
                     message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                 }
