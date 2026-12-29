@@ -287,6 +287,19 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
         }
 
         if (section == "costs") {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("NOVO LANÇAMENTO", style = MaterialTheme.typography.labelSmall, color = AdminGreen, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (editingId != null) "Atualize o custo operacional" else "Registre uma despesa",
+                        style = MaterialTheme.typography.titleMedium, color = AdminText, fontWeight = FontWeight.SemiBold
+                    )
             OutlinedTextField(
                 value = description, onValueChange = { description = it },
                 modifier = Modifier.fillMaxWidth(), label = { Text("Descrição do custo") }, singleLine = true
@@ -365,6 +378,8 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (saving) "Salvando..." else if (editingId != null) "Atualizar custo" else "Adicionar custo") }
             message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                }
+            }
         }
 
         if (loading) {
