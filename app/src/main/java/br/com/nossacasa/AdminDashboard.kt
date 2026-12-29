@@ -31,6 +31,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -401,24 +402,31 @@ private fun AdminDashboardScreen(
                     AdminMetricGrid(overview)
                 }
                 item {
+                    AdminSubscriptionDistribution(overview)
+                }
+                item {
                     Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
                         border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
                         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                         colors = CardDefaults.cardColors(containerColor = Color.White)) {
                         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("Crescimento e conversão", style = MaterialTheme.typography.titleMedium,
+                                Text("Evolução mensal", style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold, color = AdminText)
-                                Text("Evolução de cadastros e assinaturas ao longo dos meses.",
+                                Text("Novos cadastros, cancelamentos e receita ao longo do tempo.",
                                     style = MaterialTheme.typography.bodySmall, color = AdminMuted)
                             }
-                            Box(Modifier.fillMaxWidth().height(104.dp)
-                                .background(AdminBg, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                            Box(Modifier.fillMaxWidth().height(112.dp)
+                                .background(AdminBg, RoundedCornerShape(16.dp)).padding(14.dp),
+                                contentAlignment = Alignment.Center) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Icon(Icons.Default.Refresh, contentDescription = null, tint = AdminMuted)
-                                    Text("Histórico ainda não disponível", style = MaterialTheme.typography.labelMedium,
-                                        color = AdminMuted)
+                                    Text("Histórico mensal não conectado", style = MaterialTheme.typography.labelLarge,
+                                        color = AdminText, fontWeight = FontWeight.SemiBold)
+                                    Text("O painel exibirá o gráfico quando houver dados históricos disponíveis.",
+                                        style = MaterialTheme.typography.bodySmall, color = AdminMuted,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
                             }
                         }
@@ -499,6 +507,65 @@ private fun AdminDashboardScreen(
             item { Spacer(Modifier.height(12.dp)) }
         }
     }
+    }
+}
+
+@Composable
+private fun AdminSubscriptionDistribution(overview: AdminOverview) {
+    val statuses = listOf(
+        Triple("Ativas", overview.subscriptions.active, AdminGreen),
+        Triple("Em carência", overview.subscriptions.grace_period, Color(0xFF9C7A3C)),
+        Triple("Em espera", overview.subscriptions.on_hold, Color(0xFFB66A35)),
+        Triple("Canceladas", overview.subscriptions.canceled, AdminRed),
+        Triple("Expiradas", overview.subscriptions.expired, AdminMuted)
+    )
+    val total = statuses.sumOf { it.second }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Distribuição das assinaturas", style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold, color = AdminText)
+                    Text("Situação atual da base", style = MaterialTheme.typography.bodySmall, color = AdminMuted)
+                }
+                Text(total.toString(), style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold, color = AdminGreen)
+            }
+            if (total == 0) {
+                Text("Ainda não há assinaturas registradas para exibir a distribuição.",
+                    style = MaterialTheme.typography.bodyMedium, color = AdminMuted)
+            } else {
+                statuses.forEach { (label, count, accent) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(label, style = MaterialTheme.typography.bodyMedium, color = AdminText)
+                            Text(count.toString(), style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold, color = AdminText)
+                        }
+                        LinearProgressIndicator(
+                            progress = count.toFloat() / total.toFloat(),
+                            modifier = Modifier.fillMaxWidth().height(7.dp),
+                            color = accent,
+                            trackColor = AdminSoftNeutral
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
