@@ -332,20 +332,36 @@ private fun AdminDashboardScreen(
             item {
                 if (selectedSection == "overview") {
                     Column(
-                        Modifier.fillMaxWidth().padding(top = 12.dp)
-                            .background(AdminGreen, RoundedCornerShape(24.dp)).padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        Modifier.fillMaxWidth().padding(top = 10.dp)
+                            .background(AdminGreen, RoundedCornerShape(26.dp)).padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(13.dp)
                     ) {
-                        Text("PAINEL DE GESTÃO", style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.78f), fontWeight = FontWeight.Bold)
-                        Text("Visão geral do Nossa Casa", style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold, color = Color.White)
-                        Text("Acompanhe clientes, assinaturas e pontos que precisam de atenção.",
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("NOSSA CASA  /  GESTÃO", style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.76f), fontWeight = FontWeight.Bold)
+                                Text("Visão geral", style = MaterialTheme.typography.headlineMedium,
+                                    fontWeight = FontWeight.Bold, color = Color.White)
+                            }
+                            Box(Modifier.size(44.dp).background(Color.White.copy(alpha = 0.14f), CircleShape),
+                                contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Shield, contentDescription = null,
+                                    tint = Color.White, modifier = Modifier.size(23.dp))
+                            }
+                        }
+                        Text("Acompanhe a operação, identifique pendências e acesse as áreas principais.",
                             style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f))
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(Modifier.size(8.dp).background(Color(0xFFB8E3C0), CircleShape))
-                            Text("Acesso: ${adminRoleName(role)}", style = MaterialTheme.typography.labelMedium,
-                                color = Color.White.copy(alpha = 0.92f))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Row(verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Box(Modifier.size(7.dp).background(Color(0xFFB8E3C0), CircleShape))
+                                Text("Sessão autorizada", style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White.copy(alpha = 0.94f))
+                            }
+                            Text(adminRoleName(role), style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.94f))
                         }
                     }
                 } else {
@@ -359,23 +375,62 @@ private fun AdminDashboardScreen(
                     }
                 }
             }
-            item {
-                Text("NAVEGAÇÃO", style = MaterialTheme.typography.labelSmall, color = AdminMuted,
-                    fontWeight = FontWeight.Bold)
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    visibleAreas.forEach { item ->
-                        val selected = item.key == area.key
-                        androidx.compose.material3.FilterChip(
-                            selected = selected,
-                            onClick = {
-                                selectedArea = item.key
-                                selectedSection = item.sections.first()
-                            },
-                            label = { Text(item.label) }
-                        )
+            if (selectedSection == "overview") {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Acessos rápidos", style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold, color = AdminText)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            listOf(
+                                Triple("users", "Usuários", "Base de clientes"),
+                                Triple("subscriptions", "Assinaturas", "Planos e status"),
+                                Triple("finance", "Financeiro", "Receitas e taxas")
+                            ).filter { entry -> visibleSections.any { it.key == entry.first } }.forEach { entry ->
+                                Card(
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(17.dp),
+                                    border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                                    onClick = {
+                                        val targetArea = visibleAreas.firstOrNull { entry.first in it.sections }
+                                        if (targetArea != null) {
+                                            selectedArea = targetArea.key
+                                            selectedSection = entry.first
+                                        }
+                                    }
+                                ) {
+                                    Column(Modifier.fillMaxWidth().padding(11.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text(entry.second, style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold, color = AdminGreen)
+                                        Text(entry.third, style = MaterialTheme.typography.labelSmall,
+                                            color = AdminMuted)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                item {
+                    Text("NAVEGAÇÃO", style = MaterialTheme.typography.labelSmall, color = AdminMuted,
+                        fontWeight = FontWeight.Bold)
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        visibleAreas.forEach { item ->
+                            val selected = item.key == area.key
+                            androidx.compose.material3.FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    selectedArea = item.key
+                                    selectedSection = item.sections.first()
+                                },
+                                label = { Text(item.label) }
+                            )
+                        }
                     }
                 }
             }
