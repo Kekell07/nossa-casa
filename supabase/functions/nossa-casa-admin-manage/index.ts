@@ -86,8 +86,8 @@ Deno.serve(async (req: Request) => {
     const action = typeof body.action === "string" ? body.action : "";
     const readActions = new Set(["users", "subscriptions", "finance", "costs", "audit", "plans"]);
     const roleActions: Record<string, Set<string>> = {
-      owner: new Set(["users", "set_user_access", "resync_google_play_user", "subscriptions", "finance", "costs", "save_cost", "audit", "admin_roles", "set_admin_role", "plans"]),
-      admin: new Set(["users", "set_user_access", "resync_google_play_user", "subscriptions", "finance", "costs", "save_cost", "audit", "plans"]),
+      owner: new Set(["users", "set_user_access", "resync_google_play_user", "subscriptions", "finance", "costs", "save_cost", "audit", "admin_roles", "set_admin_role", "plans", "grant_plan_courtesy", "revoke_plan_courtesy"]),
+      admin: new Set(["users", "set_user_access", "resync_google_play_user", "subscriptions", "finance", "costs", "save_cost", "audit", "plans", "grant_plan_courtesy", "revoke_plan_courtesy"]),
       finance: new Set(["subscriptions", "finance", "costs", "save_cost"]),
       support: new Set(["users", "set_user_access", "subscriptions"]),
       viewer: readActions,
@@ -151,25 +151,27 @@ Deno.serve(async (req: Request) => {
         if (error) throw new Error("users_query_failed");
         const pageUsers = data.users.slice(0, perPage);
         const ids = pageUsers.map((u) => u.id);
-        const [profilesResult, membershipsResult, householdsResult, transactionsResult] = ids.length
+        const [profilesResult, membershipsResult, householdsResult, transactionsResult, courtesiesResult] = ids.length
           ? await Promise.all([
               admin.from("profiles").select("user_id,display_name,created_at").in("user_id", ids),
               admin.from("household_members").select("user_id,household_id,role,status").in("user_id", ids),
               admin.from("households").select("id,owner_user_id,name,plan_code").in("owner_user_id", ids),
-              admin.from("store_transactions").select("id,user_id,product_id,status,subscription_status,store,created_at,verified_at,expires_at,auto_renewing").in("user_id", ids).order("created_at", { ascending: false }).limit(5000),
+              admin.from("store_transactions").select("id,user_id,household_id,product_id,status,subscription_status,store,created_at,verified_at,refunded_at,expires_at,auto_renewing,order_id,latest_order_id,store_transaction_id").in("user_id", ids).order("created_at", { ascending: false }).limit(5000),
+              admin.from("admin_plan_courtesies").select("id,user_id,household_id,plan_code,reason,granted_by,starts_at,ends_at,revoked_at,revoked_by,revoke_reason,created_at").in("user_id", ids).order("created_at", { ascending: false }),
             ])
-          : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }, { data: [], error: null }];
-        if (profilesResult.error || membershipsResult.error || householdsResult.error || transactionsResult.error) throw new Error("users_query_failed");
+          : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }, { data: [], error: null }, { data: [], error: null }];
+        if (profilesResult.error || membershipsResult.error || householdsResult.error || transactionsResult.error || courtesiesResult.error) throw new Error("users_query_failed");
         const transactionRows = transactionsResult.data || [];
         const productIds = [...new Set(transactionRows.map((x) => x.product_id))];
         const productsResult = productIds.length
-          ? await admin.from("store_products").select("id,plan_code,billing_period,amount_minor,currency").in("id", productIds)
+          ? await admin.from("store_products").select("id,plan_code,product_kind,billing_period,amount_minor,currency").in("id", productIds)
           : { data: [], error: null };
         if (productsResult.error) throw new Error("users_products_query_failed");
         const profiles = new Map((profilesResult.data || []).map((p) => [p.user_id, p]));
         const products = new Map((productsResult.data || []).map((p) => [p.id, p]));
         const memberships = membershipsResult.data || [];
         const homes = householdsResult.data || [];
+        const courtesies = courtesiesResult.data || [];
         const latestByUser = new Map<string, Record<string, unknown>>();
         for (const tx of transactionRows) if (!latestByUser.has(tx.user_id)) latestByUser.set(tx.user_id, tx);
         result = {
@@ -189,6 +191,13 @@ Deno.serve(async (req: Request) => {
               owned_households: homes.filter((h) => h.owner_user_id === u.id).map((h) => ({
                 id: h.id, name: h.name, plan_code: h.plan_code,
               })),
+              transaction_history: transactionRows.filter((tx) => tx.user_id === u.id).map((tx) => {
+                const txProduct = products.get(String(tx.product_id));
+                return { ...tx, product: txProduct || null,
+                  amount_minor: txProduct?.amount_minor ?? null,
+                  amount_source: txProduct?.amount_minor != null ? "catalog" : "not_available" };
+              }),
+              plan_courtesies: courtesies.filter((c) => c.user_id === u.id),
               current_subscription: latest ? {
                 id: latest.id,
                 status: latest.subscription_status || latest.status,
@@ -206,6 +215,41 @@ Deno.serve(async (req: Request) => {
             };
           }),
         };
+        break;
+      }
+
+      case "grant_plan_courtesy": {
+        const targetId = String(body.user_id || "");
+        const householdId = String(body.household_id || "");
+        const planCode = String(body.plan_code || "");
+        const durationDays = Number(body.duration_days);
+        const reason = String(body.reason || "").trim();
+        const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+        if (!uuidPattern.test(targetId) || !uuidPattern.test(householdId) ||
+            !["casal", "familia"].includes(planCode) || !Number.isInteger(durationDays) ||
+            durationDays < 1 || durationDays > 3650 || reason.length < 3 || reason.length > 500) {
+          return json({ error: "invalid_courtesy_data" }, 400);
+        }
+        const { data, error } = await admin.rpc("admin_grant_plan_courtesy", {
+          p_actor: authData.user.id, p_user_id: targetId, p_household_id: householdId,
+          p_plan_code: planCode, p_duration_days: durationDays, p_reason: reason,
+        });
+        if (error) throw new Error(error.message || "courtesy_grant_failed");
+        result = { courtesy: data };
+        break;
+      }
+      case "revoke_plan_courtesy": {
+        const grantId = String(body.grant_id || "");
+        const reason = String(body.reason || "").trim();
+        const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+        if (!uuidPattern.test(grantId) || reason.length < 3 || reason.length > 500) {
+          return json({ error: "invalid_courtesy_revoke_data" }, 400);
+        }
+        const { data, error } = await admin.rpc("admin_revoke_plan_courtesy", {
+          p_actor: authData.user.id, p_grant_id: grantId, p_reason: reason,
+        });
+        if (error) throw new Error(error.message || "courtesy_revoke_failed");
+        result = { courtesy: data };
         break;
       }
       case "set_user_access": {
