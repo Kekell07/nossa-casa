@@ -3,6 +3,8 @@ package br.com.nossacasa
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -105,6 +107,13 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
     var pendingUserName by remember { mutableStateOf("") }
     var pendingUserIsBanned by remember { mutableStateOf(false) }
     var selectedUser by remember { mutableStateOf<JsonObject?>(null) }
+    var courtesyTargetUser by remember { mutableStateOf<JsonObject?>(null) }
+    var courtesyPlanCode by remember { mutableStateOf("casal") }
+    var courtesyDurationDays by remember { mutableStateOf("30") }
+    var courtesyReason by remember { mutableStateOf("") }
+    var courtesyHouseholdId by remember { mutableStateOf("") }
+    var revokeCourtesy by remember { mutableStateOf<JsonObject?>(null) }
+    var revokeReason by remember { mutableStateOf("") }
     var currentPage by remember(section) { mutableStateOf(1) }
     var searchQuery by remember(section) { mutableStateOf("") }
     var statusFilter by remember(section) { mutableStateOf("all") }
@@ -415,20 +424,29 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
             selectedUser?.let { user ->
             val subscription = user["current_subscription"] as? JsonObject
             val suspended = user.string("is_banned") == "true"
+            val owned = user.array("owned_households")
+            val transactions = user.array("transaction_history")
+            val courtesies = user.array("plan_courtesies")
+            val activeCourtesy = courtesies.firstOrNull {
+                it.string("revoked_at").isBlank() && adminDateIsFuture(it.string("ends_at"))
+            }
             AlertDialog(
                 onDismissRequest = { selectedUser = null },
                 title = { Text("Perfil do usuário") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
                         Text(user.string("display_name").ifBlank { "Usuário" },
                             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(user.string("email"), color = AdminMuted)
                         AdminInfoLine("Cadastro", user.string("created_at").take(10))
-                        AdminInfoLine("Último acesso", user.string("last_sign_in_at").ifBlank { "Ainda não registrado" }.take(19))
+                        AdminInfoLine("Último acesso", user.string("last_sign_in_at").ifBlank { "Ainda não registrado" }.replace("T", " ").take(16))
                         AdminInfoLine("Residências", user.string("households").ifBlank { "0" })
-                        val owned = user.array("owned_households")
-                        if (owned.isNotEmpty()) AdminInfoLine("Residência", owned.joinToString { it.string("name") })
-                        Text("ASSINATURA ATUAL", color = AdminGreen,
+                        if (owned.isNotEmpty()) AdminInfoLine("Residência própria", owned.joinToString { it.string("name") })
+
+                        Text("PLANO CONTRATADO", color = AdminGreen,
                             style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         if (subscription != null) {
                             AdminInfoLine("Plano", adminPlanName(subscription.string("plan_code")))
@@ -437,19 +455,116 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                             AdminInfoLine("Validade", subscription.string("expires_at").ifBlank { "Não informada" }.take(10))
                             AdminInfoLine("Origem", adminDisplayValue(subscription.string("store")))
                         } else {
-                            Text("Nenhuma assinatura registrada.", color = AdminMuted,
+                            Text("Nenhuma compra ou assinatura registrada.", color = AdminMuted,
                                 style = MaterialTheme.typography.bodySmall)
                         }
-                        Text("Histórico e situação da conta", color = AdminGreen,
+
+                        Text("CORTESIA VIP", color = AdminGreen,
                             style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        AdminInfoLine("Identificador", user.string("id").take(8).ifBlank { "Não informado" })
-                        AdminInfoLine("Residências vinculadas", user.string("households").ifBlank { "0" })
-                        AdminInfoLine("Último acesso", user.string("last_sign_in_at").ifBlank { "Ainda não registrado" }.replace("T", " ").take(16))
-                        if (subscription != null) {
-                            AdminInfoLine("Produto", subscription.string("product_id").ifBlank { subscription.string("plan_code") })
-                            AdminInfoLine("Renovação automática", if (subscription.string("auto_renewing") == "true") "Ativada" else "Não informada")
+                        if (courtesies.isEmpty()) {
+                            Text("Nenhuma cortesia concedida.", color = AdminMuted, style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            courtesies.forEach { grant ->
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                                    colors = CardDefaults.cardColors(containerColor = AdminSoftGreen),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                                ) {
+                                    Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(adminPlanName(grant.string("plan_code")), fontWeight = FontWeight.SemiBold, color = AdminText)
+                                        val grantStatus = when {
+                                            grant.string("revoked_at").isNotBlank() -> "Cancelada antecipadamente"
+                                            adminDateIsFuture(grant.string("ends_at")) -> "Ativa"
+                                            else -> "Expirada"
+                                        }
+                                        AdminInfoLine("Situação", grantStatus)
+                                        AdminInfoLine("Início", grant.string("starts_at").replace("T", " ").take(16))
+                                        AdminInfoLine("Término", grant.string("ends_at").replace("T", " ").take(16))
+                                        AdminInfoLine("Motivo", grant.string("reason"))
+                                        if (grant.string("revoked_at").isNotBlank()) {
+                                            AdminInfoLine("Cancelada em", grant.string("revoked_at").replace("T", " ").take(16))
+                                            AdminInfoLine("Motivo do cancelamento", grant.string("revoke_reason"))
+                                        }
+                                        if (grant.string("granted_by").isNotBlank()) AdminInfoLine("Concedida por", grant.string("granted_by").take(8))
+                                        if (grant.string("revoked_at").isBlank() && adminDateIsFuture(grant.string("ends_at"))) {
+                                            TextButton(
+                                                enabled = !saving,
+                                                onClick = {
+                                                    revokeCourtesy = grant
+                                                    revokeReason = ""
+                                                }
+                                            ) { Text("Cancelar cortesia agora", color = AdminRed) }
+                                        }
+                                    }
+                                }
+                            }
                         }
-                        Text("Ações da conta", color = AdminGreen,
+                        if (owned.isNotEmpty() && role in setOf("owner", "admin") && activeCourtesy == null) {
+                            Button(
+                                enabled = !saving,
+                                onClick = {
+                                    courtesyTargetUser = user
+                                    courtesyHouseholdId = owned.first().string("id")
+                                    courtesyPlanCode = "casal"
+                                    courtesyDurationDays = "30"
+                                    courtesyReason = ""
+                                    selectedUser = null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = AdminGreen, contentColor = Color.White)
+                            ) { Text("Conceder cortesia VIP") }
+                        } else if (owned.isEmpty()) {
+                            Text("A cortesia é concedida à residência da qual a conta é proprietária. Este usuário não possui residência própria cadastrada.",
+                                color = AdminMuted, style = MaterialTheme.typography.bodySmall)
+                        }
+
+                        Text("HISTÓRICO DE TRANSAÇÕES", color = AdminGreen,
+                            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        if (transactions.isEmpty()) {
+                            Text("Nenhuma transação registrada para esta conta.", color = AdminMuted,
+                                style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            transactions.forEach { tx ->
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, Color(0xFFDCE2D8)),
+                                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                                ) {
+                                    Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        val product = tx["product"] as? JsonObject
+                                        Text(
+                                            adminPlanName(product?.string("plan_code").orEmpty()).takeUnless { it == "Plano não identificado" }
+                                                ?: tx.string("product_id"),
+                                            fontWeight = FontWeight.SemiBold, color = AdminText
+                                        )
+                                        val transactionStatus = when {
+                                            tx.string("refunded_at").isNotBlank() || tx.string("status") == "refunded" -> "Reembolsada"
+                                            tx.string("subscription_status").lowercase() in setOf("canceled", "cancelled") -> "Cancelada"
+                                            else -> readableAdminStatus(tx.string("subscription_status").ifBlank { tx.string("status") })
+                                        }
+                                        AdminInfoLine("Situação", transactionStatus)
+                                        AdminInfoLine("Data", tx.string("created_at").replace("T", " ").take(16))
+                                        AdminInfoLine("Loja", adminDisplayValue(tx.string("store")))
+                                        val amountMinor = tx.string("amount_minor").toLongOrNull()
+                                        AdminInfoLine("Valor de catálogo", amountMinor?.let {
+                                            "R$ " + String.format(java.util.Locale("pt", "BR"), "%.2f", it / 100.0)
+                                        } ?: "Não disponível")
+                                        if (tx.string("verified_at").isNotBlank()) AdminInfoLine("Confirmada em", tx.string("verified_at").replace("T", " ").take(16))
+                                        if (tx.string("expires_at").isNotBlank()) AdminInfoLine("Validade", tx.string("expires_at").replace("T", " ").take(16))
+                                        if (tx.string("refunded_at").isNotBlank()) AdminInfoLine("Reembolso", tx.string("refunded_at").replace("T", " ").take(16))
+                                        if (tx.string("order_id").isNotBlank()) AdminInfoLine("Pedido", tx.string("order_id"))
+                                        Text("O valor exibido é o preço cadastrado no produto, não necessariamente o valor efetivamente liquidado pela loja.",
+                                            color = AdminMuted, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
+
+                        Text("AÇÕES DA CONTA", color = AdminGreen,
                             style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         Text("Suspender ou reativar altera somente o acesso ao aplicativo. Não altera cobrança, assinatura nem histórico financeiro.",
                             color = AdminMuted, style = MaterialTheme.typography.bodySmall)
@@ -469,6 +584,116 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                 dismissButton = {
                     TextButton(onClick = { selectedUser = null }) { Text("Fechar") }
                 }
+            )
+        }
+
+        courtesyTargetUser?.let { user ->
+            val households = user.array("owned_households")
+            AlertDialog(
+                onDismissRequest = { if (!saving) courtesyTargetUser = null },
+                title = { Text("Conceder cortesia VIP") },
+                text = {
+                    Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("A cortesia libera os benefícios do plano escolhido até o vencimento. Depois, o acesso retorna automaticamente ao Básico, sem cobrança.",
+                            color = AdminMuted, style = MaterialTheme.typography.bodySmall)
+                        Text("RESIDÊNCIA", color = AdminGreen, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        households.forEach { home ->
+                            FilterChip(
+                                selected = courtesyHouseholdId == home.string("id"),
+                                onClick = { courtesyHouseholdId = home.string("id") },
+                                label = { Text(home.string("name").ifBlank { "Minha casa" }) }
+                            )
+                        }
+                        Text("PLANO VIP", color = AdminGreen, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = courtesyPlanCode == "casal", onClick = { courtesyPlanCode = "casal" }, label = { Text("Casal") })
+                            FilterChip(selected = courtesyPlanCode == "familia", onClick = { courtesyPlanCode = "familia" }, label = { Text("Família") })
+                        }
+                        OutlinedTextField(
+                            value = courtesyDurationDays, onValueChange = { courtesyDurationDays = it.filter(Char::isDigit).take(4) },
+                            modifier = Modifier.fillMaxWidth(), label = { Text("Duração em dias") }, singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = courtesyReason, onValueChange = { courtesyReason = it.take(500) },
+                            modifier = Modifier.fillMaxWidth(), label = { Text("Motivo da cortesia") }, minLines = 2
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = !saving && courtesyHouseholdId.isNotBlank() &&
+                            (courtesyDurationDays.toIntOrNull() ?: 0) in 1..3650 && courtesyReason.trim().length >= 3,
+                        onClick = {
+                            saving = true
+                            scope.launch {
+                                try {
+                                    val response = SupabaseProvider.client.functions.invoke(
+                                        function = "nossa-casa-admin-manage",
+                                        body = buildJsonObject {
+                                            put("action", "grant_plan_courtesy")
+                                            put("user_id", user.string("id"))
+                                            put("household_id", courtesyHouseholdId)
+                                            put("plan_code", courtesyPlanCode)
+                                            put("duration_days", courtesyDurationDays.toInt())
+                                            put("reason", courtesyReason.trim())
+                                        }
+                                    )
+                                    response.body<JsonObject>()
+                                    courtesyTargetUser = null
+                                    message = "Cortesia VIP concedida. O vencimento fará o retorno automático ao Básico."
+                                    load()
+                                } catch (_: Throwable) {
+                                    message = "Não foi possível conceder. Verifique se já existe plano pago ou cortesia ativa nesta residência."
+                                } finally { saving = false }
+                            }
+                        }
+                    ) { Text(if (saving) "Concedendo..." else "Confirmar cortesia") }
+                },
+                dismissButton = { TextButton(onClick = { if (!saving) courtesyTargetUser = null }) { Text("Cancelar") } }
+            )
+        }
+
+        revokeCourtesy?.let { grant ->
+            AlertDialog(
+                onDismissRequest = { if (!saving) revokeCourtesy = null },
+                title = { Text("Cancelar cortesia VIP?") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("O acesso Casal/Família será encerrado imediatamente e a residência voltará ao plano Básico, salvo se possuir outra assinatura paga válida.",
+                            color = AdminMuted, style = MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(
+                            value = revokeReason, onValueChange = { revokeReason = it.take(500) },
+                            modifier = Modifier.fillMaxWidth(), label = { Text("Motivo do cancelamento") }, minLines = 2
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = !saving && revokeReason.trim().length >= 3,
+                        onClick = {
+                            saving = true
+                            scope.launch {
+                                try {
+                                    SupabaseProvider.client.functions.invoke(
+                                        function = "nossa-casa-admin-manage",
+                                        body = buildJsonObject {
+                                            put("action", "revoke_plan_courtesy")
+                                            put("grant_id", grant.string("id"))
+                                            put("reason", revokeReason.trim())
+                                        }
+                                    ).body<JsonObject>()
+                                    revokeCourtesy = null
+                                    message = "Cortesia cancelada. O acesso VIP foi encerrado."
+                                    load()
+                                } catch (_: Throwable) {
+                                    message = "Não foi possível cancelar a cortesia."
+                                } finally { saving = false }
+                            }
+                        }
+                    ) { Text(if (saving) "Cancelando..." else "Confirmar cancelamento") }
+                },
+                dismissButton = { TextButton(onClick = { if (!saving) revokeCourtesy = null }) { Text("Voltar") } }
             )
         }
         message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
@@ -972,6 +1197,9 @@ private fun AdminInfoLine(label: String, value: String) {
         )
     }
 }
+private fun adminDateIsFuture(value: String): Boolean =
+    runCatching { java.time.Instant.parse(value).isAfter(java.time.Instant.now()) }.getOrDefault(false)
+
 private fun readableAdminStatus(value: String): String = when (value.lowercase()) {
     "active", "verified" -> "Ativo / confirmado"
     "grace_period" -> "Em período de tolerância"
