@@ -11,6 +11,7 @@ begin
   if length(trim(coalesce(p_reason,'')))<3 or length(trim(p_reason))>500 then raise exception 'invalid_reason'; end if;
   select * into v_house from public.households where id=p_household_id and owner_user_id=p_user_id for update;
   if not found then raise exception 'household_not_owned_by_user'; end if;
+  if v_house.plan_code <> 'individual' then raise exception 'household_not_basic'; end if;
   if exists(select 1 from public.entitlements e where e.household_id=p_household_id and e.entitlement_code='premium_features'
     and e.source_transaction_id is not null and e.active and e.revoked_at is null and (e.ends_at is null or e.ends_at>now())) then
     raise exception 'paid_plan_already_active';
@@ -21,7 +22,7 @@ begin
   v_end:=now()+make_interval(days=>p_duration_days);
   v_seats:=case p_plan_code when 'familia' then 4 else 2 end;
   insert into public.admin_plan_courtesies(user_id,household_id,plan_code,previous_plan_code,reason,granted_by,starts_at,ends_at)
-  values(p_user_id,p_household_id,p_plan_code,v_house.plan_code,trim(p_reason),p_actor,now(),v_end) returning * into v_grant;
+  values(p_user_id,p_household_id,p_plan_code,'individual',trim(p_reason),p_actor,now(),v_end) returning * into v_grant;
   insert into public.entitlements(household_id,entitlement_code,quantity,source_transaction_id,active,starts_at,ends_at,revoked_at)
   values
     (p_household_id,'shared_household',v_seats,null,true,v_grant.starts_at,v_end,null),
