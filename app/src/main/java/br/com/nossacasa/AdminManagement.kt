@@ -684,6 +684,7 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                                         }
                                     ).body<JsonObject>()
                                     revokeCourtesy = null
+                                    selectedUser = null
                                     message = "Cortesia cancelada. O acesso VIP foi encerrado."
                                     load()
                                 } catch (_: Throwable) {
