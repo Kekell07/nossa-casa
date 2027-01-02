@@ -125,7 +125,7 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                 body = buildJsonObject {
                     put("action", if (section == "access") "admin_roles" else section)
                     put("page", currentPage)
-                    put("per_page", 50)
+                    put("per_page", if (section == "users") 12 else 50)
                 }
             )
             payload = response.body<JsonObject>()
@@ -202,7 +202,7 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                         label = { Text(if (section == "users") "Nome ou e-mail" else "Cliente ou referência da compra") },
                         singleLine = true
                     )
-                    if (section == "subscriptions") {
+                    if (section == "subscriptions" || section == "users") {
                         Text("SITUAÇÃO", style = MaterialTheme.typography.labelSmall, color = AdminMuted, fontWeight = FontWeight.Bold)
                         Row(
                             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -214,7 +214,15 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                                 "attention" to "Atenção",
                                 "trial" to "Trial",
                                 "cancelled" to "Cancelados"
-                            ).forEach { (key, label) ->
+                            ).let { options ->
+                                (if (section == "users") listOf(
+                                    "all" to "Todos",
+                                    "active" to "Ativos",
+                                    "subscribers" to "Assinantes",
+                                    "free" to "Gratuitos",
+                                    "suspended" to "Suspensos"
+                                ) else options)
+                            }.forEach { (key, label) ->
                                 FilterChip(
                                     selected = statusFilter == key,
                                     onClick = { statusFilter = key },
@@ -432,9 +440,18 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                             Text("Nenhuma assinatura registrada.", color = AdminMuted,
                                 style = MaterialTheme.typography.bodySmall)
                         }
+                        Text("Histórico e situação da conta", color = AdminGreen,
+                            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        AdminInfoLine("Identificador", user.string("id").take(8).ifBlank { "Não informado" })
+                        AdminInfoLine("Residências vinculadas", user.string("households").ifBlank { "0" })
+                        AdminInfoLine("Último acesso", user.string("last_sign_in_at").ifBlank { "Ainda não registrado" }.replace("T", " ").take(16))
+                        if (subscription != null) {
+                            AdminInfoLine("Produto", subscription.string("product_id").ifBlank { subscription.string("plan_code") })
+                            AdminInfoLine("Renovação automática", if (subscription.string("auto_renewing") == "true") "Ativada" else "Não informada")
+                        }
                         Text("Ações da conta", color = AdminGreen,
                             style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                        Text("A situação da assinatura não é alterada ao suspender ou reativar o acesso.",
+                        Text("Suspender ou reativar altera somente o acesso ao aplicativo. Não altera cobrança, assinatura nem histórico financeiro.",
                             color = AdminMuted, style = MaterialTheme.typography.bodySmall)
                     }
                 },
@@ -488,21 +505,32 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                     else -> true
                 }
                 val status = row.string("subscription_status").ifBlank { row.string("status") }.lowercase()
+                val userSubscription = row["current_subscription"] as? JsonObject
+                val userIsSuspended = row.string("is_banned") == "true"
+                val userIsSubscriber = userSubscription?.string("status") == "active"
                 val matchesStatus = when (statusFilter) {
                     "all" -> true
-                    "active" -> status == "active"
+                    "active" -> !userIsSuspended
+                    "subscribers" -> !userIsSuspended && userIsSubscriber
+                    "free" -> !userIsSuspended && !userIsSubscriber
+                    "suspended" -> userIsSuspended
                     "attention" -> status in setOf("grace_period", "on_hold", "expired", "past_due")
                     "trial" -> status in setOf("trial", "trialing", "in_trial")
                     "cancelled" -> status in setOf("cancelled", "canceled")
                     else -> true
                 }
-                matchesQuery && (section != "subscriptions" || matchesStatus)
+                matchesQuery && (section != "subscriptions" || matchesStatus) &&
+                    (section != "users" || matchesStatus)
             }
             val financeCostsForSummary = data?.array("costs").orEmpty()
             val activeCostsForSummary = financeCostsForSummary.filter { it.string("active") == "true" }
             val activeCostTotal = activeCostsForSummary.sumOf { it.string("amount_minor").toLongOrNull() ?: 0L }
             val summary = when (section) {
-                "users" -> listOf("Contas nesta página" to rows.size.toString())
+                "users" -> listOf(
+                    "Clientes nesta página" to rows.size.toString(),
+                    "Assinantes" to rows.count { (it["current_subscription"] as? JsonObject)?.string("status") == "active" }.toString(),
+                    "Suspensos" to rows.count { it.string("is_banned") == "true" }.toString()
+                )
                 "subscriptions" -> listOf("Ativas" to rows.count { it.string("subscription_status") == "active" }.toString(), "Precisam de atenção" to rows.count { it.string("subscription_status") in setOf("grace_period", "on_hold", "expired") }.toString())
                 "finance" -> listOf("Transações" to rows.size.toString(), "Verificadas" to rows.count { it.string("status") == "verified" }.toString(), "Custos ativos" to activeCostsForSummary.size.toString())
                 "costs" -> listOf("Custos ativos" to activeCostsForSummary.size.toString(), "Total cadastrado" to java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")).format(activeCostTotal / 100.0))
@@ -658,6 +686,12 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                                             style = MaterialTheme.typography.labelSmall, color = AdminMuted)
                                         Text("Residências: " + row.string("households").ifBlank { "0" },
                                             style = MaterialTheme.typography.labelSmall, color = AdminMuted)
+                                    }
+                                    Text(
+                                        "Último acesso: " + row.string("last_sign_in_at").ifBlank { "Ainda não registrado" }.replace("T", " ").take(16),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = AdminMuted
+                                    )
                                     }
                                     androidx.compose.material3.OutlinedButton(
                                         onClick = { selectedUser = row },
