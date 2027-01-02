@@ -692,7 +692,6 @@ internal fun AdminManagementSection(section: String, role: String = "viewer") {
                                         style = MaterialTheme.typography.labelSmall,
                                         color = AdminMuted
                                     )
-                                    }
                                     androidx.compose.material3.OutlinedButton(
                                         onClick = { selectedUser = row },
                                         modifier = Modifier.fillMaxWidth(),
