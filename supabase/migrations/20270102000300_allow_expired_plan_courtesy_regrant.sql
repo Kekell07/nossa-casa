@@ -1,0 +1,1 @@
+drop index if exists public.admin_plan_courtesies_one_active_per_household;
