@@ -269,6 +269,11 @@ internal data class HouseholdSummaryDto(
 )
 
 @Serializable
+internal data class HouseholdEffectivePlanDto(
+    @SerialName("plan_code") val planCode: String
+)
+
+@Serializable
 internal data class HouseholdInviteCreatedDto(
     @SerialName("invite_id") val inviteId: String,
     @SerialName("invite_token") val inviteToken: String,
@@ -368,9 +373,13 @@ internal class HouseholdRepository {
 
     suspend fun loadHouseholdSummary(): HouseholdSummaryDto {
         val (householdId, _) = householdContext()
-        return client.postgrest["households"].select {
+        val household = client.postgrest["households"].select {
             filter { eq("id", householdId) }
-        }.decodeSingle()
+        }.decodeSingle<HouseholdSummaryDto>()
+        val effectivePlan = client.postgrest.rpc("get_household_effective_plan", buildJsonObject {
+            put("target_household", householdId)
+        }).decodeList<HouseholdEffectivePlanDto>().firstOrNull()?.planCode
+        return household.copy(planCode = effectivePlan ?: household.planCode)
     }
 
     suspend fun loadHouseholdInvites(householdId: String): List<HouseholdInviteDto> {
